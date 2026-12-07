@@ -1,0 +1,161 @@
+/* More useful content per screen through layout and spacing, without scaling text. */
+body.dense-workspace {
+  --sidebar: 188px;
+  --space-section: 12px;
+  --space-card: 12px;
+  --workspace-sticky-top: 48px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+body.dense-workspace .sidebar {
+  width: var(--sidebar);
+  padding: 16px 12px 12px;
+}
+body.dense-workspace .brand { min-height: 52px; gap: 8px; padding: 0 5px; }
+body.dense-workspace .brand > img { width: 32px; height: 32px; }
+body.dense-workspace .brand > div { font-size: 35px; }
+body.dense-workspace .brand span { margin-top: 6px; }
+body.dense-workspace .sidebar nav { margin-top: 15px; }
+body.dense-workspace .sidebar .nav-primary { gap: 3px; }
+body.dense-workspace .sidebar .nav-item {
+  min-height: 38px;
+  padding: 7px 9px;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+body.dense-workspace .workspace-signature { padding-top: 14px; }
+body.dense-workspace .topbar {
+  height: 48px;
+  min-height: 48px;
+  padding: 0 16px;
+  gap: 12px;
+}
+body.dense-workspace .workspace-search { max-width: 640px; }
+body.dense-workspace .workspace-search > input { height: 36px; font-size: 13px; }
+body.dense-workspace .workspace-search-results strong { font-size: 13px; }
+body.dense-workspace .workspace-search-results small { font-size: 12px; }
+body.dense-workspace .workspace-search-results {
+  max-height: min(380px, calc(var(--workspace-height,100dvh) - var(--workspace-sticky-top,48px) - 16px));
+}
+body.dense-workspace .main { max-width: none; padding: 14px 16px 16px; }
+body.dense-workspace .page-heading { gap: 10px; margin-bottom: 12px; }
+body.dense-workspace .page-heading h1 { margin: 0 0 3px; line-height: 1.2; }
+body.dense-workspace .page-heading p { font-size: 12px; line-height: 1.5; }
+body.dense-workspace .page-footer { margin-top: 14px; padding-top: 12px; }
+
+body.dense-workspace .btn {
+  min-height: 32px;
+  padding: 5px 10px;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+body.dense-workspace .icon-btn { min-width: 32px; min-height: 32px; }
+body.dense-workspace .heading-actions { gap: 6px; }
+body.dense-workspace .context-tabs { gap: 14px; margin-bottom: 10px; }
+body.dense-workspace .context-tab { padding: 7px 2px; font-size: 12px; }
+body.dense-workspace :is(input,select,textarea) { line-height: 1.5; }
+body.dense-workspace :is(.filters,.field) :is(input,select,textarea) { font-size: 13px; }
+body.dense-workspace .stats { gap: 8px; margin-bottom: 10px; }
+body.dense-workspace .stat { padding: 10px 12px; }
+body.dense-workspace .stat-top { font-size: 12px; }
+body.dense-workspace .stat-value { margin-top: 4px; }
+body.dense-workspace .stat-bottom { font-size: 12px; margin-top: 3px; }
+body.dense-workspace .list-top { padding: 12px 12px 8px; }
+body.dense-workspace .filters { padding: 0 12px 10px; gap: 8px; }
+body.dense-workspace .record-summary-list { gap: 8px; padding: 0 12px 12px; }
+body.dense-workspace .record-summary-card { padding: 10px 12px; }
+body.dense-workspace .record-summary-meta { gap: 6px 10px; margin: 7px 0; font-size: 12px; }
+
+/* The day summary uses the full workspace; essential figures keep their size. */
+body.dense-workspace .pearl-overview { gap: 12px; margin-bottom: 12px; }
+body.dense-workspace .pearl-overview h1 { margin: 3px 0; font-size: 34px; }
+body.dense-workspace .pearl-overview p { line-height: 1.5; }
+body.dense-workspace .pearl-overview #dashboard-date { font-size: 11px; line-height: 1.4; letter-spacing: 1.1px; }
+body.dense-workspace .day-metrics { gap: 8px; margin-bottom: 12px; }
+body.dense-workspace .day-metric {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 3px 8px;
+  padding: 9px 12px;
+}
+body.dense-workspace .day-metric > span { font-size: 12px; line-height: 1.4; }
+body.dense-workspace .day-metric > strong {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 .2ch;
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.1;
+  min-width: 0;
+  overflow-wrap: normal;
+}
+body.dense-workspace .day-metric > strong > span { white-space: nowrap; }
+body.dense-workspace .day-metric.wide-value { grid-template-columns: minmax(0,1fr); }
+body.dense-workspace .day-metric.wide-value > strong { grid-column: 1 / -1; }
+body.dense-workspace .day-metric > small { grid-column: 1 / -1; font-size: 12px; line-height: 1.4; }
+body.dense-workspace .day-layout { display: block; columns: 2; column-gap: 12px; }
+body.dense-workspace .day-layout > .day-panel { break-inside: avoid; margin: 0 0 12px; }
+body.dense-workspace .day-side { gap: 12px; }
+body.dense-workspace .day-panel { padding: 11px 13px; }
+body.dense-workspace .day-panel > header { gap: 8px; margin-bottom: 7px; }
+body.dense-workspace .day-panel h2 { font-size: 14px; line-height: 1.5; }
+body.dense-workspace .day-panel > header .text-button { font-size: 12px; min-height: 28px; }
+body.dense-workspace .day-contact-row { min-height: 54px; padding: 8px 0; gap: 8px; }
+body.dense-workspace .day-contact-row time { font-size: 12px; line-height: 1.4; }
+body.dense-workspace .day-contact-row strong { font-size: 14px; line-height: 1.4; }
+body.dense-workspace .day-contact-row small { font-size: 12px; line-height: 1.4; margin-top: 2px; }
+body.dense-workspace .day-contact-status { font-size: 12px; line-height: 1.4; padding: 3px 6px; }
+body.dense-workspace .day-cash { gap: 10px; padding: 4px 0; }
+body.dense-workspace .day-cash span { font-size: 12px; }
+body.dense-workspace .day-cash strong { margin-top: 2px; line-height: 1.2; }
+body.dense-workspace .day-panel > p { font-size: 12px; line-height: 1.5; margin-top: 8px; }
+body.dense-workspace .day-next-list > button { padding: 7px 0; }
+body.dense-workspace .day-next-list strong { font-size: 13px; line-height: 1.4; }
+body.dense-workspace .day-next-list span { font-size: 12px; line-height: 1.4; margin-top: 2px; }
+body.dense-workspace .day-empty { padding: 8px 0; font-size: 13px !important; line-height: 1.5; }
+
+@media (min-width:641px) and (max-width:1000px) {
+  body.dense-workspace { --sidebar: 156px; }
+  body.dense-workspace .sidebar { padding: 16px 9px 12px; }
+  body.dense-workspace .sidebar .nav-item { padding: 7px; gap: 7px; }
+  body.dense-workspace .brand { gap: 6px; padding: 0 2px; }
+  body.dense-workspace .brand > div { font-size: 30px; }
+  body.dense-workspace .brand > img { width: 28px; height: 28px; }
+  body.dense-workspace .main { padding: 12px; }
+  body.dense-workspace .day-layout { columns: 1; }
+}
+@media (min-width:1001px) and (max-width:1200px) {
+  body.dense-workspace .day-metric { grid-template-columns: minmax(0,1fr); }
+  body.dense-workspace .day-metric > strong { grid-column: 1 / -1; }
+}
+@media (max-width:640px) {
+  body.dense-workspace { --sidebar: 224px; --workspace-sticky-top: 52px; }
+  body.dense-workspace .topbar { min-height: 52px; height: 52px; padding: 0 12px; gap: 8px; }
+  body.dense-workspace .main { padding: 12px 12px 16px; }
+  body.dense-workspace .workspace-search > input { font-size: 16px; }
+  body.dense-workspace .page-heading { margin-bottom: 10px; }
+  body.dense-workspace .btn { min-height: var(--routine-control,40px); font-size: 13px; padding: 7px 10px; }
+  body.dense-workspace .icon-btn { min-width: 40px; min-height: var(--routine-control,40px); }
+  body.dense-workspace :is(.filters,.field) :is(input,select,textarea) { font-size: 16px; }
+  body.dense-workspace .pearl-overview { align-items: flex-start; margin-bottom: 10px; }
+  body.dense-workspace .pearl-overview h1 { font-size: 32px; }
+  body.dense-workspace .pearl-overview .btn { min-height: var(--routine-control,40px); font-size: 12px; }
+  body.dense-workspace .day-metrics { gap: 8px; margin-bottom: 10px; }
+  body.dense-workspace .day-metric { grid-template-columns: minmax(0,1fr); gap: 3px; padding: 9px 10px; }
+  body.dense-workspace .day-metric > strong { font-size: 30px; }
+  body.dense-workspace .day-metric > small { grid-column: 1; }
+  body.dense-workspace .day-metric.wide-value { grid-column: 1 / -1; }
+  body.dense-workspace .day-metrics:has(.wide-value) > .day-metric:last-child { grid-column: 1 / -1; }
+  body.dense-workspace .day-layout { columns: 1; }
+  body.dense-workspace .day-layout > .day-panel { margin-bottom: 10px; }
+  body.dense-workspace .day-side { gap: 10px; }
+  body.dense-workspace .day-panel { padding: 10px 12px; }
+  body.dense-workspace .day-contact-row { grid-template-columns: 42px minmax(0,1fr) auto; }
+  body.dense-workspace .day-contact-status { font-size: 12px; }
+  body.dense-workspace .day-panel > header .text-button { min-height: var(--routine-control,40px); }
+  body.dense-workspace .day-next-list > button { min-height: 44px; }
+}

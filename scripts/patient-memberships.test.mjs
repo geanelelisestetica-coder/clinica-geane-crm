@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {patientClubMemberships,buildRelationshipState} from '../lib/relationship-engine.js';
+import {validateChartData} from '../lib/patient-chart.js';
+import {randomUUID} from 'node:crypto';
+const today='2026-11-07',protocol={type:'annual-club',clubKind:'botox',startOn:'2026-11-01',endOn:'2027-11-01'},entry=(kind,data,id=kind)=>({id,kind,data,person_id:'p'});
+test('club membership derives from agreements, clinical annual metadata and Botox plans without manual profile writes',()=>{
+ const entries=[entry('contract',{title:'Clube do Botox',status:'active',contractedOn:'2026-11-01',chartData:{protocol}}),entry('procedure-detail',{procedureId:'procedure',name:'Clube do Botox',protocol}),entry('planning',{mode:'botox-club',startOn:'2026-11-01',status:'in_progress'})],copy=structuredClone(entries),memberships=patientClubMemberships({},entries,[{id:'procedure',status:'active'}],today);assert.equal(memberships.length,1);assert.equal(memberships[0].id,'botox');assert.equal(memberships[0].automatic,true);assert.deepEqual(entries,copy);
+});
+test('custom annual names are visible and expired cancelled future and finite combos do not produce membership',()=>{
+ const custom=entry('contract',{title:'Clube personalizado de manutenção',status:'active',contractedOn:'2026-11-01',chartData:{pricing:{catalogId:'custom'},protocol:{...protocol,clubKind:undefined}}}),members=patientClubMemberships({},[custom],[],today);assert.equal(members[0].label,'Membro Clube personalizado de manutenção');for(const patch of [{archived:true},{data:{...custom.data,status:'cancelled'}},{data:{...custom.data,chartData:{protocol:{...protocol,startOn:'2027-01-01'}}}},{data:{...custom.data,chartData:{protocol:{...protocol,endOn:'2026-11-01'}}}},{data:{...custom.data,chartData:{protocol:{...protocol,type:'combo'}}}}])assert.equal(patientClubMemberships({},[{...custom,...patch}],[],today).length,0);
+});
+test('a ledger with an exact annual catalogue context gains membership but never proves an attendance or payment',()=>{
+ const ledger={id:'ledger',kind:'installment',data:{personId:'p',saleDate:'2026-11-01',total:450,paidCount:0,context:{type:'catalog',id:'club'},contextSnapshot:{type:'catalog',id:'club',label:'Clube da Pele em Dia',catalogType:'annual-club',clubKind:'skin'}}},state=buildRelationshipState({people:[{id:'p',name:'Paciente'}],installments:[ledger]},today);assert(state.patients[0].badges.some(badge=>badge.id==='skin'));assert.equal(state.patients[0].procedures.length,0);assert.equal(state.patients[0].total_spent_calculated,0);assert.equal(ledger.data.paidCount,0);
+});
+test('an individual protocol accepts a blank draft and validates its own planned sessions and materials',()=>{
+ const draft=validateChartData('planning',{mode:'custom-protocol',title:'Protocolo personalizado',status:'draft',items:[]});assert.deepEqual(draft.items,[]);assert.equal(draft.procedureKey,'other');const item={id:randomUUID(),name:'Etapa individual',procedureKey:'other',quantity:2,sessionCount:3,product:'Material planejado',scheduledOn:'2026-12-01',frequencyDays:15},saved=validateChartData('planning',{...draft,status:'planned',sessionCount:3,items:[item]});assert.equal(saved.items[0].product,item.product);assert.equal(saved.items[0].frequencyDays,15);assert.equal(saved.items[0].performedOn,undefined);for(const bad of [{quantity:0},{sessionCount:2.5},{frequencyDays:-1},{scheduledOn:'2026-02-30'}])assert.throws(()=>validateChartData('planning',{...draft,items:[{...item,...bad}]}));assert.throws(()=>validateChartData('planning',{...draft,status:'planned'}));
+});

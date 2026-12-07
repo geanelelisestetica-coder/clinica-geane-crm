@@ -1,0 +1,48 @@
+/* Routine views fit their available width. Details remain inside each record. */
+.workspace-main,.main,.records-section,.relationship-section,.finance-section,.operations-section,.recovery-section,.routine-layout,.backup-card,.operations-card,.recovery-card{min-width:0;max-width:100%}
+.record-summary-list,.recovery-summary-list{display:grid;gap:12px;padding:0 20px 20px}
+.record-summary-card,.recovery-summary-card{min-width:0;border:1px solid var(--line,#eadfe4);border-radius:12px;padding:16px;background:var(--paper,#fff)}
+.record-summary-card>header,.recovery-summary-card>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.record-summary-card header>div,.recovery-summary-card header>div,.patient-cell>div{min-width:0}
+.record-summary-card header>.btn,.recovery-summary-card header>.btn{flex-shrink:0}
+.record-summary-card .patient-name{font-size:14px;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.record-summary-card .source-line{display:block;margin-top:5px;overflow-wrap:anywhere}
+.record-summary-meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0;color:var(--muted,#75666d);font-size:12px}
+.record-summary-card .next-action-summary{display:block;white-space:normal;overflow-wrap:anywhere;margin:10px 0}
+.record-summary-details,.recovery-summary-card details{margin-top:12px;border-top:1px solid var(--line,#eadfe4);padding-top:12px;font-size:12px}
+.record-summary-details summary,.recovery-summary-card summary,.kanban-record-details summary{cursor:pointer;color:var(--rose-deep,#79545f);font-weight:600}
+.record-summary-details dl,.recovery-summary-card dl{display:grid;gap:12px;margin:14px 0 0}
+.record-summary-details dt,.recovery-summary-card dt{font-size:11px;color:var(--muted,#75666d)}
+.record-summary-details dd,.recovery-summary-card dd{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.recovery-summary-card header>div{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.recovery-summary-card>p{font-size:12px;color:var(--muted,#75666d)}
+.recovery-summary-card code{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+.operations-owner-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.operations-owner-cards article{border:1px solid var(--line,#eadfe4);border-radius:12px;padding:16px;min-width:0}
+.operations-owner-cards strong{overflow-wrap:anywhere}
+.operations-owner-cards dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0 0}
+.operations-owner-cards dt{font-size:11px;color:var(--muted,#75666d)}
+.operations-owner-cards dd{font-size:20px;margin:5px 0 0}
+.kanban-scroll{overflow:visible;max-width:100%}
+.kanban-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:14px;min-width:0;align-items:start}
+.kanban-column{width:auto;min-width:0;max-width:100%;flex-basis:auto}
+.kanban-card,.kanban-column-cards,.kanban-patient{min-width:0}
+.kanban-card-top{flex-wrap:wrap}.kanban-card-top>.btn{margin-left:auto;flex-shrink:0}
+.kanban-patient .record-open,.kanban-procedure,.kanban-note,.kanban-next p{white-space:normal;overflow-wrap:anywhere}
+.kanban-card-actions{flex-wrap:wrap}.kanban-card-actions>*{min-width:0}
+.kanban-record-details .kanban-note{display:block;max-height:none;-webkit-line-clamp:unset}
+.board{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));overflow:visible}
+.board-column,.board-card{min-width:0}.board-open p{overflow-wrap:anywhere}
+.source-tabs,.context-tabs{flex-wrap:wrap;overflow:visible}
+.source-tab{flex:1 1 170px;min-width:0;max-width:100%}
+.source-tab span,.context-tab{white-space:normal;overflow-wrap:anywhere}
+.drawer-tabs{flex-wrap:wrap;overflow:visible;gap:8px 20px}
+.drawer-header>div,.drawer-actions,.field-row>.field{min-width:0}
+.drawer-header h2,.operations-case-main,.operations-patient,.operations-case-note,.operations-next p{overflow-wrap:anywhere}
+.operations-case-actions,.operations-tabs,.workflow-controls,.recovery-card header{flex-wrap:wrap}
+.original-field dd,.recovery-card p,.recovery-card code{overflow-wrap:anywhere}
+.recovery-downloads{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+.sidebar nav{overflow:visible}
+.heading-actions{flex-wrap:wrap;min-width:0;max-width:100%}.heading-actions>.btn{flex:1 1 120px;min-width:0;max-width:100%;white-space:normal}
+@media(max-width:900px){.sidebar nav,.sidebar .nav-primary,.sidebar .nav-utilities{flex-wrap:wrap;min-width:0;max-width:100%;overflow:visible}.sidebar .nav-item{white-space:normal;min-width:0}.context-tab{flex:1 1 140px}.record-summary-list,.recovery-summary-list{padding:0 14px 14px}}
+@media(max-width:500px){.record-summary-card,.recovery-summary-card{padding:13px}.record-summary-card .patient-avatar{display:none}.record-summary-card>header,.recovery-summary-card>header{gap:8px}.recovery-summary-card header{flex-wrap:wrap}.operations-owner-cards dl{gap:10px}.drawer-tabs button{padding:10px 6px}.kanban-scroll{padding:0 14px 14px}.kanban-card-top .btn{padding:9px 12px}}

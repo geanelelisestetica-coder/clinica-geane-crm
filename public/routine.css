@@ -1,0 +1,696 @@
+/* Clinic visual system. Existing components inherit the same palette and type. */
+body.dense-workspace {
+  --navy: #273454;
+  --blush: #f1e7e5;
+  --surface: #fff;
+  --surface-muted: #f7f7fa;
+  --bg: var(--surface-muted);
+  --paper: var(--surface);
+  --ink: var(--navy);
+  --muted: #536078;
+  --line: #dce0e7;
+  --routine-ink: var(--ink);
+  --routine-muted: var(--muted);
+  --routine-line: var(--line);
+  --routine-soft: var(--blush);
+  --routine-focus: #384b7d;
+  --routine-success: #245c47;
+  --routine-success-bg: #e9f4ed;
+  --routine-warning: #734805;
+  --routine-warning-bg: #faf0dc;
+  --routine-danger: #8a2d47;
+  --routine-danger-bg: #faeaf0;
+  --routine-neutral-bg: #eef1f6;
+  --routine-space: 16px;
+  --routine-radius: 12px;
+  --routine-control: 40px;
+  --sans: 'Manrope', 'Segoe UI', sans-serif;
+  font: 14px/1.5 var(--sans);
+}
+
+body.dense-workspace .main { color: var(--routine-ink); }
+body.dense-workspace .topbar { background: var(--surface); border-bottom-color: var(--routine-line); }
+body.dense-workspace .sidebar .nav-item { position: relative; font-size: 14px; }
+body.dense-workspace .sidebar .nav-item.active::before {
+  content: '';
+  position: absolute;
+  inset: 10px auto 10px 0;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--navy);
+}
+.dense-workspace .main .page-heading h1,
+.dense-workspace .main #home-title,
+.dense-workspace .routine-heading h1,
+.dense-workspace .settings-heading h1 {
+  font: 750 clamp(25px, 3vw, 34px)/1.2 var(--sans, Manrope, system-ui, sans-serif);
+  letter-spacing: -.025em;
+  color: var(--routine-ink);
+}
+.dense-workspace :is(.page-heading p, .routine-heading p, .day-empty, .chart-empty, .rel-muted, .finance-help) { color: var(--routine-muted); font-size: 14px; }
+.dense-workspace :is(.main, dialog) :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--routine-focus);
+  outline-offset: 2px;
+}
+.dense-workspace :is(.main, dialog) .btn { min-height: var(--routine-control); font-size: 14px; line-height: 1.35; }
+.dense-workspace :is(.main, dialog) :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  border-color: var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.dense-workspace :is(.main, dialog) :is(input:not([type=checkbox], [type=radio], [type=range]), select) { min-height: var(--routine-control); }
+.dense-workspace :is(.rel-editor-body, .finance-modal-body) > form { width: min(100%, 920px); margin-inline: auto; }
+.dense-workspace :is(.rel-editor-body, .finance-modal-body) :is(.rel-field, .finance-field) > span { font-size: 14px; }
+.dense-workspace .rel-detail-tabs > button { min-height: 44px; }
+.dense-workspace :is(.rel-notice, .finance-notice, .settings-notice, .campaign-notice).error {
+  color: var(--routine-danger);
+  background: var(--routine-danger-bg);
+}
+
+.dense-workspace .routine-status {
+  align-self: center;
+  justify-self: start;
+  max-width: 100%;
+  width: fit-content;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--routine-neutral-bg);
+  color: var(--routine-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+}
+.dense-workspace .routine-status[data-tone=success] { color: var(--routine-success); background: var(--routine-success-bg); }
+.dense-workspace .routine-status[data-tone=warning] { color: var(--routine-warning); background: var(--routine-warning-bg); }
+.dense-workspace .routine-status[data-tone=danger] { color: var(--routine-danger); background: var(--routine-danger-bg); }
+
+.routine-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.routine-heading h1, .routine-heading p { margin: 0; }
+.routine-heading p { margin-top: 4px; }
+.routine-agenda { margin-bottom: 12px; }
+.routine-agenda h2 { font-size: 16px; margin: 0 0 8px; }
+.routine-agenda-list { list-style: none; padding: 0; margin: 0; }
+.routine-agenda-list li + li { border-top: 1px solid var(--routine-line); }
+.routine-agenda-row {
+  display: grid;
+  grid-template-columns: minmax(68px, 100px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--routine-ink);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.routine-agenda-row:hover { background: var(--routine-soft); }
+.routine-agenda-row strong, .routine-agenda-row small { display: block; }
+.routine-agenda-row strong { font-size: 15px; }
+.routine-agenda-row small { color: var(--routine-muted); font-size: 13px; }
+.routine-agenda-row > span:first-child { font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.routine-agenda-status { color: var(--routine-muted); font-size: 12px; }
+.routine-agenda-controls, .routine-agenda-date, .routine-finance-nav, .routine-queue-tools, .routine-worklist-tools, .routine-worklist-scope {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.routine-agenda-controls, .routine-finance-nav { justify-content: space-between; margin-bottom: 12px; }
+.routine-agenda-date input { min-height: 40px; min-width: 125px; max-width: 100%; }
+.dense-workspace .priority-dashboard .day-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  gap: var(--routine-space);
+  align-items: start;
+}
+.routine-day-side { display: grid; min-width: 0; gap: var(--routine-space); }
+.dense-workspace .priority-dashboard .day-panel { margin: 0; border-radius: var(--routine-radius); }
+.dense-workspace .priority-dashboard .day-panel > header h2 { font-size: 16px; font-weight: 750; }
+.dense-workspace .priority-dashboard .day-contact-row strong,
+.dense-workspace .priority-dashboard .day-next-list strong { font-size: 14px; }
+.dense-workspace #routine-agenda > .routine-agenda + .routine-agenda { margin-top: var(--routine-space); }
+.dense-workspace .priority-dashboard .day-metrics { margin-top: 12px; }
+.dense-workspace .priority-dashboard .day-metric > strong { font-family: var(--sans); font-variant-numeric: tabular-nums; }
+.dense-workspace .routine-day-cash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.routine-day-cash button { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--routine-line); border-radius: 7px; background: white; color: var(--routine-ink); text-align: left; cursor: pointer; }
+.routine-day-cash button:hover { background: var(--routine-soft); }
+.dense-workspace .routine-day-cash button strong { font: 750 15px/1.35 var(--sans, Manrope, system-ui, sans-serif); overflow-wrap: anywhere; }
+
+.routine-context-nav, .routine-segments { display: flex; flex-wrap: wrap; gap: 4px; }
+.routine-context-nav { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--routine-line); }
+.routine-context-nav button, .routine-segments button {
+  min-height: 38px;
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--routine-ink);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.routine-context-nav [aria-current=page], .routine-segments [aria-pressed=true] { border-color: #c9b6bd; background: var(--routine-soft); font-weight: 750; }
+.routine-segments span { margin-inline-start: 5px; font-variant-numeric: tabular-nums; }
+.routine-queue-tools { margin: 0 0 10px; align-items: flex-start; }
+.routine-filter-panel { color: var(--routine-ink); min-width: 0; }
+.routine-filter-panel summary { padding: 8px 5px; cursor: pointer; font-weight: 700; }
+.routine-filter-panel[open] { flex: 1 0 100%; }
+.routine-filter-panel .rel-stage-filters { margin-block: 8px; }
+.dense-workspace .rel-filters > label:has(:is(#rel-board-scope, #rel-patient-stage)) { flex-basis: 215px; }
+
+.dense-workspace .rel-patient-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--routine-line); border-radius: 10px; background: white; }
+.dense-workspace .rel-patient-list :is(.routine-patient-row, .routine-patient-columns) {
+  display: grid;
+  grid-template-columns: minmax(145px, 1.5fr) minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 0;
+}
+.dense-workspace .rel-patient-list .routine-patient-row { min-height: 62px; border-top: 1px solid var(--line); }
+.routine-patient-columns { border-radius: 10px 10px 0 0; background: var(--surface-muted); color: var(--muted); font-size: 13px; font-weight: 750; }
+.routine-patient-row > * { min-width: 0; overflow-wrap: anywhere; }
+.routine-patient-row small { display: block; color: var(--routine-muted); }
+.dense-workspace .routine-patient-row .rel-name { text-align: left; font-size: 15px; }
+.routine-board-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; }
+.dense-workspace .routine-board-actions > .btn { min-height: var(--routine-control); padding-inline: 8px; white-space: normal; }
+.dense-workspace .rel-task-list { gap: 0; border: 1px solid var(--line); border-radius: var(--routine-radius); background: var(--surface); }
+.dense-workspace .rel-task-list .rel-task-card { border: 0; border-radius: 0; background: transparent; }
+.dense-workspace .rel-task-list .rel-task-card + .rel-task-card { border-top: 1px solid var(--line); }
+.dense-workspace .rel-task-card .rel-name { font-size: 15px; font-weight: 750; }
+.dense-workspace .rel-task-card h3 { font-size: 14px; }
+.dense-workspace .rel-task-date { font-variant-numeric: tabular-nums; }
+.dense-workspace .rel-task-actions .btn { white-space: normal; }
+.dense-workspace .campaign-column { border-color: var(--line); background: var(--surface); }
+.dense-workspace .campaign-column > h3 { margin: 0; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 750; }
+.dense-workspace .campaign-column .campaign-card { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+.dense-workspace .campaign-column .campaign-card + .campaign-card { border-top: 1px solid var(--line); }
+.dense-workspace .campaign-card header > strong { font-size: 15px; overflow-wrap: anywhere; }
+.dense-workspace :is(.campaign-card, .campaign-queue-root) :is(.btn, input, select, textarea) { font-size: 14px; }
+.routine-chart-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+.dense-workspace .routine-chart-title h2 { margin: 0; font: 750 clamp(19px, 3vw, 25px)/1.25 var(--sans); overflow-wrap: anywhere; }
+.routine-chart-title .rel-crm-phase-heading { flex-wrap: wrap; }
+.dense-workspace .rel-detail-tabs > button { font-size: 14px; }
+.dense-workspace .rel-detail-tabs > button[aria-pressed=true] { background: var(--routine-soft); border-radius: 8px 8px 0 0; font-weight: 750; }
+.dense-workspace .rel-detail-body .chart-financial-card > strong { font-family: var(--sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.routine-profile-menu summary, .routine-contract-options summary { cursor: pointer; font-weight: 650; color: var(--routine-ink); padding-block: 5px; }
+.routine-profile-menu .chart-identity { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.routine-contract-options { padding-block: 8px; }
+.dense-workspace .rel-detail-body :is(.chart-section, .rel-workspace-panel) { border-color: var(--line); }
+.dense-workspace .rel-detail-body :is(.rel-workspace-panel, .chart-card-details) > summary { color: var(--ink); }
+
+.routine-finance-nav .finance-tabs { margin: 0; }
+.dense-workspace :is(.settings-tabs, .finance-tabs) button { min-height: var(--routine-control); font-size: 14px; }
+.dense-workspace :is(.settings-tabs .active, .finance-tabs .selected) { color: var(--ink); background: var(--blush); font-weight: 750; }
+.routine-finance-nav { gap: 6px; }
+.routine-receivables { margin-bottom: 12px; }
+.routine-worklist-tools { margin: 8px 0; align-items: end; }
+.routine-worklist-tools > .finance-form-grid { flex: 1 1 420px; min-width: 0; }
+.routine-worklist-scope { margin-top: 8px; padding: 8px 10px; background: var(--routine-soft); border-radius: 7px; }
+.routine-receivables .routine-filter-panel > .finance-form-grid { margin-bottom: 8px; }
+.dense-workspace .routine-receivables .routine-segments { gap: 4px; }
+.dense-workspace .finance-section .finance-record-list:has(.routine-receivable) {
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--routine-radius);
+  background: var(--surface);
+}
+.dense-workspace .finance-section .routine-receivable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr) auto;
+  gap: 10px 16px;
+  align-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: 12px var(--routine-space);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.dense-workspace .finance-section .routine-receivable + .routine-receivable { border-top: 1px solid var(--line); }
+.dense-workspace .finance-section .routine-receivable .finance-record-top { display: contents; }
+.dense-workspace .finance-section .routine-receivable .finance-record-identity { grid-area: 1 / 1; min-width: 0; overflow-wrap: anywhere; }
+.dense-workspace .finance-section .routine-receivable .finance-record-identity > h4 { font-size: 15px; font-weight: 750; }
+.dense-workspace .finance-section .routine-receivable .finance-status { grid-area: 1 / 3; justify-self: end; }
+.dense-workspace .finance-section .routine-receivable .finance-record-overview {
+  grid-area: 1 / 2;
+  display: grid;
+  grid-template-columns: minmax(104px, .8fr) minmax(0, 1.5fr);
+  gap: 8px 16px;
+  margin: 0;
+  min-width: 0;
+  text-align: left;
+}
+.dense-workspace .finance-section .routine-receivable .routine-receivable-dates { display: grid; align-content: start; justify-content: start; gap: 6px; }
+.routine-receivable-dates span { display: block; color: var(--routine-muted); font-size: 12px; }
+.routine-receivable-dates strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+.dense-workspace .finance-section .routine-receivable .finance-record-amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dense-workspace .finance-section .routine-receivable .finance-record-amounts.finance-money-stacked { grid-template-columns: minmax(0, 1fr); }
+.dense-workspace .finance-section .routine-receivable .finance-record-amount { text-align: left; min-width: 0; }
+.dense-workspace .finance-section .routine-receivable .finance-record-amount > strong { font-family: var(--sans); font-size: 18px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dense-workspace .finance-section .routine-receivable .finance-record-footer { grid-column: 1 / -1; margin: 0; }
+.dense-workspace .finance-section .routine-record-action { min-height: var(--routine-control); }
+.routine-more-actions > summary { min-height: var(--routine-control); align-content: center; cursor: pointer; font-weight: 700; }
+.routine-more-actions > div { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.routine-settings-navigation { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px 16px; border-bottom: 1px solid var(--line); }
+.dense-workspace .routine-settings-navigation .settings-tabs { border-bottom: 0; }
+.routine-settings-tools summary { min-height: var(--routine-control); align-content: center; cursor: pointer; font-weight: 700; }
+.routine-settings-tools > div { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
+.dense-workspace .settings-catalog-card > strong { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 20px; overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .dense-workspace .priority-dashboard .day-layout { grid-template-columns: minmax(0, 1fr); }
+  .dense-workspace .rel-patient-list .routine-patient-row { grid-template-columns: minmax(130px, 1fr) minmax(110px, 1fr) auto; }
+  .dense-workspace .rel-patient-list .routine-patient-columns { display: none; }
+  .dense-workspace .rel-patient-list .routine-patient-row:first-of-type { border-top: 0; }
+  .dense-workspace .finance-section .routine-receivable { grid-template-columns: minmax(0, 1fr) auto; }
+  .dense-workspace .finance-section .routine-receivable .finance-status { grid-area: 1 / 2; }
+  .dense-workspace .finance-section .routine-receivable .finance-record-overview { grid-area: 2 / 1 / 3 / -1; }
+}
+@media (max-width: 640px) {
+  body.dense-workspace { --routine-space: 12px; --routine-control: 44px; }
+  body.dense-workspace #mobile-menu, body.dense-workspace [data-fin-refresh] { min-width: var(--routine-control); min-height: var(--routine-control); }
+  .dense-workspace :is(.main, dialog) .btn, .routine-context-nav button, .routine-segments button, .routine-filter-panel summary { min-height: 44px; }
+  .dense-workspace :is(.main, dialog) :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea) { font-size: 16px; }
+  .dense-workspace :is(.sidebar .nav-item, .rel-task-date, .rel-task-menu > summary, .routine-profile-menu > summary,
+    .routine-contract-options > summary, .chart-card-details > summary, .rel-workspace-panel > summary,
+    .settings-catalog-card .settings-link, .campaign-card .campaign-link, .campaign-card summary, .campaign-queue-root .btn,
+    .finance-section .routine-receivable .finance-link, .finance-section .routine-receivable .finance-record-details > summary) {
+    min-height: var(--routine-control);
+    align-content: center;
+  }
+  .routine-filter-panel summary { display: list-item; align-content: center; padding-block: 9px; }
+  .routine-agenda-row { grid-template-columns: minmax(62px, 73px) minmax(0, 1fr); gap: 3px 8px; }
+  .routine-agenda-status { grid-column: 2; }
+  .dense-workspace .rel-patient-list .routine-patient-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .routine-patient-row > .btn { grid-column: 2; grid-row: 1; }
+  .dense-workspace .rel-filters.routine-board-filters > label { grid-column: 1 / -1; }
+  .routine-worklist-tools > .finance-form-grid { flex-basis: 100%; }
+  .dense-workspace .routine-finance-nav .finance-tabs button { padding-inline: 6px; }
+  .dense-workspace .routine-finance-nav.without-period { align-items: start; }
+  .dense-workspace .routine-finance-nav.without-period .finance-period { width: auto; flex: 0 0 auto; }
+  .dense-workspace .routine-receivables .routine-segments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dense-workspace .routine-receivables .routine-segments button { padding-inline: 6px; }
+  .dense-workspace .rel-detail-heading:has(> .chart-page-back) .routine-chart-title { padding-right: 100px; }
+  .dense-workspace .rel-detail-tabs > button { font-size: 13px; }
+  .dense-workspace .finance-section .routine-receivable .finance-record-overview { grid-template-columns: minmax(88px, .8fr) minmax(0, 1.5fr); gap: 6px; }
+  .dense-workspace .finance-section .routine-receivable .finance-record-amount > strong { font-size: 16px; }
+  .dense-workspace .finance-section .routine-receivable .finance-record-footer { grid-template-columns: minmax(0, 1fr); }
+  .dense-workspace .finance-section .routine-receivable .finance-record-details { grid-column: 1; justify-self: start; }
+}
+@media (max-width: 440px) {
+  .dense-workspace .rel-patient-tools .rel-filters > label:has(#rel-patient-stage) { grid-column: 1 / -1; }
+}
+
+/* Bring the remaining workspaces onto the same scale as the CRM boards. */
+body.dense-workspace:is([data-screen=day], [data-screen=agenda], [data-screen=relationship-patients],
+  [data-screen=relationship-week], [data-screen=relationship-settings], [data-screen=settings], [data-screen=backup]),
+body.dense-workspace[data-screen=finance]:not(:has(.finance-receivables-view)),
+body.dense-workspace.campaign-queue-page {
+  --routine-space: 12px;
+  --routine-control: 36px;
+  --workspace-row-heading: #eceff4;
+}
+
+body.dense-workspace :is(.main #home-title, .routine-heading h1, .settings-heading h1),
+body.dense-workspace:is([data-screen=relationship-patients], [data-screen=relationship-week], [data-screen=relationship-settings],
+  [data-screen=backup]) .main .page-heading h1 {
+  font: 800 clamp(26px, 3vw, 32px)/1.18 var(--sans);
+  letter-spacing: -.035em;
+}
+body.dense-workspace :is(.main #dashboard-date, .routine-heading p, .settings-heading p) {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font: 500 13px/1.45 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+body.dense-workspace #dashboard-date::first-letter { text-transform: uppercase; }
+body.dense-workspace :is(#routine-today .pearl-overview, .routine-heading, .settings-heading) {
+  margin: 0 0 12px;
+  gap: 8px 16px;
+}
+body.dense-workspace :is(#routine-today .pearl-overview, .settings-heading) { padding: 0; }
+
+body.dense-workspace .priority-dashboard .day-layout {
+  columns: auto;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.routine-day-stack { display: grid; gap: 12px; min-width: 0; }
+body.dense-workspace .priority-dashboard .day-panel {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--routine-radius);
+}
+body.dense-workspace .priority-dashboard .day-panel > header { min-height: 26px; margin-bottom: 6px; }
+body.dense-workspace .priority-dashboard .day-panel > header h2 { font-size: 15px; }
+body.dense-workspace .priority-dashboard .day-contact-row {
+  grid-template-columns: 51px minmax(0, 1fr) auto 14px;
+  min-height: 49px;
+  padding-block: 6px;
+}
+body.dense-workspace .priority-dashboard .day-contact-row time { white-space: nowrap; }
+body.dense-workspace .priority-dashboard .day-metric {
+  padding: 10px 12px;
+  border-radius: var(--routine-radius);
+}
+body.dense-workspace .priority-dashboard .day-metric > strong {
+  font-size: clamp(19px, 2.2vw, 26px);
+}
+body.dense-workspace .routine-day-cash button { background: var(--surface-muted); }
+body.dense-workspace .routine-day-cash button:hover { background: var(--blush); }
+
+.routine-agenda-columns, .routine-agenda-row {
+  grid-template-columns: minmax(58px, 90px) minmax(0, 1fr) auto;
+  gap: 8px 12px;
+}
+.routine-agenda-columns {
+  display: grid;
+  align-items: center;
+  padding: 5px 8px;
+  background: var(--workspace-row-heading);
+  border-radius: 6px;
+  color: var(--muted);
+  font: 700 12px/1.4 var(--sans);
+}
+body.dense-workspace .routine-agenda-row { padding: 6px 8px; min-height: 48px; }
+body.dense-workspace .routine-agenda-row strong, body.dense-workspace .routine-agenda-row > span:first-child { font-size: 14px; }
+body.dense-workspace .routine-agenda-row small { margin-top: 1px; font-size: 12px; }
+body.dense-workspace .routine-agenda-controls {
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+body.dense-workspace .routine-agenda-controls .routine-segments button { min-height: var(--routine-control); font-size: 13px; }
+body.dense-workspace .routine-agenda-controls .routine-agenda-date { gap: 5px; }
+body.dense-workspace .routine-agenda-date input { min-height: var(--routine-control); }
+
+body.dense-workspace[data-screen=relationship-patients] .rel-patient-toolbar {
+  padding: 0;
+  margin-bottom: 0;
+  background: transparent;
+  border: 0;
+}
+body.dense-workspace[data-screen=relationship-patients] .rel-patient-tools {
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  gap: 8px;
+}
+body.dense-workspace[data-screen=relationship-patients] .rel-list-head { margin: 8px 0 0; padding: 0 2px; }
+body.dense-workspace[data-screen=relationship-patients] .rel-patient-list {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: var(--routine-radius);
+  background: var(--surface);
+}
+body.dense-workspace[data-screen=relationship-patients] .rel-patient-list :is(.routine-patient-row, .routine-patient-columns) {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 104px;
+  padding: 6px 12px;
+  column-gap: 10px;
+}
+body.dense-workspace[data-screen=relationship-patients] .routine-patient-columns { background: var(--workspace-row-heading); }
+body.dense-workspace[data-screen=relationship-patients] .rel-patient-list .routine-patient-row {
+  min-height: 51px;
+  background: transparent;
+}
+body.dense-workspace[data-screen=relationship-patients] .routine-patient-row:hover { background: #faf8f9; }
+body.dense-workspace[data-screen=relationship-patients] .routine-patient-row > .btn { justify-self: start; }
+body.dense-workspace[data-screen=relationship-patients] .routine-patient-row .rel-name { font-size: 14px; font-weight: 750; }
+body.dense-workspace[data-screen=relationship-patients] .routine-patient-row small { font-size: 12px; }
+
+body.dense-workspace[data-screen=relationship-week] .routine-queue-tools {
+  padding: 6px 8px;
+  align-items: start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  gap: 5px 8px;
+}
+body.dense-workspace[data-screen=relationship-week] .routine-queue-tools .routine-segments button {
+  min-height: var(--routine-control);
+  padding: 4px 9px;
+  font-size: 13px;
+}
+body.dense-workspace[data-screen=relationship-week] .routine-queue-tools .routine-segments button span,
+body.dense-workspace[data-screen=relationship-week] .rel-task-group h2 span {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface-muted);
+  color: var(--navy);
+}
+body.dense-workspace[data-screen=relationship-week] .routine-queue-tools .routine-filter-panel > summary {
+  min-height: var(--routine-control);
+  padding: 5px 8px;
+  align-content: center;
+  font-size: 13px;
+}
+body.dense-workspace[data-screen=relationship-week] .rel-task-group { margin-bottom: 12px; }
+body.dense-workspace[data-screen=relationship-week] .rel-task-group > header {
+  padding: 0 2px;
+  margin-bottom: 5px;
+}
+body.dense-workspace[data-screen=relationship-week] .rel-task-group > header h2 { margin: 0; font-size: 15px; }
+body.dense-workspace[data-screen=relationship-week] .rel-task-list .rel-task-card { padding: 7px 10px; }
+body.dense-workspace[data-screen=relationship-week] .rel-task-list .rel-task-card:hover { background: #faf8f9; }
+body.dense-workspace[data-screen=relationship-week] .rel-task-list .rel-task-card h3 { margin-block: 2px; font-size: 13px; }
+
+body.dense-workspace .routine-settings-navigation .settings-tabs { flex: 0 1 auto; width: auto; margin: 0; gap: 4px; }
+body.dense-workspace .routine-settings-tools { margin-left: auto; }
+body.dense-workspace .routine-settings-tools summary { font-size: 13px; padding-inline: 8px; }
+body.dense-workspace .routine-settings-tools[open] > div { padding: 6px 8px 8px; }
+body.dense-workspace .settings-catalog-filters { padding: 8px 10px; gap: 8px; border-radius: 9px; }
+body.dense-workspace .settings-catalog-card {
+  padding: 10px 12px;
+  gap: 4px;
+  border-radius: var(--routine-radius);
+}
+body.dense-workspace .settings-catalog-card h3 { font-size: 14px; font-weight: 750; }
+body.dense-workspace .settings-catalog-card > strong {
+  font: 750 20px/1.3 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+body.dense-workspace .settings-catalog-card footer { padding-top: 4px; }
+body.dense-workspace .settings-catalog-card :is(summary, .settings-link) { min-height: 30px; }
+body.dense-workspace .settings-catalog-card header .settings-link { padding-inline: 8px; border: 1px solid var(--line); border-radius: 7px; }
+body.dense-workspace .settings-catalog-card header .settings-link:hover { background: var(--surface-muted); }
+
+body.dense-workspace dialog#relationship-dialog { --routine-control: 36px; }
+body.dense-workspace #relationship-dialog .rel-detail-heading {
+  padding-inline: clamp(12px, 2vw, 24px);
+  gap: 6px 12px;
+}
+body.dense-workspace #relationship-dialog .routine-chart-title h2 {
+  font-size: clamp(21px, 2.3vw, 27px);
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+body.dense-workspace #relationship-dialog .rel-detail-tabs {
+  justify-content: start;
+  padding-inline: clamp(12px, 2vw, 24px);
+  gap: 4px;
+}
+body.dense-workspace #relationship-dialog .rel-detail-tabs > button {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding-inline: 12px;
+  font-size: 13px;
+}
+body.dense-workspace #relationship-dialog .rel-detail-body {
+  padding-inline: clamp(12px, 2vw, 24px);
+}
+body.dense-workspace #relationship-dialog .chart-summary-overview { gap: 8px; }
+body.dense-workspace #relationship-dialog .chart-summary-overview > * { padding: 10px 12px; }
+.routine-chart-relationship {
+  min-width: 0;
+  margin-block: 8px 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--routine-radius);
+}
+.routine-chart-relationship > summary {
+  min-height: var(--routine-control);
+  padding: 7px 12px;
+  align-content: center;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.routine-chart-relationship > summary:hover { background: var(--surface-muted); border-radius: inherit; }
+.routine-chart-relationship-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  border-top: 1px solid var(--line);
+  padding: 8px 12px;
+}
+.routine-chart-relationship-body p { margin: 0; color: var(--muted); font-size: 13px; }
+.routine-chart-relationship-body p + p { margin-top: 3px; }
+
+body.dense-workspace .finance-section [data-fin-ledger] {
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--routine-radius);
+  background: var(--surface);
+}
+body.dense-workspace .finance-section [data-fin-ledger] .finance-record {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body.dense-workspace .finance-section [data-fin-ledger] .finance-record + .finance-record { border-top: 1px solid var(--line); }
+body.dense-workspace .finance-section [data-fin-ledger] .finance-record-amount > strong {
+  font: 750 18px/1.3 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+body.dense-workspace .finance-section [data-fin-ledger] .finance-record-footer { padding-top: 0; }
+body.dense-workspace .finance-section .finance-card h3 { font-weight: 750; }
+body.dense-workspace[data-screen=finance]:not(:has(.finance-receivables-view)) .finance-metric > strong {
+  font: 750 clamp(17px, 1.65vw, 23px)/1.25 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 950px) {
+  body.dense-workspace .finance-section [data-fin-ledger=expense] .finance-record {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(205px, auto) minmax(118px, auto) 95px;
+    align-items: center;
+    gap: 4px 12px;
+  }
+  body.dense-workspace .finance-section [data-fin-ledger=expense] :is(.finance-record-top, .finance-record-overview) { display: contents; }
+  body.dense-workspace .finance-section [data-fin-ledger=expense] .finance-record-identity { grid-area: 1 / 1; }
+  body.dense-workspace .finance-section [data-fin-ledger=expense] .finance-record-overview > div:first-child { grid-area: 1 / 2; }
+  body.dense-workspace .finance-section [data-fin-ledger=expense] .finance-record-amounts { grid-area: 1 / 3; }
+  body.dense-workspace .finance-section [data-fin-ledger=expense] .finance-record-edit { grid-area: 1 / 4; justify-self: end; }
+  body.dense-workspace .finance-section [data-fin-ledger=expense] :is(.finance-record-progress, .finance-recurrence-badge) { grid-column: 1 / -1; justify-self: start; }
+}
+
+body.dense-workspace .recovery-section :is(.recovery-card, .recovery-summary-card, .recovery-health) {
+  border-color: var(--line);
+  border-radius: var(--routine-radius);
+  box-shadow: none;
+}
+body.dense-workspace .recovery-section .recovery-intro { margin-bottom: 10px; }
+body.dense-workspace .recovery-section :is(.recovery-card h2, .recovery-card > summary) {
+  font: 750 16px/1.4 var(--sans);
+  color: var(--ink);
+}
+body.dense-workspace .recovery-section .recovery-card { padding: 12px; }
+body.dense-workspace .recovery-section .recovery-summary-list { padding: 0; }
+body.dense-workspace .recovery-section .recovery-summary-card { padding: 9px 12px; }
+
+body.dense-workspace.campaign-queue-page .campaign-queue-root { padding: 16px 14px; }
+body.dense-workspace.campaign-queue-page .campaign-queue-heading { margin-bottom: 8px; }
+body.dense-workspace.campaign-queue-page .campaign-queue-heading h1 { font-weight: 800; letter-spacing: -.035em; }
+body.dense-workspace.campaign-queue-page .campaign-queue-card {
+  padding: 10px 12px;
+  border-radius: var(--routine-radius);
+}
+body.dense-workspace.campaign-queue-page .campaign-queue-card > header { padding-bottom: 7px; margin-bottom: 8px; }
+body.dense-workspace.campaign-queue-page .campaign-queue-card h2 { font: 750 19px/1.3 var(--sans); }
+body.dense-workspace.campaign-queue-page .campaign-queue-card textarea { min-height: 105px; }
+body.dense-workspace.campaign-queue-page .campaign-queue-navigation { margin-block: 8px; }
+
+@media (max-width: 900px) {
+  body.dense-workspace .priority-dashboard .day-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  body.dense-workspace:is([data-screen=day], [data-screen=agenda], [data-screen=relationship-patients],
+    [data-screen=relationship-week], [data-screen=relationship-settings], [data-screen=settings], [data-screen=backup]),
+  body.dense-workspace[data-screen=finance]:not(:has(.finance-receivables-view)),
+  body.dense-workspace.campaign-queue-page,
+  body.dense-workspace dialog#relationship-dialog { --routine-control: 44px; }
+  body.dense-workspace .routine-agenda-columns { display: none; }
+  body.dense-workspace .routine-agenda-row { grid-template-columns: minmax(52px, 66px) minmax(0, 1fr); gap: 2px 7px; }
+  body.dense-workspace[data-screen=relationship-patients] .rel-patient-list .routine-patient-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 6px;
+    padding: 6px 8px;
+  }
+  body.dense-workspace .routine-settings-navigation { gap: 3px; }
+  body.dense-workspace .routine-settings-navigation .settings-tabs { flex: 1 1 100%; }
+  body.dense-workspace .routine-settings-tools { margin: 0; }
+  body.dense-workspace .settings-catalog-card :is(summary, .settings-link),
+  body.dense-workspace.campaign-queue-page :is(.btn, summary) { min-height: 44px; }
+  body.dense-workspace #relationship-dialog .rel-detail-tabs > button { min-height: 44px; padding-inline: 9px; }
+  body.dense-workspace .finance-section [data-fin-ledger] .finance-record-footer { grid-template-columns: minmax(0, 1fr); }
+  body.dense-workspace .finance-section [data-fin-ledger] .finance-record-details { grid-column: 1; justify-self: stretch; }
+}
+
+
+body.dense-workspace[data-screen=relationship-settings] .rel-detail-section {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--routine-radius);
+  background: var(--surface);
+}
+body.dense-workspace[data-screen=relationship-settings] .rel-detail-section h2,
+body.dense-workspace[data-screen=relationship-settings] .routine-crm-guide > summary {
+  color: var(--ink);
+  font: 750 16px/1.4 var(--sans);
+}
+.routine-crm-guide > summary { min-height: var(--routine-control); align-content: center; cursor: pointer; }
+.routine-crm-guide > p { max-width: 88ch; }
+body.dense-workspace[data-screen=relationship-settings] .rel-rules-grid { gap: 8px; }
+body.dense-workspace[data-screen=relationship-settings] .rel-rules-grid .rel-task-card { background: var(--surface-muted); }
+body.dense-workspace .recovery-section .recovery-health.verified {
+  color: var(--routine-success);
+  background: var(--routine-success-bg);
+}
+@media (min-width: 1050px) {
+  body.dense-workspace #routine-agenda[data-mode=week]:not(.hidden) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px;
+  }
+  #routine-agenda[data-mode=week] > :is(.routine-heading, .routine-agenda-controls) { grid-column: 1 / -1; margin: 0; }
+  body.dense-workspace #routine-agenda[data-mode=week] > .routine-agenda { margin: 0; }
+  #routine-agenda[data-mode=week] .routine-agenda-columns { display: none; }
+  #routine-agenda[data-mode=week] .routine-agenda-row {
+    grid-template-columns: 45px minmax(0, 1fr) auto;
+    gap: 5px;
+  }
+  body.dense-workspace[data-screen=relationship-week] .rel-task-list .rel-task-card.compact:not(:has(.rel-task-menu[open])) {
+    grid-template-columns: minmax(0, 1fr) 140px minmax(318px, auto);
+  }
+  body.dense-workspace[data-screen=relationship-week] .rel-task-list .rel-task-card.compact:not(:has(.rel-task-menu[open])) .rel-task-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 4px 7px;
+  }
+  body.dense-workspace[data-screen=relationship-week] .rel-task-list .rel-task-card.compact .rel-name {
+    min-height: 26px;
+  }
+}
+
+@media (max-width: 640px) {
+  body.dense-workspace[data-screen=relationship-patients] .rel-patient-tools > .rel-filters {
+    display: grid;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    gap: 6px;
+  }
+  body.dense-workspace[data-screen=relationship-patients] .rel-patient-tools .rel-filters > .rel-search { grid-column: 1 / -1; }
+  body.dense-workspace[data-screen=relationship-patients] .rel-patient-tools .rel-filters > label:has(:is(#rel-patient-status, #rel-patient-stage)) { grid-column: auto; }
+  body.dense-workspace[data-screen=relationship-patients] .rel-patient-tools select { width: 100%; }
+  body.dense-workspace .routine-settings-navigation .settings-tabs {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr) minmax(0, .9fr);
+  }
+  body.dense-workspace .routine-settings-navigation .settings-tabs button { padding-inline: 5px; }
+}

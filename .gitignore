@@ -1,0 +1,11 @@
+node_modules/
+private/
+.vercel/
+.env*
+!.env.example
+*.pem
+*.enc
+*.dump
+*.backup
+*.bundle
+*.zip

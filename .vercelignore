@@ -1,0 +1,9 @@
+.git
+.github
+node_modules
+private
+scripts
+database
+docs
+.env*
+*.md

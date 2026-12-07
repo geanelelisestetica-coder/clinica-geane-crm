@@ -1,0 +1,104 @@
+.clinic-settings-section{display:grid;gap:18px;min-width:0;color:var(--navy,#273454)}.settings-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.settings-heading h1{font:500 28px/1.3 var(--serif,Georgia,serif);margin:0 0 7px}.settings-heading p,.settings-help{font-size:12px;line-height:1.75;color:var(--muted,#667186);margin:0}.settings-heading .btn{font-size:12px;min-height:36px}.settings-tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line,#dfe3ec);padding-bottom:8px}.settings-tabs button{border:1px solid transparent;background:transparent;border-radius:7px;font-size:12px;line-height:1.5;color:var(--muted,#667186);min-height:36px;padding:7px 12px}.settings-tabs .active{border-color:var(--line,#dfe3ec);background:var(--surface,#fff);color:var(--navy,#273454);font-weight:650}.settings-catalog-filters{display:flex;align-items:end;flex-wrap:wrap;gap:12px;padding:14px;background:var(--surface,#fff);border:1px solid var(--line,#dfe3ec);border-radius:11px}.settings-catalog-filters>.settings-field:first-child{flex:1 1 250px}.settings-catalog-filters>.settings-field{flex:0 1 200px}.settings-catalog-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:13px}.settings-catalog-card{display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--surface,#fff);border:1px solid var(--line,#dfe3ec);border-radius:12px;padding:16px 18px}.settings-catalog-card>header{display:flex;justify-content:space-between;gap:12px;align-items:start;min-width:0}.settings-catalog-card h3{font-size:14px;line-height:1.6;font-weight:650;margin:0 0 5px;overflow-wrap:anywhere}.settings-catalog-card>strong{font:500 25px/1.4 var(--serif,Georgia,serif)}.settings-catalog-card p{font-size:12px;line-height:1.7;color:var(--muted,#667186);margin:0;overflow-wrap:anywhere}.settings-catalog-card footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:8px;border-top:1px solid var(--line,#dfe3ec)}.settings-catalog-card footer>span,.settings-count{font-size:11px;line-height:1.6;color:var(--muted,#667186)}.settings-catalog-card details{border-top:1px solid var(--line,#dfe3ec);padding-top:5px}.settings-catalog-card summary{font-size:12px;min-height:34px;padding:6px 0;cursor:pointer}.settings-link{border:0;background:transparent;color:var(--navy,#273454);min-height:36px;padding:7px 5px;font-size:12px;font-weight:600;line-height:1.5;white-space:normal}.settings-badge{display:inline-flex;background:var(--surface-muted,#f1f3f7);padding:4px 8px;border-radius:6px;font-size:11px;line-height:1.5}.settings-field{display:grid;gap:7px;font-size:12px;line-height:1.6;min-width:0}.settings-field>span{font-weight:600}.settings-field small{font-size:11px;line-height:1.7;color:var(--muted,#667186)}.settings-field input,.settings-field select,.settings-field textarea{min-width:0;max-width:100%;width:100%;font:13px/1.6 var(--sans,sans-serif);border:1px solid var(--line,#dfe3ec);border-radius:8px;background:var(--surface,#fff);padding:8px 10px;min-height:39px;color:var(--navy,#273454)}.settings-check{display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.7;min-height:39px}.settings-check input{width:16px;height:16px;accent-color:var(--navy,#273454)}.settings-notice,.settings-error{font-size:12px;line-height:1.75;overflow-wrap:anywhere;margin:0}.settings-notice:empty,.settings-error:empty{display:none}.settings-error,.settings-notice.error{color:var(--danger,#985462)}.settings-empty{font-size:13px;line-height:1.7;padding:22px;background:var(--surface,#fff);border:1px dashed var(--line,#dfe3ec);border-radius:11px;color:var(--muted,#667186)}.clinic-settings-editor{width:min(720px,calc(100% - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--line,#dfe3ec);border-radius:13px;padding:0;color:var(--navy,#273454);background:var(--surface,#fff)}.clinic-settings-editor::backdrop{background:#27345460}.clinic-settings-editor>header{display:flex;justify-content:space-between;align-items:start;gap:14px;padding:19px 22px;border-bottom:1px solid var(--line,#dfe3ec)}.clinic-settings-editor h2{font-size:20px;font-weight:600;line-height:1.5;margin:0}.settings-form-body{display:grid;gap:15px;padding:20px 22px}.settings-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.clinic-settings-editor form>footer,.settings-form-actions{display:flex;justify-content:flex-end;gap:10px;padding:15px 22px;border-top:1px solid var(--line,#dfe3ec)}.settings-form-actions{margin-top:16px;background:var(--surface,#fff);border:1px solid var(--line,#dfe3ec);border-radius:9px}.clinic-settings-editor .btn,.settings-form-actions .btn{min-height:38px;font-size:13px}.settings-payment-editor,.settings-simulator{min-width:0;max-width:100%}@media(max-width:600px){.settings-heading{align-items:start}.settings-heading h1{font-size:25px}.settings-tabs button{flex:1 1 150px;padding:7px 9px}.settings-catalog-filters{display:grid;grid-template-columns:minmax(0,1fr);padding:12px}.settings-catalog-card{padding:14px 15px}.settings-catalog-card h3{font-size:14px}.settings-form-grid{grid-template-columns:minmax(0,1fr)}.settings-field input,.settings-field textarea{font-size:16px}.settings-form-body{padding:17px 16px}.clinic-settings-editor>header{padding:16px}.clinic-settings-editor form>footer{padding:14px 16px}.settings-form-actions{padding:13px}.settings-form-actions .btn{width:100%}}
+
+.settings-payment-toolbar{position:sticky;top:72px;z-index:5;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px;padding:13px 15px;background:var(--surface,#fff);border:1px solid var(--line,#dfe3ec);border-radius:10px;box-shadow:0 4px 14px #2734540a;margin-bottom:16px}.settings-payment-toolbar>div{display:grid;gap:4px;min-width:0}.settings-payment-toolbar strong{font-size:13px}.settings-payment-toolbar [role=status]{font-size:11px;color:var(--muted,#667186)}.settings-payment-toolbar>.settings-error{flex-basis:100%}.settings-payment-toolbar .settings-link{display:block;text-align:left}.settings-payment-toolbar>.btn{font-size:12px;min-height:38px;max-width:100%;white-space:normal}.settings-context-return{margin:0 0 16px}.settings-context-return .btn{min-height:38px;max-width:100%;white-space:normal}@media(max-width:640px){.settings-payment-toolbar{top:64px;padding:11px 12px;gap:9px}.settings-payment-toolbar>.btn{width:100%}.settings-context-return .btn{font-size:12px}}
+
+/* Keep shared settings readable, with related fields on the same row. */
+body.dense-workspace .clinic-settings-section{gap:10px}
+body.dense-workspace .settings-heading{gap:8px 12px;align-items:center}
+body.dense-workspace .settings-heading h1{margin:0;font-size:28px;line-height:1.3}
+body.dense-workspace .settings-heading p{margin-top:4px;font-size:12px;line-height:1.5}
+body.dense-workspace .settings-heading .btn{font-size:13px;min-height:34px;padding:6px 10px}
+body.dense-workspace .settings-tabs{gap:3px;padding-bottom:6px}
+body.dense-workspace .settings-tabs button{font-size:13px;min-height:34px;padding:5px 9px}
+body.dense-workspace .settings-catalog-filters{padding:8px 10px;gap:8px 12px}
+body.dense-workspace .settings-field{gap:4px;font-size:13px;line-height:1.4}
+body.dense-workspace .settings-field small{font-size:12px;line-height:1.5}
+body.dense-workspace .settings-field input,body.dense-workspace .settings-field select,body.dense-workspace .settings-field textarea{font-size:13px;line-height:1.5;min-height:36px;padding:6px 9px}
+body.dense-workspace .settings-check{font-size:13px;line-height:1.4;min-height:36px}
+body.dense-workspace .settings-count{font-size:12px;line-height:1.4;margin:7px 0}
+body.dense-workspace .settings-catalog-grid{gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+body.dense-workspace .settings-catalog-card{padding:12px 14px;gap:6px}
+body.dense-workspace .settings-catalog-card h3{font-size:14px;line-height:1.4;margin:0 0 4px}
+body.dense-workspace .settings-catalog-card>strong{font-size:25px;line-height:1.25}
+body.dense-workspace .settings-catalog-card p{font-size:12px;line-height:1.5}
+body.dense-workspace .settings-catalog-card footer{gap:5px 9px;padding-top:5px}
+body.dense-workspace .settings-catalog-card footer>span,body.dense-workspace .settings-badge{font-size:12px;line-height:1.4}
+body.dense-workspace .settings-link{font-size:13px;line-height:1.4;min-height:32px;padding:5px 4px}
+body.dense-workspace .settings-catalog-card summary{font-size:13px;min-height:32px;padding:5px 0}
+body.dense-workspace .settings-payment-toolbar{top:var(--workspace-sticky-top,48px);padding:9px 12px;gap:6px 12px;margin-bottom:10px;box-shadow:none}
+body.dense-workspace .settings-payment-toolbar>div{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+body.dense-workspace .settings-payment-toolbar strong{font-size:14px;line-height:1.4}
+body.dense-workspace .settings-payment-toolbar [role=status]{font-size:12px;line-height:1.5}
+body.dense-workspace .settings-payment-toolbar>.btn{font-size:13px;min-height:34px;padding:6px 10px}
+body.dense-workspace #settings-payment-form [data-payment-settings]{display:grid;gap:10px}
+body.dense-workspace #settings-payment-form .finance-card-heading{margin:0;align-items:center;gap:8px 12px}
+body.dense-workspace #settings-payment-form .finance-card-heading[style]{margin-top:4px!important}
+body.dense-workspace #settings-payment-form .finance-card-heading h3{font-size:16px;line-height:1.4;margin:0}
+body.dense-workspace #settings-payment-form .finance-card-heading p{font-size:12px;line-height:1.5;margin:3px 0 0}
+body.dense-workspace #settings-payment-form .finance-card-heading .btn{font-size:13px;min-height:34px;padding:6px 10px}
+body.dense-workspace #settings-payment-form :is([data-payment-banks],[data-payment-methods]){gap:10px}
+body.dense-workspace #settings-payment-form :is([data-payment-banks],[data-payment-methods]):empty{display:none}
+body.dense-workspace #settings-payment-form .finance-card{margin:0;padding:10px 12px 9px;min-width:0;border-radius:9px}
+body.dense-workspace #settings-payment-form .finance-card>legend{font-size:12px;line-height:1.4;padding:0 4px}
+body.dense-workspace #settings-payment-form .finance-field{font-size:13px;gap:4px;line-height:1.4}
+body.dense-workspace #settings-payment-form .finance-field input,body.dense-workspace #settings-payment-form .finance-field select{font-size:13px;line-height:1.4;min-height:36px;padding:6px 9px}
+body.dense-workspace #settings-payment-form .finance-form-grid{gap:9px 12px}
+body.dense-workspace #settings-payment-form [data-payment-bank] .finance-form-grid{grid-template-columns:minmax(0,1fr) 120px}
+body.dense-workspace #settings-payment-form [data-payment-bank]>.finance-link{margin-top:3px}
+body.dense-workspace #settings-payment-form .finance-card>h4{font-size:14px;line-height:1.4;margin:10px 0 4px}
+body.dense-workspace #settings-payment-form .finance-help{font-size:12px!important;line-height:1.5;margin:4px 0 8px}
+body.dense-workspace #settings-payment-form [data-payment-rules]{display:grid;gap:8px}
+body.dense-workspace #settings-payment-form [data-payment-fee-rule]{align-items:end;padding:9px 0;border-top:1px solid var(--line)}
+body.dense-workspace #settings-payment-form .finance-actions{margin-top:5px;gap:6px 10px}
+body.dense-workspace #settings-payment-form .finance-link{font-size:13px;min-height:32px;padding:5px 3px}
+body.dense-workspace #settings-payment-form .finance-actions .btn{font-size:13px;min-height:34px;padding:6px 10px}
+body.dense-workspace #settings-simulator-form .finance-card{margin:0;padding:12px 14px;min-width:0}
+body.dense-workspace #settings-simulator-form legend{font-size:14px;font-weight:600}
+body.dense-workspace #settings-simulator-form .finance-form-grid{gap:10px 12px}
+body.dense-workspace #settings-simulator-form .finance-metrics{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px}
+body.dense-workspace #settings-simulator-form .finance-metric{padding:10px 12px}
+body.dense-workspace #settings-simulator-form .finance-receipt-lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px;margin:8px 0 0;padding-left:21px}
+body.dense-workspace .settings-context-return{margin:0 0 9px}
+body.dense-workspace .clinic-settings-editor>header{padding:12px 16px;align-items:center}
+body.dense-workspace .settings-form-body{padding:14px 16px;gap:11px}
+body.dense-workspace .settings-form-grid{gap:11px 14px}
+body.dense-workspace .clinic-settings-editor form>footer{padding:10px 16px}
+body.dense-workspace .clinic-settings-editor .btn{font-size:13px}
+body.dense-workspace .settings-form-actions{padding:10px 12px;margin-top:10px}
+body.dense-workspace .settings-help{font-size:12px;line-height:1.5}
+body.dense-workspace .settings-error,body.dense-workspace .settings-notice{font-size:12px;line-height:1.5}
+@media(min-width:1100px){
+ body.dense-workspace #settings-payment-form [data-payment-banks]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.dense-workspace #settings-payment-form [data-payment-method]>.finance-form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ body.dense-workspace #settings-payment-form [data-payment-fee-rule]{grid-template-columns:repeat(5,minmax(0,1fr)) auto}
+ body.dense-workspace #settings-simulator-form [data-payment-simulator]>.finance-form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(min-width:641px) and (max-width:1099px){body.dense-workspace #settings-payment-form [data-payment-fee-rule]{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){
+ body.dense-workspace .settings-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+ body.dense-workspace .settings-tabs button{padding:6px 8px}
+ body.dense-workspace .settings-heading{align-items:start}
+ body.dense-workspace .settings-heading h1{font-size:25px}
+ body.dense-workspace .settings-catalog-card{padding:11px 12px}
+ body.dense-workspace .settings-payment-toolbar{padding:9px 10px;gap:7px;top:var(--workspace-sticky-top,52px)}
+ body.dense-workspace .settings-payment-toolbar>.btn{width:100%}
+ body.dense-workspace #settings-payment-form .finance-card-heading{align-items:start;flex-wrap:wrap}
+ body.dense-workspace #settings-payment-form .finance-card-heading>div{flex:1 1 190px}
+ body.dense-workspace #settings-payment-form [data-payment-bank] .finance-form-grid{grid-template-columns:minmax(0,1fr)}
+ body.dense-workspace #settings-payment-form [data-payment-method]>.finance-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.dense-workspace #settings-payment-form [data-payment-fee-rule]{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ body.dense-workspace #settings-payment-form .finance-card{padding:9px 10px}
+ body.dense-workspace #settings-payment-form [data-payment-fee-rule]>.finance-link{justify-self:start}
+ body.dense-workspace #settings-simulator-form .finance-metrics{grid-template-columns:minmax(0,1fr);gap:6px}
+ body.dense-workspace #settings-simulator-form .finance-metric{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+ body.dense-workspace #settings-simulator-form .finance-metric>strong{margin:0}
+ body.dense-workspace #settings-simulator-form .finance-receipt-lines{grid-template-columns:minmax(0,1fr)}
+}
+@media(pointer:coarse),(max-width:640px){
+ body.dense-workspace .clinic-settings-section :is(button,.btn,.settings-link,summary),body.dense-workspace .clinic-settings-editor :is(button,.btn,.settings-link,summary){min-height:var(--routine-control,40px)}
+ body.dense-workspace .clinic-settings-section :is(input:not([type=checkbox]),select),body.dense-workspace .clinic-settings-editor :is(input:not([type=checkbox]),select){min-height:var(--routine-control,40px)}
+ body.dense-workspace .settings-field input,body.dense-workspace .settings-field textarea,body.dense-workspace #settings-payment-form .finance-field input{font-size:16px}
+ body.dense-workspace #settings-payment-form .finance-card-heading .btn,body.dense-workspace #settings-payment-form .finance-actions .btn,body.dense-workspace #settings-payment-form .finance-link{min-height:var(--routine-control,40px)}
+ body.dense-workspace #settings-payment-form .finance-field input,body.dense-workspace #settings-payment-form .finance-field select{min-height:var(--routine-control,40px)}
+}
+@media(min-width:751px){body.dense-workspace #settings-simulator-form .finance-metric>strong{font-size:25px}}

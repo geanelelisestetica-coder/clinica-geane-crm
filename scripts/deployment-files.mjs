@@ -1,0 +1,25 @@
+import {readFile} from 'node:fs/promises';
+export const names = ['package.json','package-lock.json','vercel.json','api/data.js','lib/core.js','lib/suggestions.js','lib/workflow.js','lib/workflow-repository.js','lib/priority.js','lib/access.js','lib/workspace.js','lib/transport.js','lib/recovery.js','lib/operations.js','lib/review-state.js','public/index.html','public/styles.css','public/app.js','public/workflow-ui.js','public/workflow.css','public/dashboard-ui.js','public/dashboard.css','public/kanban-ui.js','public/kanban.css','public/operations-ui.js','public/operations.css','public/recovery-ui.js','public/recovery.css','public/mark.svg'];
+names.push('public/premium.css','public/premium-ui.js','public/icons.js',...['dm-sans','cormorant-garamond'].map(n=>'public/assets/'+n+'.woff2'),...['PHOSPHOR-LICENSE','DM-Sans-OFL','Cormorant-OFL'].map(n=>'public/assets/'+n+'.txt'));
+names.push('public/pearl.css','public/assets/manrope.woff2','public/assets/Manrope-OFL.txt');
+names.push('lib/relationship-engine.js','lib/relationship-repository.js','lib/relationship-ai.js','lib/relationship-ai-route.js','lib/relationship-message-copy.js','public/relationship-ui.js','public/relationship.css');
+names.push('lib/finance-engine.js','lib/finance-repository.js','lib/data-store.js','lib/integration.js','public/finance-ui.js','public/finance.css','public/receipt-ui.js');
+names.push('lib/finance-receivables.js');
+names.push('lib/patient-chart.js','lib/patient-chart-overview.js','public/patient-chart-ui.js','public/patient-chart.css');
+names.push('public/patient-chart-financial.js','lib/patient-chart-planning.js');
+names.push('lib/procedure-pricing.js','public/procedure-pricing-ui.js');
+names.push('lib/patient-chart-protocol.js');
+names.push('lib/botox-club.js','public/botox-club-ui.js');
+names.push('public/compact-layout.css');
+names.push('public/refined.css','public/density.css');
+names.push('lib/campaign-engine.js','lib/campaign-repository.js','public/campaign-ui.js','public/campaign.css','public/campaign-queue.html');
+names.push('lib/relationship-offers.js','lib/patient-deduplication.js','lib/payment-settings.js','lib/patient-chart-contract-payment.js','lib/clinic-settings.js','lib/clinic-settings-repository.js','public/settings-ui.js','public/settings.css','public/payment-simulator-ui.js');
+names.push('lib/display-content.js','lib/finance-context.js','lib/offer-pricing.js','lib/proposals.js','public/offer-editor-ui.js','public/proposal-ui.js');
+names.push('lib/crm-stages.js','lib/imported-offer-matching.js','lib/contract-control.js');
+names.push('lib/contract-settlements.js');
+names.push('lib/recurring-payments.js');
+names.push('public/routine.css');
+for(const unused of ['public/workflow-ui.js','public/workflow.css','public/kanban-ui.js','public/kanban.css','public/operations-ui.js','public/operations.css']){const index=names.indexOf(unused);if(index>=0)names.splice(index,1);}
+names.push('lib/database.js','public/patient-notes-ui.js');
+const files = await Promise.all(names.map(async file => file.endsWith('.woff2')?({file,data:(await readFile(file)).toString('base64'),encoding:'base64'}):({file, data:await readFile(file,'utf8')})));
+console.log(JSON.stringify(files));
