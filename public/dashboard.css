@@ -35,3 +35,12 @@
 /* Botao primario azul-marinho (paleta da clinica). */
 .priority-dashboard .btn.primary{background:var(--navy,#273454);border-color:var(--navy,#273454);color:#fff}
 .priority-dashboard .btn.primary:hover{background:#1e2944;border-color:#1e2944}
+
+/* Lote 1: contadores do Meu dia. */
+.day-counters-panel{margin-bottom:16px}
+.day-counters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.day-counter{min-width:0;border:1px solid var(--line,#dce0e7);border-radius:8px;background:var(--surface,#fff);padding:12px 10px;text-align:left;color:var(--navy,#273454);cursor:pointer}
+.day-counter:hover{border-color:#384b7d;background:#f6f7fa}
+.day-counter strong{display:block;font:500 26px/1.2 var(--serif,Georgia,serif)}
+.day-counter span{display:block;font-size:11px;line-height:1.5;color:var(--muted,#536078);margin-top:4px}
+@media(max-width:760px){.day-counters{grid-template-columns:repeat(2,minmax(0,1fr))}.day-counter:last-child{grid-column:1/-1}}

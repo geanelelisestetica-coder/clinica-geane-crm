@@ -7,25 +7,28 @@
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
   <!-- C6/I23: só o essencial vem no primeiro carregamento (base + tema + ícones + navegação).
        Scripts e CSS de cada visão são carregados sob demanda por public/app.js
-       (import() ao navegar). Versão única de cache: ?v=2026-12-07.1 em todos os
+       (import() ao navegar). Versão única de cache: ?v=2026-12-08.3 em todos os
        arquivos — ao mudar qualquer arquivo em public/, suba ASSET_VERSION em
        app.js e este mesmo valor aqui. -->
-  <link rel="stylesheet" href="/styles.css?v=2026-12-07.1">
-  <link rel="stylesheet" href="/premium.css?v=2026-12-07.1">
-  <link rel="stylesheet" href="/pearl.css?v=2026-12-07.1">
-  <link rel="stylesheet" href="/refined.css?v=2026-12-07.1">
-  <link rel="stylesheet" href="/density.css?v=2026-12-07.1">
-  <link rel="stylesheet" href="/compact-layout.css?v=2026-12-07.1">
-  <link rel="stylesheet" href="/routine.css?v=2026-12-07.1">
+  <link rel="stylesheet" href="/styles.css?v=2026-12-08.3">
+  <link rel="stylesheet" href="/premium.css?v=2026-12-08.3">
+  <link rel="stylesheet" href="/pearl.css?v=2026-12-08.3">
+  <link rel="stylesheet" href="/refined.css?v=2026-12-08.3">
+  <link rel="stylesheet" href="/density.css?v=2026-12-08.3">
+  <link rel="stylesheet" href="/compact-layout.css?v=2026-12-08.3">
+  <link rel="stylesheet" href="/routine.css?v=2026-12-08.3">
+  <link rel="stylesheet" href="/login.css?v=2026-12-08.3">
+  <link rel="stylesheet" href="/luxury.css?v=2026-12-08.3">
   <script src="/icons.js" defer></script><script src="/premium-ui.js" defer></script>
-  <script type="module" src="/app.js?v=2026-12-07.1"></script>
+  <script src="/login-ui.js?v=2026-12-08.3" defer></script>
+  <script type="module" src="/app.js?v=2026-12-08.3"></script>
 </head>
 <body class="dense-workspace">
   <a class="skip-link" href="#main-content">Pular para o conteúdo</a>
   <main id="startup" class="startup-screen"><img src="/mark.svg" width="54" height="54" alt="Clínica Geane"><p id="startup-message" role="status">Preparando seu espaço…</p><button id="startup-retry" type="button" class="btn secondary hidden">Tentar novamente</button></main>
   <div id="app" class="app hidden">
     <aside class="sidebar"><a class="brand" href="/"><img src="/mark.svg" width="42" height="42" alt=""><div>geane<span>CLÍNICA DE ESTÉTICA</span></div></a><nav aria-label="Menu principal"><div class="nav-primary"></div><div class="nav-utilities"></div></nav></aside>
-    <div class="workspace-main"><header class="topbar"><div>Clínica Geane <span class="crumb-sep">/</span> <span id="breadcrumb">Meu dia</span></div><div class="topbar-right"><span id="connection" class="connection">Conectado</span><span class="topbar-avatar">G</span></div></header>
+    <div class="workspace-main"><header class="topbar"><div>Clínica Geane <span class="crumb-sep">/</span> <span id="breadcrumb">Meu dia</span></div><div class="topbar-right"><button type="button" class="btn secondary" id="theme-toggle" data-theme-toggle>Tema escuro</button><span id="connection" class="connection">Conectado</span><span class="topbar-avatar">G</span></div></header>
     <main id="main-content" class="main"><div id="banner" class="banner hidden" role="alert"></div><section class="page-heading"><div><h1 id="page-title">Meu dia</h1><p id="page-subtitle"></p></div></section><section id="source-tabs" class="hidden" hidden></section><section id="stats" class="hidden" hidden></section><section id="records-section" class="hidden" hidden></section><section id="backup-section" class="hidden" hidden></section><footer class="page-footer"><span>Clínica Geane</span><span>Relacionamento que continua.</span></footer>
     </main></div>
   </div>

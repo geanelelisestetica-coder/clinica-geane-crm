@@ -1,7 +1,41 @@
 globalThis.GeaneDashboardUI={install(B){
- const $=id=>document.getElementById(id),esc=B.esc,icon=B.icon,state=()=>B.state();let active=false,finance=null,financeLoading=null,financeError='',financeGeneration=0,financeLoadedKey='',clinical=null,clinicalLoading=null,clinicalError='',clinicalLoadedKey='';
+ const $=id=>document.getElementById(id),esc=B.esc,icon=B.icon,state=()=>B.state();let active=false,finance=null,financeLoading=null,financeError='',financeGeneration=0,financeLoadedKey='',clinical=null,clinicalLoading=null,clinicalError='',clinicalLoadedKey='',relEnsurePending=false;
  const section=document.createElement('section');section.id='priority-dashboard';section.className='priority-dashboard pearl-home hidden';section.setAttribute('aria-label','Rotina da clínica');$('records-section').before(section);
  let screen='',agendaOn='',agendaMode='day',metricsMonth='';
+ let dayDrill=null;
+ const pctFmt=value=>value===null||value===undefined?'—':new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:0}).format(value);
+ const plural=(count,one,many)=>`${count} ${Number(count)===1?one:many}`;
+ const fold=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ // ---- Frente C (2026-12-08): dashboards ----
+ // Preferências por usuário (o login entrou na Frente D): ficam no
+ // navegador sob a chave do nome de usuário. Sincronização no servidor
+ // depende de uma tabela própria (geane_sheet.user_preferences) — ver
+ // pendências no relatório da frente. Até lá, cada usuário tem suas
+ // preferências neste dispositivo.
+ const prefsKey=()=>`geane-dashboard-prefs:${B.session?.()?.user?.username||B.state?.()?.session?.user?.username||'default'}`;
+ const DEFAULT_DRAFTS=[
+  {id:'retorno',text:'Olá! Faz um tempo desde sua última visita. Que tal agendarmos seu retorno e avaliarmos como está o resultado?'},
+  {id:'pos',text:'Olá! Passando para saber como você está após o procedimento. Qualquer dúvida ou desconforto, me chame por aqui.'},
+  {id:'aniversario',text:'Feliz aniversário! Que seu novo ano venha com muita saúde — e, se quiser, agendamos um cuidado para celebrar.'},
+  {id:'manutencao',text:'Olá! Está na hora de agendar sua manutenção para manter o resultado. Tenho horários nesta e na próxima semana.'},
+ ];
+ const defaultPrefs=()=>({env:'gestao',theme:'luxury',homeView:'dashboard',hiddenCards:[],cardOrder:['funnel','review','charts','management','opportunities','procedures','spenders','origins','analytics'],favorites:[],drafts:DEFAULT_DRAFTS.map(d=>({...d}))});
+ let prefs=defaultPrefs();
+ try{const saved=JSON.parse(localStorage.getItem(prefsKey())||'null');if(saved&&typeof saved==='object')prefs={...defaultPrefs(),...saved,drafts:Array.isArray(saved.drafts)&&saved.drafts.length?saved.drafts:defaultPrefs().drafts};}catch{}
+ const savePrefs=()=>{try{localStorage.setItem(prefsKey(),JSON.stringify(prefs));}catch{}};
+ let metricsFilters={from:'',to:'',procedure:'',origin:'',paymentMethod:''},drill=null,dictionary=null,dictionaryLoading=null,analyticsAnswer=null,analyticsLoading=false,homeRedirected=false,lastMetricsData=null;
+ const METRIC_CARDS=[['funnel','Funil completo'],['review','Revisão do mês'],['charts','Gráficos'],['management','Gestão'],['opportunities','Oportunidades'],['procedures','Procedimentos mais feitos'],['spenders','Quem gastou mais'],['origins','Origens e cidades'],['analytics','Pergunte aos dados']];
+ const cardVisible=id=>!prefs.hiddenCards.includes(id);
+ const orderedCards=()=>{const known=METRIC_CARDS.map(([id])=>id),order=(prefs.cardOrder||[]).filter(id=>known.includes(id));for(const id of known)if(!order.includes(id))order.push(id);return order;};
+ function applyEnvTheme(){
+  // O tema também pode ser trocado no topbar, em telas que não carregam
+  // este módulo — relê do armazenamento a cada aplicação para não
+  // voltar ao tema antigo guardado em memória.
+  try{const saved=JSON.parse(localStorage.getItem(prefsKey())||'null');if(saved&&typeof saved.theme==='string')prefs.theme=saved.theme;}catch{}
+  document.body.dataset.dashboardEnv=prefs.env;document.body.dataset.dashboardTheme=prefs.theme;document.body.classList.toggle('luxury-dark',prefs.theme==='luxury-dark');
+ }
+ async function loadDictionary(){if(dictionary||dictionaryLoading)return dictionaryLoading;dictionaryLoading=B.api('analytics-dictionary').then(value=>{dictionary=value?.dictionary||null;}).catch(()=>{dictionary=null;}).finally(()=>{dictionaryLoading=null;});return dictionaryLoading;}
+ const dictDef=id=>dictionary?.find(row=>row.id===id)?.definition||null;
  const agendaStatus={scheduled:'Agendado',confirmed:'Confirmado',completed:'Concluído',attended:'Concluído',cancelled:'Cancelado',no_show:'Não compareceu',missed:'Não compareceu'};
  const agendaTone={confirmed:'success',completed:'success',attended:'success',no_show:'warning',missed:'warning',cancelled:'danger'};
  const changeDay=(value,step)=>{const date=new Date(value+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+step);return date.toISOString().slice(0,10);};
@@ -9,8 +43,44 @@ globalThis.GeaneDashboardUI={install(B){
  function dayKey(){return clinical?.today||state().workflow?.today||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
  function ensureFrame(){
   if(section.children.length)return;
-  section.innerHTML=`<div id="routine-today"><header class="pearl-overview"><div><h1 id="home-title">Meu dia</h1><p id="dashboard-date"></p></div><button type="button" class="btn secondary" data-view="metrics">Métricas</button><button type="button" class="btn primary" data-workspace-schedule>${icon('plus')}Novo agendamento</button></header><div class="day-layout"><div class="routine-day-stack"><section class="day-panel routine-agenda" id="day-agenda-panel" aria-label="Agenda de hoje"></section><section class="day-panel" id="day-finance-panel" aria-label="Financeiro do dia"></section></div><div class="routine-day-stack"><section class="day-panel day-contact-panel" id="day-contact-panel" aria-label="Contatos prioritários do dia"></section><section class="day-panel" id="day-next-panel" aria-label="Próximos acompanhamentos"></section></div></div><div id="day-metrics" class="day-metrics" aria-label="Indicadores da clínica"></div></div><div id="routine-agenda" class="hidden"></div><div id="routine-metrics" class="hidden"></div>`;
+  section.innerHTML=`<div id="routine-today"><header class="pearl-overview"><div><h1 id="home-title">Meu dia</h1><p id="dashboard-date"></p></div><div class="dashboard-env" role="group" aria-label="Ambiente"><button type="button" data-env="sistema" aria-pressed="${prefs.env==='sistema'}">Sistema</button><button type="button" data-env="gestao" aria-pressed="${prefs.env==='gestao'}">Gestão</button><button type="button" data-env="crm" aria-pressed="${prefs.env==='crm'}">CRM</button></div><button type="button" class="btn secondary" data-theme-toggle>${prefs.theme==='luxury-dark'?'Tema claro':'Tema escuro'}</button><button type="button" class="btn secondary" data-view="metrics">Métricas</button><button type="button" class="btn primary" data-workspace-schedule>${icon('plus')}Novo agendamento</button></header><section class="day-panel day-counters-panel" id="day-counters-panel" aria-label="Contadores do dia"></section><section class="day-panel hidden" id="day-drill-panel" aria-label="Lista do contador"></section><div class="day-layout"><div class="routine-day-stack"><section class="day-panel routine-agenda" id="day-agenda-panel" aria-label="Agenda de hoje"></section><section class="day-panel" id="day-finance-panel" aria-label="Financeiro do dia"></section></div><div class="routine-day-stack"><section class="day-panel day-contact-panel" id="day-contact-panel" aria-label="Contatos prioritários do dia"></section><section class="day-panel" id="day-next-panel" aria-label="Próximos acompanhamentos"></section></div></div><div id="day-metrics" class="day-metrics" aria-label="Indicadores da clínica"></div><section class="day-panel" id="day-drafts-panel" aria-label="Rascunhos genéricos"></section></div><div id="routine-agenda" class="hidden"></div><div id="routine-metrics" class="hidden"></div>`;
+  applyEnvTheme();
   section.addEventListener('click',event=>{
+   // ---- Frente C: drill-down (painel em linha, sem modal), ambientes,
+   // tema, favoritos, rascunhos e IA analítica ----
+   const drillBtn=event.target.closest('[data-drill]');
+   if(drillBtn){drill=drillBtn.dataset.drill;paintMetrics();return;}
+   if(event.target.closest('[data-drill-close]')){drill=null;paintMetrics();return;}
+   const envBtn=event.target.closest('[data-env]');
+   if(envBtn){prefs.env=envBtn.dataset.env;savePrefs();applyEnvTheme();paint();return;}
+   // ---- Frente C: drill-down dos contadores do Meu dia (lista exata,
+   // em linha, sem modal; o botão "Ver todos" continua levando à lista) ----
+   const dayDrillBtn=event.target.closest('[data-day-drill]');
+   if(dayDrillBtn){dayDrill=dayDrill===dayDrillBtn.dataset.dayDrill?null:dayDrillBtn.dataset.dayDrill;paintDay();return;}
+   if(event.target.closest('[data-day-drill-close]')){dayDrill=null;paintDay();return;}
+   if(event.target.closest('[data-theme-toggle]')){if(globalThis.GeaneTheme)globalThis.GeaneTheme.toggle();else{prefs.theme=prefs.theme==='luxury-dark'?'luxury':'luxury-dark';savePrefs();}applyEnvTheme();paint();return;}
+   const favSave=event.target.closest('[data-fav-save]');
+   if(favSave){const name=($('metrics-fav-name')?.value||'').trim();if(!name){B.toast?.('Dê um nome ao filtro favorito.');return;}prefs.favorites=[...prefs.favorites.filter(f=>f.name!==name),{name,filters:{...metricsFilters}}];savePrefs();paintMetrics();B.toast?.('Filtro favorito salvo.');return;}
+   const favLoad=event.target.closest('[data-fav-load]');
+   if(favLoad){const fav=prefs.favorites[Number(favLoad.dataset.favLoad)];if(fav){metricsFilters={...fav.filters};metricsMonth='';drill=null;paintMetrics();}return;}
+   const favDelete=event.target.closest('[data-fav-delete]');
+   if(favDelete){prefs.favorites=prefs.favorites.filter((_,i)=>i!==Number(favDelete.dataset.favDelete));savePrefs();paintMetrics();return;}
+   if(event.target.closest('[data-metrics-clear]')){metricsFilters={from:'',to:'',procedure:'',origin:'',paymentMethod:''};metricsMonth='';drill=null;paintMetrics();return;}
+   const draftCopy=event.target.closest('[data-draft-copy]');
+   if(draftCopy){const draft=prefs.drafts.find(d=>d.id===draftCopy.dataset.draftCopy);if(draft){const done=()=>B.toast?.('Rascunho copiado. Cole na conversa da paciente.');if(navigator.clipboard?.writeText)navigator.clipboard.writeText(draft.text).then(done,()=>B.toast?.(draft.text));else B.toast?.(draft.text);}return;}
+   const draftDelete=event.target.closest('[data-draft-delete]');
+   if(draftDelete){prefs.drafts=prefs.drafts.filter(d=>d.id!==draftDelete.dataset.draftDelete);savePrefs();paint();return;}
+   if(event.target.closest('[data-draft-add]')){prefs.drafts=[...prefs.drafts,{id:'rascunho-'+Date.now(),text:'Novo rascunho genérico — escreva aqui o texto que vale para qualquer paciente.'}];savePrefs();paint();return;}
+   const cardMove=event.target.closest('[data-card-move]');
+   if(cardMove){const order=orderedCards(),index=order.indexOf(cardMove.dataset.card),swap=index+Number(cardMove.dataset.cardMove);if(index>=0&&swap>=0&&swap<order.length){[order[index],order[swap]]=[order[swap],order[index]];prefs.cardOrder=order;savePrefs();paintMetrics();}return;}
+   const askBtn=event.target.closest('[data-analytics-ask]');
+   if(askBtn){const question=($('analytics-question')?.value||'').trim();if(!question){B.toast?.('Escreva a pergunta sobre os dados.');return;}analyticsLoading=true;paintMetrics();B.api('analytics-ask',{question,from:metricsFilters.from||undefined,to:metricsFilters.to||undefined}).then(value=>{analyticsAnswer=value;}).catch(error=>{analyticsAnswer={ok:false,error:error.message||'Não foi possível perguntar aos dados.'};}).finally(()=>{analyticsLoading=false;if(active&&screen==='metrics')paintMetrics();});return;}
+   const relAction=event.target.closest('[data-rel-message],[data-rel-answer],[data-rel-sent],[data-rel-edit-task],[data-rel-later],[data-rel-note-task],[data-rel-plan-task],[data-rel-cancel-task],[data-rel-schedule-task],[data-rel-patient]');
+   if(relAction){
+    if(B.relationshipReady?.()){void B.relationshipAction?.(event);}
+    else{void B.ensureRelationship?.().then(()=>{void B.relationshipAction?.(event);if(active&&screen==='dashboard')paintDay();}).catch(()=>{B.toast?.('Não foi possível carregar os contatos agora.');});}
+    return;
+   }
    const person=event.target.closest('[data-day-patient]');
    if(person)window.dispatchEvent(new CustomEvent('geane:open-patient',{detail:{personId:person.dataset.dayPatient,tab:person.dataset.dayTab||'relationship',appointmentId:person.dataset.appointmentId}}));
    if(event.target.closest('[data-day-refresh]')){if(screen==='dashboard')void loadFinance(true);void loadClinical(true);}
@@ -18,7 +88,14 @@ globalThis.GeaneDashboardUI={install(B){
    if(mode){agendaMode=mode.dataset.agendaMode;paintAgenda();section.querySelector(`[data-agenda-mode="${agendaMode}"]`)?.focus();}
    if(step){const value=step.dataset.agendaStep;agendaOn=value==='today'?dayKey():changeDay(agendaOn,Number(value)*(agendaMode==='week'?7:1));paintAgenda();section.querySelector(`[data-agenda-step="${value}"]`)?.focus();}
   });
-  section.addEventListener('change',event=>{if(event.target.id==='routine-agenda-date'&&event.target.value){agendaOn=event.target.value;paintAgenda();$('routine-agenda-date')?.focus();}if(event.target.id==='routine-metrics-month'){metricsMonth=event.target.value;paintMetrics();$('routine-metrics-month')?.focus();}});
+  section.addEventListener('change',event=>{if(event.target.id==='routine-agenda-date'&&event.target.value){agendaOn=event.target.value;paintAgenda();$('routine-agenda-date')?.focus();}if(event.target.id==='routine-metrics-month'){metricsMonth=event.target.value;paintMetrics();$('routine-metrics-month')?.focus();}
+  // ---- Frente C: filtros livres, personalização e rascunhos ----
+  if(event.target.id==='metrics-from'||event.target.id==='metrics-to'){metricsFilters.from=$('metrics-from')?.value||'';metricsFilters.to=$('metrics-to')?.value||'';if(metricsFilters.from&&metricsFilters.to&&metricsFilters.from>metricsFilters.to){B.toast?.('A data inicial precisa ser anterior à data final.');return;}metricsMonth='';drill=null;paintMetrics();return;}
+  if(event.target.id==='metrics-procedure'||event.target.id==='metrics-origin'||event.target.id==='metrics-payment'){metricsFilters.procedure=$('metrics-procedure')?.value||'';metricsFilters.origin=$('metrics-origin')?.value||'';metricsFilters.paymentMethod=$('metrics-payment')?.value||'';drill=null;paintMetrics();return;}
+  if(event.target.id==='prefs-home-view'){prefs.homeView=event.target.value;savePrefs();B.toast?.('Página inicial salva.');return;}
+  if(event.target.dataset.cardToggle!==undefined){const id=event.target.dataset.cardToggle;prefs.hiddenCards=event.target.checked?prefs.hiddenCards.filter(c=>c!==id):[...new Set([...prefs.hiddenCards,id])];savePrefs();paintMetrics();return;}
+  if(event.target.dataset.draftText){const draft=prefs.drafts.find(d=>d.id===event.target.dataset.draftText);if(draft){draft.text=event.target.value;savePrefs();}return;}
+ });
  }
  function scheduleRows(rows){
   return `<div class="routine-agenda-columns"><span>Horário</span><span>Paciente e atendimento</span><span>Situação</span></div><ul class="routine-agenda-list">${rows.map(row=>`<li><button type="button" class="routine-agenda-row" aria-label="${esc(row.time||'Sem horário')} · ${esc(row.patient)} · ${esc(row.title)} · ${esc(agendaStatus[row.status]||'A conferir')}" data-day-patient="${esc(row.personId)}" data-day-tab="appointments" data-appointment-id="${esc(row.id)}"><span>${esc(row.time||'Sem horário')}</span><span><strong>${esc(row.patient)}</strong><small>${esc(row.title)}</small></span><span class="routine-agenda-status routine-status" data-tone="${agendaTone[row.status]||'neutral'}">${esc(agendaStatus[row.status]||'A conferir')}</span></button></li>`).join('')}</ul>`;
@@ -52,11 +129,33 @@ globalThis.GeaneDashboardUI={install(B){
  }
  function paintDay(){
   if(!$('day-metrics'))return;const today=dayKey(),eligible=(clinical?.tasks||[]).filter(task=>task.status==='pending'&&task.can_message!==false),todayTasks=eligible.filter(task=>task.scheduled_on===today),overdue=eligible.filter(task=>task.scheduled_on&&task.scheduled_on<today),patients=(clinical?.patients||[]).filter(p=>!p.archived),numbers=dayNumbers(),t=finance?.totals||{},goal=amount(t.goal),achievement=goal>0&&amount(t.sales)!==null?Math.max(0,Number(t.sales)/goal):null,card=(label,value,hint)=>{const text=String(value),currency=text.startsWith('R$'),wide=currency&&text.length>=14,figure=currency?'<span class="day-currency">R$</span> <span class="day-number">'+esc(text.replace(/^R\$\s*/,''))+'</span>':esc(value);return '<article class="day-metric'+(wide?' wide-value':'')+'"><span>'+label+'</span><strong>'+figure+'</strong><small>'+esc(hint)+'</small></article>';},financialHint=financeError?'Não foi possível atualizar':'Consultando o financeiro…';
-  $('day-metrics').innerHTML=card('Contatos de hoje',clinical?String(todayTasks.length):'—',clinical?overdue.length+' atrasados para revisar':clinicalError?'Não foi possível atualizar':'Consultando os acompanhamentos…')+card('Pacientes ativas',clinical?String(patients.filter(p=>p.category_id==='active').length):'—',clinical?patients.length+' pacientes no CRM':'Conforme os atendimentos registrados')+card('Recebido hoje',finance?money(numbers.received):'—',finance?'Entradas líquidas confirmadas':financialHint)+card('Meta do mês',achievement===null?'—':new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:0}).format(achievement),finance?(goal===null?'Meta ainda não definida':money(Number(t.sales||0))+' de '+money(goal)):financialHint);
+  $('day-metrics').innerHTML=card('Contatos de hoje',clinical?String(todayTasks.length):'—',clinical?overdue.length+' atrasados para revisar':clinicalError?'Não foi possível atualizar':'Consultando os acompanhamentos…')+card('Pacientes ativas',clinical?String(patients.filter(p=>p.category_id==='active').length):'—',clinical?plural(patients.length,'paciente no CRM','pacientes no CRM'):'Conforme os atendimentos registrados')+card('Recebido hoje',finance?money(numbers.received):'—',finance?'Entradas líquidas confirmadas':financialHint)+'<article class="day-metric"><span>Meta do mês</span><strong>'+(achievement===null?'—':new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:0}).format(achievement))+'</strong><small>'+esc(finance?(goal===null?'Meta ainda não definida':money(Number(t.sales||0))+' de '+money(goal)):financialHint)+'</small>'+(achievement===null?'':'<span class="goal-progress" role="img" aria-label="'+Math.round(achievement*100)+'% da meta"><span style="width:'+Math.max(0,Math.min(100,achievement*100))+'%"></span></span>')+'</article>';
+  // ---- Frente C: rascunhos genéricos (texto sem dados de paciente,
+  // editável em linha, sem modal) ----
+  const draftsHost=$('day-drafts-panel');
+  if(draftsHost)draftsHost.innerHTML='<header><h2>Rascunhos genéricos</h2><button type="button" class="text-button" data-draft-add> Novo rascunho</button></header><p>Textos prontos para qualquer paciente — edite aqui e copie na hora de conversar. Nada aqui usa dados de paciente.</p><ul class="drafts-list">'+prefs.drafts.map(draft=>'<li><textarea data-draft-text="'+esc(draft.id)+'" rows="2" aria-label="Rascunho genérico">'+esc(draft.text)+'</textarea><div class="drafts-actions"><button type="button" class="btn secondary" data-draft-copy="'+esc(draft.id)+'">Copiar</button><button type="button" class="btn secondary" data-draft-delete="'+esc(draft.id)+'">Excluir</button></div></li>').join('')+'</ul>';
   const schedule=(clinical?.agenda||[]).filter(row=>row.on===today&&['scheduled','confirmed','completed','attended'].includes(row.status));
   $('day-agenda-panel').innerHTML='<header><h2>Agenda de hoje</h2><button type="button" class="text-button" data-view="agenda">Abrir agenda '+icon('right')+'</button></header>'+(clinical?(schedule.length?scheduleRows(schedule.slice(0,5)):'<p class="day-empty">Nenhum agendamento para hoje.</p>'):agendaFeedback());
   const sorted=[...overdue,...todayTasks].sort((a,b)=>String(a.scheduled_on).localeCompare(String(b.scheduled_on))||String(a.patient_name).localeCompare(String(b.patient_name),'pt-BR')),taskName=task=>task.patient_name||patients.find(p=>p.id===task.person_id)?.name||'Paciente',taskReason=task=>task.reason||task.procedure_name||task.step_label||'Acompanhamento registrado',shortDate=value=>value?new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',timeZone:'America/Sao_Paulo'}).format(new Date(value+'T12:00:00Z')).replace('.',''):'Sem data';
-  $('day-contact-panel').innerHTML='<header><h2>Contatos prioritários</h2><button type="button" class="text-button" data-view="relationship-week">Ver todos '+icon('right')+'</button></header><div class="day-contact-list">'+(clinical?(sorted.slice(0,5).map(task=>'<button type="button" class="day-contact-row" data-day-patient="'+esc(task.person_id)+'"><time datetime="'+esc(task.scheduled_on)+'">'+esc(shortDate(task.scheduled_on))+'</time><span><strong>'+esc(taskName(task))+'</strong><small>'+esc(taskReason(task))+'</small></span><em class="day-contact-status '+(task.scheduled_on<today?'overdue':'today')+'">'+(task.scheduled_on<today?'Atrasado':'Hoje')+'</em>'+icon('right')+'</button>').join('')||'<p class="day-empty">Nenhum contato pendente para hoje. Os próximos acompanhamentos continuam ao lado.</p>'):'<p class="day-empty">'+(clinicalError?esc(clinicalError):'Organizando os acompanhamentos…')+'</p>')+'</div>'+(sorted.length>5?'<p>Mostrando 5 de '+sorted.length+' contatos de hoje e atrasados.</p>':'')+(clinicalError?'<button type="button" class="text-button" data-day-refresh>Tentar novamente</button>':'');
+  const due=task=>task.scheduled_on&&task.scheduled_on<=today;
+  const counters=[['Contatos atrasados',overdue.length,'overdue'],['Pós-procedimentos',eligible.filter(t=>t.kind==='procedure'&&due(t)).length,'procedure'],['Follow-ups comerciais',eligible.filter(t=>t.commercial&&due(t)).length,'commercial'],['Manutenções',eligible.filter(t=>(t.maintenance===true||t.step_key==='maintenance')&&due(t)).length,'maintenance'],['Agendamentos para confirmar',(clinical?.agenda||[]).filter(row=>row.on===today&&row.status==='scheduled').length,'confirm']];
+  $('day-counters-panel').innerHTML='<h2>Hoje em números</h2><p>Toque em um contador para ver exatamente quem compõe o número.</p><div class="day-counters">'+counters.map(([label,count,key])=>`<button type="button" class="day-counter" data-day-drill="${key}" aria-pressed="${dayDrill===key}"><strong>${count}</strong><span>${label}</span></button>`).join('')+'</div>';
+  const drillHost=$('day-drill-panel');
+  if(drillHost){
+   if(!dayDrill){drillHost.classList.add('hidden');drillHost.innerHTML='';}
+   else{
+    const drillTasks=dayDrill==='overdue'?overdue:dayDrill==='procedure'?eligible.filter(t=>t.kind==='procedure'&&due(t)):dayDrill==='commercial'?eligible.filter(t=>t.commercial&&due(t)):dayDrill==='maintenance'?eligible.filter(t=>(t.maintenance===true||t.step_key==='maintenance')&&due(t)):[];
+    const drillLabel={overdue:'Contatos atrasados',procedure:'Pós-procedimentos',commercial:'Follow-ups comerciais',maintenance:'Manutenções',confirm:'Agendamentos para confirmar'}[dayDrill];
+    const rows=dayDrill==='confirm'?(clinical?.agenda||[]).filter(row=>row.on===today&&row.status==='scheduled').map(row=>({personId:row.personId,title:row.patient+' · '+(row.title||'Agendamento'),on:row.time||''})):drillTasks.map(task=>({personId:task.person_id,title:(task.patient_name||patients.find(p=>p.id===task.person_id)?.name||'Paciente')+' · '+(task.reason||task.procedure_name||task.step_label||'Acompanhamento'),on:task.scheduled_on||''}));
+    drillHost.classList.remove('hidden');
+    drillHost.innerHTML='<header><h2>'+esc(drillLabel)+' · '+rows.length+'</h2><button type="button" class="text-button" data-day-drill-close>Fechar</button></header>'+(rows.length?'<ul class="drill-list">'+rows.map(row=>'<li><button type="button" data-day-patient="'+esc(row.personId||'')+'"><strong>'+esc(row.title)+'</strong><small>'+esc(row.on||'Sem data')+'</small></button></li>').join('')+'</ul>':'<p class="day-empty">Nenhum registro neste contador.</p>');
+   }
+  }
+  const relReady=B.relationshipReady?.();
+  if(!relReady&&clinical&&!relEnsurePending){relEnsurePending=true;void B.ensureRelationship?.().then(()=>{relEnsurePending=false;if(active&&screen==='dashboard')paintDay();}).catch(()=>{relEnsurePending=false;});}
+  const fallbackRow=task=>'<button type="button" class="day-contact-row" data-day-patient="'+esc(task.person_id)+'"><time datetime="'+esc(task.scheduled_on)+'">'+esc(shortDate(task.scheduled_on))+'</time><span><strong>'+esc(taskName(task))+'</strong><small>'+esc(taskReason(task))+'</small></span><em class="day-contact-status '+(task.scheduled_on<today?'overdue':'today')+'">'+(task.scheduled_on<today?'Atrasado':'Hoje')+'</em>'+icon('right')+'</button>';
+  const listHtml=sorted.slice(0,12).map(task=>relReady?(B.relationshipTaskCard(task,'cards')||fallbackRow(task)):fallbackRow(task)).join('');
+  $('day-contact-panel').innerHTML='<header><h2>Tarefas do dia</h2><button type="button" class="text-button" data-view="relationship-week">Ver todos '+icon('right')+'</button></header><div class="day-contact-list">'+(clinical?(listHtml||'<p class="day-empty">Nenhum contato pendente para hoje. Os próximos acompanhamentos continuam ao lado.</p>'):'<p class="day-empty">'+(clinicalError?esc(clinicalError):'Organizando os acompanhamentos…')+'</p>')+'</div>'+(sorted.length>12?'<p>Mostrando 12 de '+sorted.length+' tarefas de hoje e atrasadas.</p>':'')+(clinicalError?'<button type="button" class="text-button" data-day-refresh>Tentar novamente</button>':'');
   const financeLinks=[['A cobrar hoje','patient',numbers.patient],['Repasses de hoje','acquirer',numbers.operator],['Despesas de hoje','expense',numbers.payable]];
   $('day-finance-panel').innerHTML='<header><h2>Financeiro do dia</h2></header><div class="day-cash routine-day-cash">'+financeLinks.map(([label,key,value])=>'<button type="button" data-view="finance" data-finance-focus="'+key+'" data-finance-period="today"><span>'+label+'</span><strong>'+esc(finance?money(value):'—')+'</strong></button>').join('')+'</div>'+(financeError?'<p class="day-finance-error">'+esc(financeError)+' <button type="button" data-day-refresh>Tentar novamente</button></p>':'');
   const upcoming=eligible.filter(task=>task.scheduled_on&&task.scheduled_on>today).sort((a,b)=>a.scheduled_on.localeCompare(b.scheduled_on)||String(a.patient_name).localeCompare(String(b.patient_name),'pt-BR')).slice(0,4);$('day-next-panel').innerHTML='<header><h2>Próximos acompanhamentos</h2><button type="button" class="text-button" data-view="relationship-week">Ver todos '+icon('right')+'</button></header><div class="day-next-list">'+(upcoming.map(task=>'<button type="button" data-day-patient="'+esc(task.person_id)+'"><strong>'+esc(taskName(task))+'</strong><span>'+esc(shortDate(task.scheduled_on)+' · '+taskReason(task))+'</span></button>').join('')||'<p class="day-empty">'+(clinical?'Nenhum acompanhamento futuro nesta seleção.':clinicalError?'Aguardando uma nova consulta dos acompanhamentos.':'Consultando os acompanhamentos…')+'</p>')+'</div>';
@@ -66,13 +165,18 @@ globalThis.GeaneDashboardUI={install(B){
  async function loadFinance(force=false){if(financeLoading)return financeLoading;const key=dayKey().slice(0,7);if(!force&&financeLoadedKey===key)return;const token=financeGeneration;financeError='';financeLoading=B.api('finance-state&year='+key.slice(0,4)+'&month='+Number(key.slice(5,7))).then(value=>{if(token!==financeGeneration)return;finance=value;financeLoadedKey=key;}).catch(()=>{if(token===financeGeneration)financeError='O financeiro não está disponível agora.';}).finally(()=>{financeLoading=null;if(active&&token===financeGeneration)paintScreen();});return financeLoading;}
  function monthName(key){return new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(new Date(key+'-01T12:00:00Z'));}
  function compareText(current,previous,format){const diff=current-previous;if(diff===0)return 'igual ao mês anterior';return (diff>0?'+':'−')+format(Math.abs(diff))+' vs. mês anterior';}
- function paintMetrics(){
+function paintMetrics(){
   const host=$('routine-metrics');if(!host)return;
   if(!clinical){host.innerHTML=clinicalError?`<p class="day-empty" role="alert">${esc(clinicalError)}</p><button type="button" class="btn secondary" data-day-refresh>Tentar novamente</button>`:'<p class="day-empty" role="status">Consultando as métricas…</p>';return;}
   const M=globalThis.GeaneClinicMetrics;
   if(!M){host.innerHTML='<p class="day-empty" role="alert">As métricas não carregaram. Atualize a página.</p>';return;}
+  // Só busca o dicionário uma vez: repintar a cada resolução criaria
+  // um loop (toda pintura pediria outra pintura).
+  if(!dictionary)void loadDictionary().then(()=>{if(active&&screen==='metrics'&&dictionary)paintMetrics();});
   const current=dayKey().slice(0,7),selected=metricsMonth==='all'?null:(metricsMonth||current);
-  const data=M.buildClinicMetrics({patients:clinical.patients||[],commercialRows:finance?.commercialRows||[],procedureCatalog:clinical.procedure_catalog||[],month:selected,today:dayKey()});
+  const hasFreePeriod=Boolean(metricsFilters.from||metricsFilters.to);
+  const data=M.buildClinicMetrics({patients:clinical.patients||[],commercialRows:finance?.commercialRows||[],receipts:finance?.receipts||[],tasks:clinical.tasks||[],cadences:clinical.cadences||[],procedureCatalog:clinical.procedure_catalog||[],month:hasFreePeriod?null:selected,today:dayKey(),from:metricsFilters.from||null,to:metricsFilters.to||null,procedure:metricsFilters.procedure||null,origin:metricsFilters.origin||null,paymentMethod:metricsFilters.paymentMethod||null});
+  lastMetricsData=data;
   const months=[...new Set([current,...data.months])].sort().reverse();
   const metric=(label,value,hint)=>`<article class="day-metric"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(hint)}</small></article>`;
   const rate=stage=>stage.rate===null?'Acumulado':new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:0}).format(stage.rate)+' da etapa anterior';
@@ -86,18 +190,92 @@ globalThis.GeaneDashboardUI={install(B){
    ${metric('Procedimentos no mês',String(month.proceduresInMonth),compareText(month.proceduresInMonth,month.previous.proceduresInMonth,value=>String(value)))}
    ${metric('Vendas no mês',money(month.salesInMonth),compareText(month.salesInMonth,month.previous.salesInMonth,value=>money(value)))}
   </div><p>Coorte do mês: das primeiras consultas de ${esc(month.label)}, quantas já fecharam e quantas já voltaram. O fechamento conta vendas já registradas, mesmo que tenham acontecido depois do mês.</p></section>`:'';
-  host.innerHTML=`<header class="pearl-overview"><div><h1>Métricas</h1><p>Funil, procedimentos, pacientes e origens — sem planilha.</p></div><label class="metrics-period">Período <select id="routine-metrics-month" aria-label="Período das métricas">${months.map(key=>`<option value="${esc(key)}" ${selected===key?'selected':''}>${esc(monthName(key))}</option>`).join('')}<option value="all" ${selected===null?'selected':''}>Todo o período</option></select></label></header>
-  <section class="day-panel" aria-label="Funil completo"><header><h2>Funil completo</h2><span>${esc(String(data.totals.contacts))} contatos · ${esc(String(data.totals.attendedPatients))} pacientes atendidas</span></header><div class="day-metrics metrics-funnel">${data.stages.map(stage=>metric(stage.label,String(stage.count),rate(stage))).join('')}</div>
-  <details class="metrics-explainer"><summary>Como ler</summary><dl>${data.stages.map(stage=>`<div><dt>${esc(stage.label)}</dt><dd>${esc(stage.definition)}</dd></div>`).join('')}</dl><p>Origens e cidades mostram as pacientes da primeira consulta do período escolhido.</p></details></section>
-  ${review}
-  <div class="day-layout metrics-lists"><section class="day-panel" aria-label="Procedimentos mais feitos"><h2>Procedimentos mais feitos${selected?' · '+esc(monthName(selected)):''}</h2>${rank(data.topProcedures,'Nenhum procedimento realizado neste período.',row=>row.count+' ×')}</section>
-  <section class="day-panel" aria-label="Quem gastou mais"><h2>Quem gastou mais${selected?' · '+esc(monthName(selected)):''}</h2>${data.topSpenders.length?`<ul class="metrics-rank">${data.topSpenders.map(row=>`<li><button type="button" class="metrics-spender" data-day-patient="${esc(row.personId)}"><span><strong>${esc(row.name)}</strong><small>${esc(String(row.purchases))} ${esc(row.purchases===1?'compra':'compras')}</small></span><strong>${esc(money(row.total))}</strong></button></li>`).join('')}</ul>`:'<p class="day-empty">Nenhuma venda neste período.</p>'}</section></div>
-  <div class="day-layout metrics-lists"><section class="day-panel" aria-label="De onde vêm as pacientes"><h2>De onde vêm as pacientes</h2>${rank(data.origins.map(row=>({label:row.origin,count:row.count})),'Nenhuma origem registrada.',row=>row.count+' pacientes')}</section>
-  <section class="day-panel" aria-label="De quais cidades"><h2>De quais cidades</h2>${rank(data.cities.map(row=>({label:row.city,count:row.count})),'Nenhuma cidade registrada.',row=>row.count+' pacientes')}</section></div>
+  // ---- Frente C: gráficos reais no padrão das barras SVG do financeiro ----
+  const maxSeries=Math.max(1,...data.monthlySeries.map(row=>Math.max(row.sales,row.received)));
+  const monthShort=key=>{const [y,m]=key.split('-');return ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][Number(m)-1]+'/'+y.slice(2);};
+  const seriesChart=data.monthlySeries.length?`<div class="lux-chart" role="group" aria-label="Vendas e recebido por mês">${data.monthlySeries.map(row=>{const s=Math.round(row.sales/maxSeries*120),r=Math.round(row.received/maxSeries*120);return `<button class="lux-chart-month" type="button" title="${esc(monthShort(row.month))}: vendas ${money(row.sales)}; recebido ${money(row.received)}"><span class="lux-bars"><svg class="finance-bar-drawing" viewBox="0 0 36 148" width="36" height="148" aria-hidden="true" focusable="false"><rect class="lux-sales" x="1" y="${148-s}" width="15" height="${s}" rx="3"></rect><rect class="lux-received" x="20" y="${148-r}" width="15" height="${r}" rx="3"></rect></svg></span><span>${esc(monthShort(row.month))}</span></button>`;}).join('')}</div><p class="finance-chart-legend"><span class="lux-sales-legend">Vendas</span><span class="lux-received-legend">Recebido líquido</span></p>`:'<p class="day-empty">Sem vendas ou recebimentos para desenhar a evolução.</p>';
+  const funnelMax=Math.max(1,...data.stages.map(s=>s.count));
+  const funnelChart=`<ul class="lux-funnel">${data.stages.map(stage=>`<li><button type="button" data-drill="stage:${stage.id}"><span>${esc(stage.label)}</span><span class="lux-funnel-bar"><span style="width:${Math.round(stage.count/funnelMax*100)}%"></span></span><strong>${stage.count}</strong><small>${stage.rate===null?'—':pctFmt(stage.rate)+' da etapa anterior'}</small></button></li>`).join('')}</ul>`;
+  const distBars=(rows,labelOf,valueOf,total)=>{const max=Math.max(1,...rows.map(valueOf));return rows.length?`<ul class="lux-dist">${rows.map(row=>`<li><span>${esc(labelOf(row))}</span><span class="lux-funnel-bar"><span style="width:${Math.round(valueOf(row)/max*100)}%"></span></span><strong>${esc(String(valueOf(row)))}</strong></li>`).join('')}</ul><p>${esc(total)}</p>`:'<p class="day-empty">Sem dados neste período.</p>';};
+  const charts=`<section class="day-panel" aria-label="Gráficos"><header><h2>Gráficos</h2><span>Evolução, distribuição e funil — mesmos números do financeiro</span></header>
+   <h3>Evolução mensal</h3>${seriesChart}
+   <h3>Funil em gráfico</h3>${funnelChart}
+   <div class="day-layout metrics-lists"><section><h3>Procedimentos</h3>${distBars(data.topProcedures,row=>row.label,row=>row.count,'Quantidade de procedimentos realizados no período.')}</section>
+   <section><h3>Origens</h3>${distBars(data.origins,row=>row.origin,row=>row.count,'Pacientes por origem no período.')}</section></div>
+   <h3>Formas de pagamento</h3>${distBars(data.distributions.paymentMethods,row=>row.label,row=>row.count,'Recebimentos por forma de pagamento (quantidade; valor no financeiro).')}</section>`;
+  // ---- Frente C: gestão (retenção, churn, recorrência, valor executado, clubes, campanhas) ----
+  const mgmt=data.management,execPct=mgmt.executedValue.ratio===null?null:Math.round(mgmt.executedValue.ratio*100);
+  const management=`<section class="day-panel" aria-label="Indicadores de gestão"><header><h2>Gestão</h2><span>${esc(dictDef('retencao')||'Retenção, recorrência e valor executado')}</span></header><div class="day-metrics metrics-review">
+   ${metric('Retenção',pctFmt(mgmt.retention.rate),mgmt.retention.returned+' de '+mgmt.retention.closed+' que fecharam voltaram')}
+   ${metric('Churn (perda)',pctFmt(mgmt.churn.rate),mgmt.churn.lost+' Perdidos de '+mgmt.churn.contacts+' contatos')}
+   ${metric('Recorrência',mgmt.recurrence.averagePerAttended===null?'—':mgmt.recurrence.averagePerAttended.toFixed(1)+' proc./paciente',mgmt.recurrence.repeaters+' de '+mgmt.recurrence.attended+' atendidas fizeram mais de um procedimento')}
+   ${metric('Valor executado',money(mgmt.executedValue.executed),money(mgmt.executedValue.executed)+' de '+money(mgmt.executedValue.contracted)+' contratados')}
+   ${metric('Clubes ativos',String(mgmt.clubs.active),mgmt.clubs.renewalSoon+' renovações pendentes (até 45 dias)')}
+   ${metric('Resposta de campanhas',pctFmt(mgmt.campaign.responseRate),mgmt.campaign.responded+' respostas em '+mgmt.campaign.sent+' mensagens de campanha')}
+  </div>${execPct===null?'':'<p>Valor executado: <span class="goal-progress" role="img" aria-label="'+execPct+'% do contratado executado"><span style="width:'+Math.min(100,execPct)+'%"></span></span> '+execPct+'% do contratado já virou atendimento.</p>'}<p>Rentabilidade por procedimento/paciente ainda não existe: o cadastro não tem custo por procedimento. Pendente de decisão da Geane (ver relatório da frente).</p></section>`;
+  // ---- Frente C: oportunidades — potencial, separado da receita ----
+  const opp=data.opportunities;
+  const opportunities=`<section class="day-panel" aria-label="Oportunidades em aberto"><header><h2>Oportunidades em aberto</h2><span>${esc(money(opp.total))} em potencial · não é receita</span></header><p>${esc(opp.note)}</p><div class="day-metrics metrics-review">
+   ${metric('Orçamentos em aberto',money(opp.openBudgets.reduce((s,r)=>s+r.open,0)),opp.openBudgets.length+' orçamentos')}
+   ${metric('Procedimentos adiados',money(opp.postponed.reduce((s,r)=>s+r.amount,0)),opp.postponed.length+' adiados')}
+   ${metric('Manutenções previstas',String(opp.upcomingMaintenance.length),'próximas manutenções')}
+  </div><div class="drill-actions"><button type="button" class="btn secondary" data-drill="opportunity:budgets">Ver orçamentos</button><button type="button" class="btn secondary" data-drill="opportunity:postponed">Ver adiados</button><button type="button" class="btn secondary" data-drill="opportunity:maintenance">Ver manutenções</button></div></section>`;
+  // ---- Frente C: drill-down — a lista exata que compõe cada número ----
+  const drillMembers=()=>{
+   if(!drill)return null;
+   const [kind,key]=drill.split(':');
+   if(kind==='stage'){const stage=data.stages.find(s=>s.id===key);return stage?{title:stage.label,members:stage.members||[]}:null;}
+   if(kind==='procedure'){const row=data.topProcedures.find(r=>fold(r.label)===fold(key)||fold(r.key)===fold(key));return row?{title:'Procedimento · '+row.label,members:row.members||[]}:null;}
+   if(kind==='origin'){const row=data.origins.find(r=>fold(r.origin)===fold(key));return row?{title:'Origem · '+row.origin,members:row.members||[]}:null;}
+   if(kind==='city'){const row=data.cities.find(r=>fold(r.city)===fold(key));return row?{title:'Cidade · '+row.city,members:row.members||[]}:null;}
+   if(kind==='spender'){const row=data.topSpenders.find(r=>r.personId===key);return row?{title:'Quem gastou mais · '+row.name,members:row.members||[]}:null;}
+   if(kind==='opportunity'){
+    if(key==='budgets')return {title:'Orçamentos em aberto',members:opp.openBudgets.map(r=>({personId:r.personId,name:r.patient+' · '+r.title+' · '+money(r.open)}))};
+    if(key==='postponed')return {title:'Procedimentos adiados',members:opp.postponed.map(r=>({personId:r.personId,name:r.patient+' · '+r.procedure+' · '+money(r.amount)}))};
+    if(key==='maintenance')return {title:'Manutenções previstas',members:opp.upcomingMaintenance.map(r=>({personId:r.personId,name:r.patient+' · '+(r.on||'sem data')+' · '+r.reason}))};
+   }
+   return null;
+  };
+  const drillInfo=drillMembers();
+  const drillPanel=drillInfo?`<section class="day-panel drill-panel" aria-label="Detalhe do indicador"><header><h2>${esc(drillInfo.title)} · ${drillInfo.members.length}</h2><button type="button" class="text-button" data-drill-close>Fechar</button></header>${drillInfo.members.length?'<ul class="drill-list">'+drillInfo.members.map(m=>'<li><button type="button" data-day-patient="'+esc(m.personId||'')+'"><strong>'+esc(m.name)+'</strong></button></li>').join('')+'</ul>':'<p class="day-empty">Nenhum registro compõe este número neste período.</p>'}</section>`:'';
+  const funnelSection=`<section class="day-panel" aria-label="Funil completo"><header><h2>Funil completo</h2><span>${esc(plural(data.totals.contacts,'contato','contatos'))} · ${esc(plural(data.totals.attendedPatients,'paciente atendida','pacientes atendidas'))}</span></header><div class="day-metrics metrics-funnel">${data.stages.map(stage=>`<button type="button" class="day-metric drill-card" data-drill="stage:${stage.id}" aria-pressed="${drill==='stage:'+stage.id}"><span>${esc(stage.label)}</span><strong>${esc(String(stage.count))}</strong><small>${esc(rate(stage))}</small></button>`).join('')}</div>
+  <details class="metrics-explainer"><summary>Como ler</summary><dl>${data.stages.map(stage=>`<div><dt>${esc(stage.label)}</dt><dd>${esc(dictDef(stage.id==='firstConsulted'?'primeiras-consultas':stage.id)||stage.definition)}</dd></div>`).join('')}</dl><p>Origens e cidades mostram as pacientes da primeira consulta do período escolhido. Toque em um cartão para ver quem compõe o número. Vendas e fechamento usam a mesma definição do financeiro (${esc(dictDef('vendas')||'ver dicionário')}).</p></details></section>`;
+  const proceduresSection=`<section class="day-panel" aria-label="Procedimentos mais feitos"><h2>Procedimentos mais feitos${selected&&!hasFreePeriod?' · '+esc(monthName(selected)):''}</h2>${data.topProcedures.length?`<ul class="metrics-rank">${data.topProcedures.map(row=>`<li><button type="button" class="metrics-spender" data-drill="procedure:${esc(row.key||row.label)}"><span><strong>${esc(row.label)}</strong></span><strong>${esc(String(row.count))} ×</strong></button></li>`).join('')}</ul>`:'<p class="day-empty">Nenhum procedimento realizado neste período.</p>'}</section>`;
+  const spendersSection=`<section class="day-panel" aria-label="Quem gastou mais"><h2>Quem gastou mais${selected&&!hasFreePeriod?' · '+esc(monthName(selected)):''}</h2>${data.topSpenders.length?`<ul class="metrics-rank">${data.topSpenders.map(row=>`<li><button type="button" class="metrics-spender" data-drill="spender:${esc(row.personId)}"><span><strong>${esc(row.name)}</strong><small>${esc(String(row.purchases))} ${esc(row.purchases===1?'compra':'compras')}</small></span><strong>${esc(money(row.total))}</strong></button></li>`).join('')}</ul>`:'<p class="day-empty">Nenhuma venda neste período.</p>'}</section>`;
+  const originsSection=`<div class="day-layout metrics-lists"><section class="day-panel" aria-label="De onde vêm as pacientes"><h2>De onde vêm as pacientes</h2>${data.origins.length?`<ul class="metrics-rank">${data.origins.map(row=>`<li><button type="button" class="metrics-spender" data-drill="origin:${esc(row.origin)}"><span>${esc(row.origin)}</span><strong>${esc(plural(row.count,'paciente','pacientes'))}</strong></button></li>`).join('')}</ul>`:'<p class="day-empty">Nenhuma origem registrada.</p>'}</section>
+  <section class="day-panel" aria-label="De quais cidades"><h2>De quais cidades</h2>${data.cities.length?`<ul class="metrics-rank">${data.cities.map(row=>`<li><button type="button" class="metrics-spender" data-drill="city:${esc(row.city)}"><span>${esc(row.city)}</span><strong>${esc(plural(row.count,'paciente','pacientes'))}</strong></button></li>`).join('')}</ul>`:'<p class="day-empty">Nenhuma cidade registrada.</p>'}</section></div>`;
+  // ---- Frente C: IA analítica (perguntas sobre os dados, com origem) ----
+  const analyticsSection=`<section class="day-panel" aria-label="Pergunte aos dados"><header><h2>Pergunte aos dados</h2><span>Só para usuários logados · a resposta cita a origem de cada número</span></header>
+  <p>Exemplos: “quanto vendemos?”, “qual a retenção?”, “oportunidades em aberto?”, “taxa de resposta de campanhas?”. Nenhum dado sai do servidor para responder.</p>
+  <div class="analytics-ask"><input id="analytics-question" type="text" maxlength="500" placeholder="Pergunte sobre vendas, retenção, oportunidades…" aria-label="Pergunta sobre os dados" value="${esc(analyticsAnswer?.asked||'')}"><button type="button" class="btn primary" data-analytics-ask ${analyticsLoading?'disabled':''}>${analyticsLoading?'Perguntando…':'Perguntar'}</button></div>
+  ${analyticsAnswer?(analyticsAnswer.ok?`<div class="analytics-answer"><p><strong>${esc(analyticsAnswer.answer)}</strong></p>${analyticsAnswer.sources?.length?'<p>Origem: '+analyticsAnswer.sources.map(s=>esc(s.label)+' — '+esc(s.definition)).join(' | ')+'</p>':''}${analyticsAnswer.table?.length?'<table class="analytics-table"><thead><tr>'+Object.keys(analyticsAnswer.table[0]).map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+analyticsAnswer.table.map(row=>'<tr>'+Object.values(row).map(v=>'<td>'+esc(String(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table>':''}</div>`:`<p class="day-empty" role="alert">${esc(analyticsAnswer.error||'Não foi possível responder.')}</p>`):''}</section>`;
+  const sections={funnel:funnelSection,review,charts,management,opportunities,procedures:`<div class="day-layout metrics-lists">${proceduresSection}${spendersSection}</div>`,spenders:'',origins:originsSection,analytics:analyticsSection};
+  const ordered=orderedCards().filter(id=>cardVisible(id)&&sections[id]);
+  const personalize=`<details class="metrics-personalize"><summary>Personalizar esta tela</summary>
+   <div class="personalize-grid"><div><h3>Ambiente</h3><div class="dashboard-env" role="group" aria-label="Ambiente"><button type="button" data-env="sistema" aria-pressed="${prefs.env==='sistema'}">Sistema</button><button type="button" data-env="gestao" aria-pressed="${prefs.env==='gestao'}">Gestão</button><button type="button" data-env="crm" aria-pressed="${prefs.env==='crm'}">CRM</button></div>
+   <h3>Tema</h3><button type="button" class="btn secondary" data-theme-toggle>${prefs.theme==='luxury-dark'?'Tema claro (Luxury)':'Tema escuro (Luxury Dark)'}</button>
+   <h3>Página inicial</h3><label>Quando abrir o sistema, começar em <select id="prefs-home-view"><option value="dashboard" ${prefs.homeView==='dashboard'?'selected':''}>Meu dia</option><option value="metrics" ${prefs.homeView==='metrics'?'selected':''}>Métricas</option><option value="agenda" ${prefs.homeView==='agenda'?'selected':''}>Agenda</option></select></label></div>
+   <div><h3>Cards</h3><ul class="personalize-cards">${METRIC_CARDS.map(([id,label])=>`<li><label><input type="checkbox" data-card-toggle="${id}" ${cardVisible(id)?'checked':''}> ${esc(label)}</label><span><button type="button" data-card="${id}" data-card-move="-1" aria-label="Mover ${esc(label)} para cima">↑</button><button type="button" data-card="${id}" data-card-move="1" aria-label="Mover ${esc(label)} para baixo">↓</button></span></li>`).join('')}</ul></div></div>
+   <p>Suas preferências ficam salvas neste dispositivo, na sua conta (${esc(B.session?.()?.user?.username||B.state?.()?.session?.user?.username||'usuário')}).</p></details>`;
+  const filters=`<div class="metrics-filters" role="group" aria-label="Filtros das métricas">
+   <label>De <input id="metrics-from" type="date" value="${esc(metricsFilters.from)}"></label>
+   <label>Até <input id="metrics-to" type="date" value="${esc(metricsFilters.to)}"></label>
+   <label>Procedimento <select id="metrics-procedure"><option value="">Todos</option>${data.availableFilters.procedures.map(p=>`<option ${metricsFilters.procedure===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>
+   <label>Origem <select id="metrics-origin"><option value="">Todas</option>${data.availableFilters.origins.map(o=>`<option ${metricsFilters.origin===o?'selected':''}>${esc(o)}</option>`).join('')}</select></label>
+   <label>Forma de pagamento <select id="metrics-payment"><option value="">Todas</option>${data.availableFilters.paymentMethods.map(p=>`<option ${metricsFilters.paymentMethod===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>
+   <button type="button" class="btn secondary" data-metrics-clear>Limpar filtros</button></div>
+   ${hasFreePeriod?'<p>Período livre aplicado: o mês acima fica suspenso e o funil passa a contar a coorte do período.</p>':''}
+   <div class="metrics-favorites"><label>Favorito <input id="metrics-fav-name" type="text" maxlength="60" placeholder="Nome do filtro"></label><button type="button" class="btn secondary" data-fav-save>Salvar filtro atual</button>${prefs.favorites.map((fav,i)=>`<span class="fav-chip"><button type="button" data-fav-load="${i}">${esc(fav.name)}</button><button type="button" data-fav-delete="${i}" aria-label="Excluir favorito ${esc(fav.name)}">✕</button></span>`).join('')}</div>`;
+  host.innerHTML=`<header class="pearl-overview"><div><h1>Métricas</h1><p>Funil, procedimentos, pacientes e origens — sem planilha.</p></div><label class="metrics-period">Período <select id="routine-metrics-month" aria-label="Período das métricas">${months.map(key=>`<option value="${esc(key)}" ${selected===key&&!hasFreePeriod?'selected':''}>${esc(monthName(key))}</option>`).join('')}<option value="all" ${selected===null&&!hasFreePeriod?'selected':''}>Todo o período</option></select></label></header>
+  ${personalize}
+  ${filters}
+  ${drillPanel}
+  ${ordered.map(id=>sections[id]).join('')}
   ${finance?'':'<p class="day-empty">O financeiro ainda não carregou: os fechamentos usam só contratos e procedimentos.</p>'}`;
- }
+}
  function paint(){
   ensureFrame();
+  applyEnvTheme();
   $('routine-today').classList.toggle('hidden',screen!=='dashboard');
   $('routine-agenda').classList.toggle('hidden',screen!=='agenda');
   $('routine-metrics').classList.toggle('hidden',screen!=='metrics');
@@ -113,6 +291,8 @@ globalThis.GeaneDashboardUI={install(B){
  function render(view){
   const entering=screen!==view;
   screen=view;active=['dashboard','agenda','metrics'].includes(view);
+  // ---- Frente C: página inicial escolhida pelo usuário ----
+  if(view==='dashboard'&&prefs.homeView&&prefs.homeView!=='dashboard'&&!homeRedirected){homeRedirected=true;B.navigate?.(prefs.homeView);return true;}
   section.classList.toggle('hidden',!active);
   document.querySelector('.main')?.classList.toggle('showing-priority-dashboard',active);
   if(!active)return false;
@@ -122,5 +302,5 @@ globalThis.GeaneDashboardUI={install(B){
   paint();if(view!=='agenda')void loadFinance(entering);void loadClinical(entering);
   return true;
  }
- return {render,refresh(){if(active){if(screen!=='agenda')void loadFinance(true);void loadClinical(true);}},canRefresh:()=>true,invalidate(){financeLoadedKey='';clinicalLoadedKey='';},clear(){financeGeneration++;finance=null;financeError='';financeLoadedKey='';clinical=null;clinicalError='';clinicalLoadedKey='';agendaOn='';agendaMode='day';metricsMonth='';section.replaceChildren();}};
+ return {render,refresh(){if(active){if(screen!=='agenda')void loadFinance(true);void loadClinical(true);}},canRefresh:()=>true,invalidate(){financeLoadedKey='';clinicalLoadedKey='';},clear(){financeGeneration++;finance=null;financeError='';financeLoadedKey='';clinical=null;clinicalError='';clinicalLoadedKey='';agendaOn='';agendaMode='day';metricsMonth='';drill=null;dayDrill=null;analyticsAnswer=null;section.replaceChildren();}};
 }};

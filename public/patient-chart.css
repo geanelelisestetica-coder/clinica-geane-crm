@@ -497,3 +497,8 @@ body.dense-workspace .relationship-dialog[open]>.rel-detail-tabs[hidden], .relat
 /* Botao primario azul-marinho (paleta da clinica). */
 .relationship-dialog .btn.primary,.relationship-editor .btn.primary,.record-dialog .btn.primary,.workflow-dialog .btn.primary,.operations-dialog .btn.primary{background:var(--navy,#273454);border-color:var(--navy,#273454);color:#fff}
 .relationship-dialog .btn.primary,.relationship-editor .btn.primary,.record-dialog .btn.primary,.workflow-dialog .btn.primary,.operations-dialog .btn.primary:hover{background:#1e2944;border-color:#1e2944}
+
+/* Lotes 2 e 3: novas etapas do plano de tratamento e follow-up da etapa. */
+.chart-status.awaiting-decision{background:#faf0dc;color:#734805;border-color:#e8dcb8}
+.chart-status.future{background:#e9eefb;color:#384b7d;border-color:#c9d3ea}
+.chart-plan-followup{font-size:12px;line-height:1.7;color:#1e2944}

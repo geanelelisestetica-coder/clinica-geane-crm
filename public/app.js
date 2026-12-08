@@ -8,11 +8,51 @@ let dashboardUI=null,premiumUI=null,recoveryUI=null,relationshipUI=null,financeU
 let sharedDataStale=false,syncRequested=false,syncBusy=false,syncTimer=null,loadGeneration=0,starting=false;
 const controllers=()=>[dashboardUI,recoveryUI,relationshipUI,financeUI,campaignUI,settingsUI];
 const can=permission=>Boolean(workspaceState?.permissions?.[permission]);
-const relationshipViews=['relationship-patients','relationship-week','relationship-board','relationship-settings'];
+const relationshipViews=['relationship-patients','relationship-week','relationship-board','relationship-settings','relationship-clubs'];
 const routes=new Set(['dashboard','agenda','metrics',...relationshipViews,'finance','campaigns','settings','backup']);
 const oldRoutes={contacts:'relationship-patients',board:'relationship-board',archive:'relationship-patients',actions:'relationship-week',daily:'relationship-week',operations:'relationship-week',routine:'settings'};
 const routeFor=value=>routes.has(value)?value:oldRoutes[value]||'dashboard';
-function setSession(value){if(value?.user?.id!==workspaceState?.user?.id)sessionGeneration++;workspaceState=value;const name=value?.user?.name||'Equipe Geane';document.querySelectorAll('.topbar-avatar').forEach(node=>node.textContent=initials(name));}
+function setSession(value){if(value?.user?.id!==workspaceState?.user?.id)sessionGeneration++;workspaceState=value;const name=value?.user?.name||'Equipe Geane';document.querySelectorAll('.topbar-avatar').forEach(node=>node.textContent=initials(name));applySavedTheme();}
+/* Tema Luxury (claro/escuro): fica salvo nas preferências do usuário
+   (geane-dashboard-prefs:<usuário>, a mesma chave do painel) e precisa
+   valer em TODAS as telas. Antes só o Meu dia/Métricas aplicavam, porque
+   só eles carregavam dashboard-ui.js — kanban, pacientes, clubes,
+   campanhas, financeiro e configurações abriam claras após recarregar.
+   O botão de troca vive no topbar (index.html) e existe em todas as
+   telas; o botão do Meu dia usa o mesmo mecanismo (dashboard-ui.js).
+   Fica aqui (antes de uiState) porque setSession() aplica o tema salvo
+   e precisa da função definida no mesmo trecho. */
+const THEME_FALLBACK_KEY='geane-theme';
+const themePrefsKey=username=>`geane-dashboard-prefs:${username||'default'}`;
+function readStoredTheme(username){
+ try{
+  const saved=JSON.parse(localStorage.getItem(themePrefsKey(username))||'null');
+  if(saved&&typeof saved==='object'&&typeof saved.theme==='string')return saved.theme;
+ }catch{}
+ return null;
+}
+function applyTheme(theme){
+ const dark=theme==='luxury-dark';
+ if(document.body){document.body.classList.toggle('luxury-dark',dark);document.body.dataset.dashboardTheme=theme;}
+ document.querySelectorAll('[data-theme-toggle]').forEach(button=>{button.textContent=dark?'Tema claro':'Tema escuro';});
+}
+function applySavedTheme(){
+ let fallback=null;
+ try{fallback=localStorage.getItem(THEME_FALLBACK_KEY);}catch{}
+ applyTheme(readStoredTheme(workspaceState?.user?.username)||readStoredTheme('default')||fallback||'luxury');
+}
+function toggleTheme(){
+ const next=document.body.classList.contains('luxury-dark')?'luxury':'luxury-dark';
+ try{
+  const key=themePrefsKey(workspaceState?.user?.username);
+  const saved=JSON.parse(localStorage.getItem(key)||'null');
+  const base=saved&&typeof saved==='object'?saved:{};
+  localStorage.setItem(key,JSON.stringify({...base,theme:next}));
+  localStorage.setItem(THEME_FALLBACK_KEY,next);
+ }catch{}
+ applyTheme(next);
+}
+globalThis.GeaneTheme={apply:applyTheme,applySaved:applySavedTheme,toggle:toggleTheme,read:readStoredTheme};
 function invalidateViews(){sharedDataStale=true;loadGeneration++;for(const ui of controllers())ui?.invalidate?.();}
 function requestSync(){syncRequested=true;clearTimeout(syncTimer);syncTimer=setTimeout(()=>{if(canRefresh())void pollSync(true);},0);}
 function dataChanged(){invalidateViews();try{localStorage.setItem('geane-data-changed',JSON.stringify({at:Date.now(),id:crypto.randomUUID()}));}catch{}requestSync();}
@@ -45,12 +85,12 @@ function toast(text){
 function showError(text){$('banner').textContent=text;$('banner').classList.remove('hidden');$('connection').textContent='Falha na sincronização';}
 async function load(options={}){
  const generation=++loadGeneration,data=await api('list&compact=1');if(generation!==loadGeneration)return;if(options.background&&!canRefresh()){sharedDataStale=true;syncRequested=true;return;}
- sharedDataStale=false;if(data.session)setSession(data.session);revision=data.revision||'';records=data.records||[];sources=data.sources||[];lists=data.lists||[];workflowState=data.workflow||null;assignableUsers=data.users||[];
+ sharedDataStale=false;if(data.session)setSession(data.session);globalThis.GeaneLoginUI?.onSignedIn?.();revision=data.revision||'';records=data.records||[];sources=data.sources||[];lists=data.lists||[];workflowState=data.workflow||null;assignableUsers=data.users||[];
  $('startup').classList.add('hidden');$('app').classList.remove('hidden');$('banner').classList.add('hidden');$('connection').textContent='Conectado';render();if(relationshipUI?.canRefresh?.())await relationshipUI.refresh().catch(()=>{});
 }
 function render(){
  if(!workspaceState)return;if(view==='backup'&&!can('manage'))view='settings';for(const id of ['priority-dashboard','recovery-section','relationship-section','finance-section','campaign-section','clinic-settings-section'])$(id)?.classList.add('hidden');
- document.querySelector('.main')?.classList.remove('showing-priority-dashboard');document.querySelector('.page-heading')?.classList.toggle('hidden',['settings','agenda'].includes(view));for(const ui of controllers())ui?.render?.(view);premiumUI?.afterRender?.(view);
+ document.querySelector('.main')?.classList.remove('showing-priority-dashboard');document.querySelector('.page-heading')?.classList.toggle('hidden',['settings','agenda','metrics'].includes(view));for(const ui of controllers())ui?.render?.(view);premiumUI?.afterRender?.(view);
  document.querySelectorAll('[data-view="backup"]').forEach(node=>node.classList.toggle('hidden',!can('manage')));
  let settingsReturn=$('settings-context-return');if(!settingsReturn){settingsReturn=document.createElement('div');settingsReturn.id='settings-context-return';settingsReturn.className='settings-context-return';settingsReturn.innerHTML='<button type="button" class="btn secondary" data-view="settings">Voltar para Configurações</button>';$('relationship-section')?.before(settingsReturn);}settingsReturn.classList.toggle('hidden',view!=='relationship-settings');
 }
@@ -75,11 +115,11 @@ function canRefresh(){return Boolean(workspaceState&&!document.hidden&&!$('app')
 async function pollSync(force=false){
  if(syncBusy||!canRefresh()){if(force)syncRequested=true;return;}syncBusy=true;syncRequested=false;
  try{const next=await api('sync');if(next.session)setSession(next.session);if(next.revision!==revision||sharedDataStale){invalidateViews();await load({background:true});}else if(canRefresh()){const ui=view==='backup'?recoveryUI:view==='finance'?financeUI:view==='campaigns'?campaignUI:view==='settings'?settingsUI:relationshipViews.includes(view)?relationshipUI:['dashboard','agenda','metrics'].includes(view)?dashboardUI:null;await ui?.refresh?.();$('connection').textContent='Conectado';}}
- catch(error){if(![401,428,499].includes(error.status))showError(error.message);}finally{syncBusy=false;if(syncRequested&&canRefresh())requestSync();}
+ catch(error){if(error.status===401||error.status===428){globalThis.GeaneLoginUI?.showLogin(error.status===428?'password-change':'login');}else if(error.status!==499)showError(error.message);}finally{syncBusy=false;if(syncRequested&&canRefresh())requestSync();}
 }
 const uiState=()=>({workflow:workflowState,records,sources,lists,users:assignableUsers,session:workspaceState});
 const relationshipNav=active=>'<nav class="routine-context-nav" aria-label="Relacionamento">'+[['relationship-week','Contatos'],['relationship-board','Kanban'],['campaigns','Campanhas']].map(([route,label])=>`<button type="button" data-view="${route}"${active===route?' aria-current="page"':''}>${label}</button>`).join('')+'</nav>';
-const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchronize:requestSync,openRecord:openPatient,openHistory:id=>openPatient(id,'relationship'),sourceName:()=>'',toast,timestamp,icon,canWrite:()=>can('write'),session:()=>workspaceState,setSession,state:uiState};
+const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchronize:requestSync,openRecord:openPatient,openHistory:id=>openPatient(id,'relationship'),sourceName:()=>'',toast,timestamp,icon,canWrite:()=>can('write'),session:()=>workspaceState,setSession,state:uiState,relationshipTaskCard:(task,mode)=>relationshipUI?.taskCard?.(task,mode)||'',relationshipAction:event=>relationshipUI?.handleAction?.(event),relationshipReady:()=>Boolean(relationshipUI?.state?.()),ensureRelationship:()=>ensureViewLoaded('relationship-patients').then(()=>relationshipUI?.ensureData?.())};
 /* C6/I23 — carregamento por visão. No primeiro acesso só vêm ícones,
    navegação e este arquivo; cada visão baixa seus scripts e CSS quando é
    aberta pela primeira vez e fica em cache na sessão. Versão única de cache
@@ -91,7 +131,7 @@ const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchr
    A ordem dos scripts de cada pacote respeita as dependências lidas na
    instalação (ex.: receipt/finance antes de relationship; offer-editor
    antes de procedure-pricing; proposta e simulador antes da ficha). */
-const ASSET_VERSION='2026-12-07.1';
+const ASSET_VERSION='2026-12-08.3';
 const assetUrl=path=>path+'?v='+ASSET_VERSION;
 const loadedStyles=new Set(),loadedScripts=new Set(),loadingBundles=new Map();
 function loadStyle(path){
@@ -157,6 +197,10 @@ premiumUI=globalThis.GeanePremiumUI?.install(bridge)||null;
 premiumUI?.finalizeNavigation?.();
 document.querySelectorAll('[data-icon]').forEach(node=>node.innerHTML=icon(node.dataset.icon));
 document.addEventListener('click',event=>{const button=event.target.closest('[data-view]');if(button)navigate(button.dataset.view,button.dataset.financeFocus?{finance:{view:button.dataset.financeFocus,period:button.dataset.financePeriod}}:undefined);});
+/* Troca de tema no topbar: vale em todas as telas. O botão do Meu dia
+   é tratado pelo próprio dashboard-ui.js (mesmo mecanismo) — o guarda
+   abaixo evita trocar duas vezes no mesmo clique. */
+document.addEventListener('click',event=>{const toggle=event.target.closest('[data-theme-toggle]');if(toggle&&!toggle.closest('#priority-dashboard'))toggleTheme();});
 window.addEventListener('popstate',()=>{
  const link=new URL(location.href);navigate(link.searchParams.get('view'),{historyMode:'none'});
  const personId=link.searchParams.get('patient');if(personId)openPatient(personId,link.searchParams.get('patientTab')||'summary');
@@ -177,6 +221,6 @@ window.addEventListener('storage',event=>{if(event.key==='geane-data-changed'){i
 async function startWorkspace(){
  if(starting)return;starting=true;$('startup-message').textContent='Preparando seu espaço…';$('startup-retry').classList.add('hidden');
  try{const link=new URL(location.href);view=routeFor(link.searchParams.get('view')||'dashboard');await ensureViewLoaded(view);await load();const personId=link.searchParams.get('patient');if(personId)openPatient(personId,link.searchParams.get('patientTab')||'summary');}
- catch(error){$('startup-message').textContent=error instanceof TypeError?'Não foi possível conectar. Confira a conexão e tente novamente.':error.message||'Não foi possível carregar o sistema.';$('startup-retry').classList.remove('hidden');}finally{starting=false;}
+ catch(error){if(error.status===401||error.status===428){globalThis.GeaneLoginUI?.showLogin(error.status===428?'password-change':'login');$('startup-message').textContent='Entre com seu usuário e senha para acessar o sistema.';return;}$('startup-message').textContent=error instanceof TypeError?'Não foi possível conectar. Confira a conexão e tente novamente.':error.message||'Não foi possível carregar o sistema.';$('startup-retry').classList.remove('hidden');}finally{starting=false;}
 }
-$('startup-retry').addEventListener('click',startWorkspace);startWorkspace();scheduleSyncCycle();
+$('startup-retry').addEventListener('click',startWorkspace);applySavedTheme();startWorkspace();scheduleSyncCycle();

@@ -1,0 +1,223 @@
+/* Frente C (2026-12-08) — Identidade Luxury Executive (clara) + Luxury Dark.
+   Champagne (#C9A96A) vira o acento e o azul-marinho #273454 segue como cor
+   principal. Os temas rosa/blush (premium/pearl) viram legado: as variáveis
+   --rose passam a apontar para o champagne escuro (legível sobre claro) e
+   os fundos rosados da barra lateral e dos destaques são substituídos.
+   Carregado por último no index.html, então vence os legados. */
+:root{
+ --champagne:#c9a96a; --champagne-deep:#8a6d2f; --champagne-light:#f7efdd;
+ --navy:#273454; --navy-deep:#1b2540;
+ --rose:#8a6d2f; --rose-deep:#6d5623; --rose-light:#f7efdd;
+ --bg:#fdfaf6; --paper:#fffefb; --ink:#232a3d; --muted:#6b6f7d; --line:#e7dfcd;
+}
+.sidebar{background:#f4efe4}
+.sidebar .nav-item.active{background:#e9dfc6;color:#273454;font-weight:600}
+.brand{color:#273454}
+.brand span{color:#8a6d2f}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.primary:hover{background:var(--navy-deep)}
+.text-button{color:var(--champagne-deep)}
+.text-button:hover{color:var(--navy)}
+.topbar #breadcrumb{color:var(--champagne-deep)}
+::selection{background:#eadfc2}
+
+/* Ambientes: SISTEMA rápido, GESTÃO completo, CRM intuitivo. */
+body[data-dashboard-env="sistema"] #day-metrics,
+body[data-dashboard-env="sistema"] #day-next-panel,
+body[data-dashboard-env="sistema"] #day-drafts-panel{display:none}
+body[data-dashboard-env="sistema"] .priority-dashboard{font-size:13px}
+body[data-dashboard-env="crm"] #day-finance-panel,
+body[data-dashboard-env="crm"] #day-metrics{display:none}
+body[data-dashboard-env="crm"] .day-counter{min-height:84px;font-size:15px}
+body[data-dashboard-env="crm"] .day-contact-row{min-height:56px}
+.dashboard-env{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}
+.dashboard-env button{border:0;background:transparent;padding:7px 12px;border-radius:6px;font-size:12px;color:var(--muted);cursor:pointer}
+.dashboard-env button[aria-pressed="true"]{background:var(--navy);color:#fff;font-weight:600}
+
+/* Barras de progresso de meta (o percentual já existia; faltava o visual). */
+.goal-progress{display:block;height:8px;border-radius:99px;background:#e8e2d2;overflow:hidden;margin-top:8px}
+.goal-progress>span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--champagne),var(--champagne-deep))}
+
+/* Gráficos: mesmo padrão de barras SVG do financeiro (finance-ui.js). */
+.lux-chart{display:flex;gap:4px;align-items:flex-end;overflow-x:auto;padding:6px 0}
+.lux-chart-month{border:0;background:transparent;padding:0 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--muted)}
+.lux-chart-month svg .lux-sales{fill:var(--champagne)}
+.lux-chart-month svg .lux-received{fill:var(--navy)}
+.finance-chart-legend .lux-sales-legend::before,.finance-chart-legend .lux-received-legend::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.finance-chart-legend .lux-sales-legend::before{background:var(--champagne)}
+.finance-chart-legend .lux-received-legend::before{background:var(--navy)}
+.lux-funnel{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.lux-funnel button{width:100%;display:grid;grid-template-columns:minmax(140px,1fr) minmax(120px,2fr) auto auto;gap:10px;align-items:center;border:0;background:transparent;padding:6px 0;cursor:pointer;text-align:left;color:var(--ink)}
+.lux-funnel-bar{display:block;height:10px;border-radius:99px;background:#ece5d2;overflow:hidden}
+.lux-funnel-bar>span{display:block;height:100%;background:linear-gradient(90deg,var(--champagne),var(--navy))}
+.lux-dist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.lux-dist li{display:grid;grid-template-columns:minmax(120px,1fr) minmax(100px,2fr) auto;gap:10px;align-items:center}
+
+/* Drill-down: cartões clicáveis + lista exata em painel em linha (sem modal). */
+.drill-card{cursor:pointer;text-align:left}
+.drill-card:hover,.day-counter:hover{outline:2px solid var(--champagne)}
+.drill-card[aria-pressed="true"],.day-counter[aria-pressed="true"]{outline:2px solid var(--navy)}
+.drill-panel{border:2px solid var(--champagne)}
+.drill-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.drill-list button{width:100%;display:flex;justify-content:space-between;gap:10px;border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:10px 12px;cursor:pointer;text-align:left;color:var(--ink)}
+.drill-list button:hover{border-color:var(--champagne)}
+.drill-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+
+/* Filtros, favoritos e personalização. */
+.metrics-filters{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:12px 0}
+.metrics-filters label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.metrics-favorites{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.metrics-favorites label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.fav-chip{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.fav-chip button{border:0;background:var(--paper);padding:6px 10px;cursor:pointer;color:var(--ink)}
+.fav-chip button:last-child{color:var(--muted)}
+.metrics-personalize{margin:12px 0;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--paper)}
+.metrics-personalize summary{cursor:pointer;font-weight:600;color:var(--navy)}
+.personalize-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:10px}
+.personalize-cards{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.personalize-cards li{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.personalize-cards button{border:1px solid var(--line);background:var(--paper);border-radius:6px;cursor:pointer;padding:2px 8px}
+
+/* Rascunhos genéricos e IA analítica. */
+.drafts-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.drafts-list textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--paper);color:var(--ink)}
+.drafts-actions{display:flex;gap:8px;margin-top:6px}
+.analytics-ask{display:flex;gap:8px;margin:10px 0}
+.analytics-ask input{flex:1;min-width:0}
+.analytics-answer{border-left:3px solid var(--champagne);padding:6px 12px;background:var(--champagne-light);border-radius:0 8px 8px 0}
+.analytics-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+.analytics-table th,.analytics-table td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
+
+/* ---- Tema Luxury Dark: contraste revalidado ----
+   Texto #f2ede3 sobre #141a2c (~13:1); champagne #c9a96a sobre #141a2c
+   (~7:1); secundário #b9b3a4 sobre #141a2c (~7:1).
+   O bloco escuro precisa virar TODA a paleta, não só --ink/--muted:
+   --surface, --navy e os fundos suaves continuavam claros, então
+   componentes com fundo claro + texto claro ficavam invisíveis
+   (valores do Financeiro do dia, selo "Agendado" neutro, descrição
+   das tarefas, rótulos dos contadores). */
+body.luxury-dark{
+ --bg:#141a2c; --paper:#1b2340; --surface:#1b2340; --surface-muted:#10162a; --wash:#10162a;
+ --ink:#f2ede3; --muted:#b9b3a4; --line:#2c3a5e;
+ --navy:#f2ede3; --navy-deep:#e3c98f; --navy-soft:#2a3352;
+ --brand-soft:#2a3352; --blush:#2a3352;
+ --rose:#c9a96a; --rose-deep:#e3c98f; --rose-light:#2a3352;
+ --routine-neutral-bg:#2a3352; --routine-soft:#2a3352;
+ background:#141a2c;color:#f2ede3;
+}
+body.luxury-dark .sidebar{background:#10162a}
+body.luxury-dark .sidebar .nav-item{color:#cfc9b8}
+body.luxury-dark .sidebar .nav-item.active{background:#2a3352;color:#f2ede3}
+body.luxury-dark .brand{color:#f2ede3}
+body.luxury-dark .btn.primary{background:#c9a96a;border-color:#c9a96a;color:#1a2233}
+body.luxury-dark .btn.primary:hover{background:#dcbd7d}
+body.luxury-dark .btn.secondary{background:#1b2340;border-color:#2c3a5e;color:#f2ede3}
+body.luxury-dark .text-button{color:#e3c98f}
+body.luxury-dark .topbar{background:#141a2c;border-color:#2c3a5e;color:#f2ede3}
+body.luxury-dark .main{background:#141a2c}
+body.luxury-dark .day-panel,body.luxury-dark .metrics-personalize{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark .goal-progress{background:#2c3a5e}
+body.luxury-dark .lux-funnel-bar,body.luxury-dark .lux-chart-month{color:#b9b3a4}
+body.luxury-dark .lux-funnel-bar{background:#2c3a5e}
+body.luxury-dark .lux-chart-month svg .lux-received{fill:#8fa3d4}
+body.luxury-dark .finance-chart-legend .lux-received-legend::before{background:#8fa3d4}
+body.luxury-dark .drill-list button,body.luxury-dark .drafts-list textarea{background:#1b2340;border-color:#2c3a5e;color:#f2ede3}
+body.luxury-dark .dashboard-env{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark .dashboard-env button{color:#b9b3a4}
+body.luxury-dark .dashboard-env button[aria-pressed="true"]{background:#c9a96a;color:#1a2233}
+body.luxury-dark .analytics-answer{background:#2a3352}
+body.luxury-dark input,body.luxury-dark select,body.luxury-dark textarea{background:#1b2340;color:#f2ede3;border-color:#2c3a5e}
+body.luxury-dark .pearl-overview h1,body.luxury-dark h1,body.luxury-dark h2,body.luxury-dark h3{color:#f2ede3}
+body.luxury-dark .pearl-overview p{color:#b9b3a4}
+/* Cores fixas escuras que somem sobre fundo escuro (o fundo virou escuro
+   pelas variáveis acima, mas estes textos têm cor fixa #1e2944). */
+body.luxury-dark .rel-task-date,body.luxury-dark .rel-task-menu>summary,
+body.luxury-dark .rel-detail-tabs .active,body.luxury-dark .rel-list-head .selected{color:#f2ede3}
+/* Fundos claros fixos no hover que apagariam o texto claro. */
+body.luxury-dark .day-counter:hover{background:#2a3352}
+body.luxury-dark .btn.secondary:hover{background:#2a3352}
+body.luxury-dark .icon-btn:hover{color:#e3c98f}
+body.luxury-dark .day-priority .pearl-upnext{background:#1b2340}
+body.luxury-dark .rel-stat{background:#1b2340;border-color:#2c3a5e}
+/* Financeiro: mesmo padrão — cartões com fundo branco fixo e texto por
+   variável clara ficavam invisíveis no escuro. */
+body.luxury-dark .finance-metric,body.luxury-dark .finance-card,
+body.luxury-dark .finance-table-wrap,body.luxury-dark .finance-record,
+body.luxury-dark .finance-month-card,body.luxury-dark .finance-source-cell,
+body.luxury-dark .finance-dialog,body.luxury-dark .finance-dialog>header,
+body.luxury-dark .finance-insights .finance-metric{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark .finance-table th{background:#2a3352;color:#f2ede3}
+body.luxury-dark .finance-table tbody tr:hover{background:#2a3352}
+body.luxury-dark .finance-summary td:first-child,body.luxury-dark .finance-source-table tbody th{background:#1b2340}
+body.luxury-dark .finance-tabs button.selected,body.luxury-dark .finance-source-tabs button.selected,
+body.luxury-dark .finance-insight-periods>.selected,body.luxury-dark .finance-record-details>summary,
+body.luxury-dark .finance-record-amount.net>strong{color:#f2ede3}
+body.luxury-dark .finance-metric.accent,body.luxury-dark .finance-month-card.finance-total,
+body.luxury-dark .finance-total,body.luxury-dark .finance-summary .finance-total td,
+body.luxury-dark .finance-field output,body.luxury-dark .finance-payment-confirm,
+body.luxury-dark .finance-insights,body.luxury-dark .finance-progress,
+body.luxury-dark .finance-progress::-webkit-progress-bar{background:#2a3352}
+body.luxury-dark .finance-metric.negative>strong{color:#e59aab}
+/* Recebimentos: o valor de "Vencidos" usa --receivable-danger, um azul-marinho
+   fixo (#273454) — no escuro ele some sobre o cartão escuro. E o botão
+   "Registrar pagamento" usa --receivable-navy, que vira claro no escuro
+   (#f2ede3) enquanto o texto continua branco (#fff) — branco sobre claro.
+   A regra do botão precisa vencer o seletor de finance.css, que tem 4
+   classes. */
+body.luxury-dark .finance-receivable-stat.overdue dd strong{color:#e59aab}
+body.luxury-dark.dense-workspace .finance-section.finance-receivables-view .finance-receivable-primary{background:#c9a96a;border-color:#c9a96a;color:#1a2233}
+body.luxury-dark.dense-workspace .finance-receivables-view .finance-receivable-primary:hover{background:#dcbd7d}
+body.luxury-dark .finance-insights [data-fin-metric=netReceived]>strong,
+body.luxury-dark .finance-insights [data-fin-metric=paid]>strong{color:#7fb89a}
+body.luxury-dark .finance-insights [data-fin-metric=netPending]>strong,
+body.luxury-dark .finance-insights [data-fin-metric=pending]>strong,
+body.luxury-dark .finance-alerts summary{color:#e3c98f}
+body.luxury-dark .finance-bars .income{fill:#8fa3d4}
+body.luxury-dark .finance-chart-legend span:before{background:#8fa3d4}
+
+/* Tema escuro — segunda rodada (08/12/2026, noite). Fundos claros fixos
+   que sobraram apagando os textos claros (que já usam as variáveis do
+   tema escuro). Contrastes conferidos por cálculo: texto claro #f2ede3
+   sobre #1b2340 = 13,2:1; texto suave #b9b3a4 sobre #1b2340 = 7,4:1;
+   #f2ede3 sobre #2a3352 = 10,6:1 — todos acima de 4,5:1. */
+/* Kanban: a coluna usa --board-surface fixo (#f6f7fa); o selo de contagem
+   e o selo de data têm fundo claro fixo; o hover da ação e o select de
+   mover também. Os pontos coloridos de cada fase ganham tons claros. */
+body.luxury-dark.dense-workspace .relationship-section.rel-board-view{--board-surface:#1b2340}
+body.luxury-dark .rel-board-count{background:#2a3352}
+body.luxury-dark .rel-board-badge{background:#2a3352}
+/* Kanban: os selos de prazo têm cor escura fixa (verde/rosa/âmbar escuros)
+   sobre o fundo escuro do selo — quase invisíveis no escuro (contraste
+   medido 1,6:1). Versões claras dos mesmos tons (contrastes acima de 4,5:1). */
+body.luxury-dark .rel-board-badge.today{color:#6fc79a}
+body.luxury-dark .rel-board-badge.late{color:#e08ba0}
+body.luxury-dark .rel-board-badge.upcoming{color:#e0a458}
+body.luxury-dark .rel-board-action:hover{background:#2a3352}
+body.luxury-dark .rel-crm-move select{background:#1b2340}
+body.luxury-dark .rel-crm-board .rel-stage-new{--stage-dot:#8fa3d4}
+body.luxury-dark .rel-crm-board .rel-stage-conversation{--stage-dot:#7ea2f0}
+body.luxury-dark .rel-crm-board .rel-stage-negotiation{--stage-dot:#e0a458}
+body.luxury-dark .rel-crm-board .rel-stage-scheduled{--stage-dot:#4db8a8}
+body.luxury-dark .rel-crm-board .rel-stage-active{--stage-dot:#6fc79a}
+body.luxury-dark .rel-crm-board .rel-stage-expired{--stage-dot:#e0954f}
+body.luxury-dark .rel-crm-board .rel-stage-unresponsive{--stage-dot:#9aa7bd}
+body.luxury-dark .rel-crm-board .rel-stage-lost{--stage-dot:#e08ba0}
+/* Ficha 360°: a faixa de totais do ano tem fundo claro fixo (#edf0f6). */
+body.luxury-dark .rel-year-totals{background:#1b2340;border-color:#2c3a5e}
+/* Clubes: o cartão da membra tem fundo branco fixo; o nome (texto claro)
+   sumia sobre ele. */
+body.luxury-dark .rel-club-card{background:#1b2340;border-color:#2c3a5e}
+/* Campanhas: as colunas têm fundo claro fixo (#edf0f6, #f6f7fa nas
+   fases ganhas/perdidas); o selo de contagem precisa se destacar da
+   coluna escura. Atenção: a regra de cima perdia na especificidade para
+   #campaign-section .campaign-column{background:#f6f7fa} de campaign.css
+   e o h3 fixo do topo tem fundo próprio #edf0f6 — por isso as colunas
+   continuavam brancas e o nome da fase sumia no escuro. Os seletores
+   abaixo incluem o #campaign-section e o h3 para vencerem de fato. */
+body.luxury-dark #campaign-section .campaign-column{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark #campaign-section .campaign-column.stage-won,body.luxury-dark #campaign-section .campaign-column.stage-lost{background:#232c49}
+body.luxury-dark .campaign-column>h3{background:#1b2340}
+body.luxury-dark .campaign-column.stage-won>h3,body.luxury-dark .campaign-column.stage-lost>h3{background:#232c49}
+body.luxury-dark .campaign-column>h3>span{background:#2a3352}
+body.luxury-dark .campaign-column-empty{background:#2a3352}
+body.luxury-dark #campaign-section .campaign-column.drop-ready{background:#2a3352}
