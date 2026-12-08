@@ -28,6 +28,8 @@
  function render(data={},options={}){
   const settings=options.paymentSettings||defaultPaymentSettings,plan=data.receiptPlan,allowRecurring=options.allowRecurring===true||plan?.mode==='recurring';
   const allowPatientInstallments=options.patientInstallments===true;
+  const allowSplit=options.allowSplit===true;
+  const splitPart=(label,method)=>'<div data-receipt-split-part><h4>'+label+'</h4>'+render({date:data.date||today(),paymentMethod:method,gross:'',net:''},{paymentSettings:settings}).replace(/<(input|select)\b/g,'<$1 form="receipt-split-detached"')+'</div>';
   const configured=(settings.methods||[]).filter(method=>method.active&&(allowRecurring||method.type!=='credit'||method.collection!=='recurring')),legacy=Boolean(options.legacy&&!plan),gross=data.gross??options.defaultGross??'',net=data.net??(gross===''?'':gross),methods=[...new Set(['Pix','Dinheiro','Cartão de débito','Cartão de crédito','Transferência','Boleto','Outro',...(options.paymentMethods||[]),...configured.map(method=>method.name),...(data.paymentMethod?[data.paymentMethod]:[])])];
   const confirmed=Object.keys(plan?.confirmations||{}).length>0;
   const correction=confirmed&&options.allowCorrection===true&&plan.mode==='immediate';
@@ -47,41 +49,53 @@
    ${field('Taxa descontada',`<output data-receipt-fee>—</output>`,'Mesmo cálculo atual: bruto menos líquido.')}
    <div class="receipt-immediate wide" data-receipt-immediate>${field('O dinheiro já entrou no caixa? *',`<select name="receiptReceived"><option value="pending" ${!plan?.confirmations?.['1']?'selected':''}>Ainda não · a receber</option><option value="received" ${plan?.confirmations?.['1']?'selected':''}>Sim · recebimento confirmado</option></select>`)}${field('Data real de entrada no caixa',dayInput('receiptReceivedOn',plan?.confirmations?.['1']||data.date||today(),`max="${today()}"`))}</div>
    <div class="receipt-preview wide" data-receipt-preview aria-live="polite"></div>
+   ${allowSplit?`<label class="finance-check wide"><input type="checkbox" name="splitPayment"> Pagamento combinado · dividir em duas formas</label><div class="receipt-split wide" data-receipt-split hidden>${splitPart('1. Primeira forma',data.paymentMethod||'Pix')}${splitPart('2. Segunda forma','Cartão de crédito')}<output data-receipt-split-total aria-live="polite"></output></div>`:''}
   </div></fieldset>`;
  }
  function bind(form,onChange=()=>{}){
   const box=form.querySelector('[data-receipt-form]');if(!box)return;
   const el=name=>box.querySelector(`[name="${name}"]`),settings=JSON.parse(box.dataset.paymentSettings||'{}'),storedSnapshot=JSON.parse(box.dataset.paymentSnapshot||'null');let automaticNet=el('net').value===el('gross').value;
+  const splitBox=box.querySelector('[data-receipt-split]');
+  const splitParts=splitBox?[...splitBox.querySelectorAll('[data-receipt-split-part]')]:[];
+  const splitControl=(index,name)=>splitParts[index]?.querySelector('[name="'+name+'"]');
+  const splitBinds=splitParts.map(part=>bind(part));
+  let splitWasActive=false;
+  if(splitControl(1,'gross'))splitControl(1,'gross').readOnly=true;
+  for(const part of splitParts){const date=part.querySelector('[name="date"]');if(date)date.closest('label').hidden=true;}
   const sync=event=>{
    const correcting=Boolean(el('correctReceipt')?.checked);
    if(event?.target===el('correctReceipt')&&correcting&&el('configuredPaymentMethod'))el('configuredPaymentMethod').value='';
    const enabled=box.dataset.legacy!=='true'||el('configureReceipt')?.checked,configured=settings.methods?.find(method=>method.id===el('configuredPaymentMethod')?.value),frozen=box.dataset.confirmed==='true'&&!correcting;delete box.dataset.configError;
-   if(configured&&!frozen){el('paymentMethod').value=configured.name;el('receiptMode').value=configured.type==='credit'&&configured.collection==='recurring'?'recurring':configured.mode;if(Number(el('receiptInstallments').value)>configured.maxInstallments)el('receiptInstallments').value='1';if(el('gross').value!==''&&globalThis.GeanePaymentUI){try{const simulated=GeanePaymentUI.simulate(settings,{methodId:configured.id,amount:Number(el('gross').value),paidOn:el('date').value,installments:configured.type==='credit'?Number(el('receiptInstallments').value):1});el('net').value=String(simulated.net);el('feeOverride').value=String(simulated.fee);el('manualFee').checked=true;}catch(error){box.dataset.configError=error.message;}}}
+   const splitActive=Boolean(splitBox&&el('splitPayment')?.checked);
+   if(configured&&!frozen&&!splitActive){el('paymentMethod').value=configured.name;el('receiptMode').value=configured.type==='credit'&&configured.collection==='recurring'?'recurring':configured.mode;if(Number(el('receiptInstallments').value)>configured.maxInstallments)el('receiptInstallments').value='1';if(el('gross').value!==''&&globalThis.GeanePaymentUI){try{const simulated=GeanePaymentUI.simulate(settings,{methodId:configured.id,amount:Number(el('gross').value),paidOn:el('date').value,installments:configured.type==='credit'?Number(el('receiptInstallments').value):1});el('net').value=String(simulated.net);el('feeOverride').value=String(simulated.fee);el('manualFee').checked=true;}catch(error){box.dataset.configError=error.message;}}}
    const credit=frozen&&storedSnapshot?storedSnapshot.type==='credit':configured?configured.type==='credit':!correcting&&storedSnapshot?.type==='credit'||isCredit(el('paymentMethod').value),manual=el('manualFee').checked;
    const card=credit||configured?.type==='debit'||storedSnapshot?.type==='debit'||isCard(el('paymentMethod').value);
    const mode=credit?el('receiptMode').value:'immediate',recurring=mode==='recurring';
    box.querySelector('[data-receipt-fields]').hidden=!enabled;
    const legacyNote=box.querySelector('[data-receipt-legacy-note]');if(legacyNote)legacyNote.hidden=enabled;
    for(const control of box.querySelectorAll('[data-receipt-fields] input,[data-receipt-fields] select'))control.disabled=!enabled;
-   box.querySelector('[data-receipt-credit]').hidden=!credit;
+   box.querySelector('[data-receipt-credit]').hidden=splitActive||!credit;
    const cardBox=box.querySelector('[data-receipt-card]');
-   if(cardBox){cardBox.hidden=!card;for(const control of cardBox.querySelectorAll('input,select'))control.disabled=!enabled||!card;}
+   if(cardBox){cardBox.hidden=splitActive||!card;for(const control of cardBox.querySelectorAll('input,select'))control.disabled=!enabled||!card;}
    const installmentsBox=box.querySelector('[data-receipt-installments]');
    const patientCount=installmentsBox?Math.max(1,Number(el('patientInstallments').value)||1):1;
    if(installmentsBox){
-    installmentsBox.hidden=credit;
+    installmentsBox.hidden=splitActive||credit;
     el('patientInstallments').disabled=!enabled||credit;
     const firstDue=el('patientFirstDueOn');
     firstDue.disabled=!enabled||credit||patientCount<=1;
     firstDue.required=enabled&&!credit&&patientCount>1;
    }
-   const forecast=el('receiptFirstDueOn');if(forecast){box.querySelector('[data-receipt-forecast]').hidden=!credit||recurring;forecast.disabled=!enabled||!credit||recurring;}
-   const firstCharge=el('receiptFirstChargeOn');if(firstCharge){box.querySelector('[data-receipt-first-charge]').hidden=!recurring;firstCharge.disabled=!enabled||!recurring;}
+   const forecast=el('receiptFirstDueOn');if(forecast){box.querySelector('[data-receipt-forecast]').hidden=splitActive||!credit||recurring;forecast.disabled=!enabled||!credit||recurring;}
+   const firstCharge=el('receiptFirstChargeOn');if(firstCharge){box.querySelector('[data-receipt-first-charge]').hidden=splitActive||!recurring;firstCharge.disabled=!enabled||!recurring;}
    el('receiptMode').disabled=!enabled||!credit;el('receiptInstallments').disabled=!enabled||!credit;
    if(configured){el('paymentMethod').disabled=true;el('receiptMode').disabled=true;}
-   box.querySelector('[data-receipt-immediate]').hidden=credit;
+   box.querySelector('[data-receipt-immediate]').hidden=splitActive||credit;
    el('receiptReceived').disabled=!enabled||credit;el('receiptReceivedOn').disabled=!enabled||credit||el('receiptReceived').value!=='received';el('receiptReceivedOn').required=enabled&&!credit&&el('receiptReceived').value==='received';
-   box.querySelector('[data-receipt-fee-field]').hidden=!manual;el('feeOverride').disabled=!enabled||!manual;el('feeOverride').required=enabled&&manual;el('net').readOnly=manual;
+   box.querySelector('[data-receipt-fee-field]').hidden=splitActive||!manual;el('feeOverride').disabled=!enabled||!manual;el('feeOverride').required=enabled&&manual;el('net').readOnly=manual;
+   for(const name of ['configuredPaymentMethod','paymentMethod','net','manualFee']){const field=el(name);if(field)field.closest('label').hidden=splitActive;}
+   const feeOutput=box.querySelector('[data-receipt-fee]');if(feeOutput)feeOutput.closest('label').hidden=splitActive;
+   const grossLabel=el('gross').closest('label')?.querySelector('span');if(grossLabel)grossLabel.textContent=splitActive?'Valor total do pagamento (R$) *':'Valor bruto da transação (R$) *';
    if(event?.target===el('net'))automaticNet=false;
    const gross=el('gross').value===''?null:Number(el('gross').value),fee=el('feeOverride').value===''?null:Number(el('feeOverride').value);
    if(manual&&gross!==null&&fee!==null)el('net').value=String(Math.round((gross-fee)*100)/100);
@@ -97,6 +111,35 @@
     preview.innerHTML=`<strong>Parcelamento · ${patientCount}x</strong><p>Confirme cada pagamento quando ele entrar no caixa. O saldo fica no parcelamento da paciente.</p><ol>${patientDates.map((day,i)=>`<li>${i+1}ª parcela · ${day.split('-').reverse().join('/')} · ${money(net!==null?installmentNet(gross,net,patientCount,i):null)}</li>`).join('')}</ol>${patientCount>12?`<p>Prévia das primeiras 12 de ${patientCount} parcelas.</p>`:''}`;
    }
    if(box.dataset.configError)preview.innerHTML='<p>'+esc(box.dataset.configError)+'</p>';
+   if(splitBox){
+    splitBox.hidden=!splitActive;
+    if(splitActive){
+     const total=el('gross').value===''?null:Number(el('gross').value);
+     const entry=Number(splitControl(0,'gross')?.value||0);
+     const rest=total===null||!Number.isFinite(total)?0:Math.max(0,Math.round((total-entry)*100)/100);
+     const restInput=splitControl(1,'gross');
+     if(restInput&&restInput.value!==String(rest)){
+      restInput.value=String(rest);
+      const restNet=splitControl(1,'net');if(restNet)restNet.value=String(rest);
+      restInput.dispatchEvent(new Event('input',{bubbles:true}));
+     }
+     for(const part of splitParts){const date=part.querySelector('[name="date"]');if(date&&el('date').value)date.value=el('date').value;}
+     splitBinds.forEach(partBind=>partBind?.sync());
+     for(const part of splitParts)for(const control of part.querySelectorAll('input,select'))control.disabled=!enabled||!splitActive;
+     const firstMethod=splitControl(0,'paymentMethod')?.value||'',secondMethod=splitControl(1,'paymentMethod')?.value||'';
+     const summary='<strong>Pagamento combinado</strong><p>'+esc(firstMethod)+' '+money(entry)+' · '+esc(secondMethod)+' '+money(rest)+' · total '+money(total)+'.</p>';
+     const totalOut=splitBox.querySelector('[data-receipt-split-total]');if(totalOut)totalOut.textContent=firstMethod+' '+money(entry)+' · '+secondMethod+' '+money(rest)+' · total '+money(total);
+     preview.innerHTML=summary;
+     if(!splitWasActive){
+      splitParts.forEach(part=>{
+       const method=part.querySelector('[name="paymentMethod"]')?.value||'';
+       const received=part.querySelector('[name="receiptReceived"]');
+       if(received&&!isCredit(method))received.value='received';
+      });
+      splitWasActive=true;
+     }
+    }else splitWasActive=false;
+   }
    if(frozen){for(const name of ['configuredPaymentMethod','paymentMethod','date','receiptMode','receiptInstallments','cardBrand','cardAuthorization','gross','net','manualFee','feeOverride','receiptReceived','receiptReceivedOn'])if(el(name))el(name).disabled=true;}onChange();
   };
   box.addEventListener('input',sync);box.addEventListener('change',sync);sync();return {sync};
@@ -104,6 +147,22 @@
  function read(form,previous={}){
   const box=form.querySelector('[data-receipt-form]');if(!box)throw Error('Informe a forma de recebimento.');
   if(box.dataset.legacy==='true'&&!box.querySelector('[name="configureReceipt"]')?.checked)return {};
+  const splitBox=box.querySelector('[data-receipt-split]');
+  if(splitBox&&box.querySelector('[name="splitPayment"]')?.checked){
+   const parts=[...splitBox.querySelectorAll('[data-receipt-split-part]')];
+   const values=parts.map(part=>{
+    for(const input of part.querySelectorAll('input,select'))if(!input.disabled&&!input.closest('[hidden]')&&!input.reportValidity())throw Error('Confira os dados de cada forma de recebimento.');
+    const value=read(part);
+    if(!(value.gross>0))throw Error('Informe um valor maior que zero em cada forma do pagamento.');
+    if(value.date>today())throw Error('Informe uma data válida nas duas formas.');
+    if(value.receiptPlan.mode==='immediate'&&!value.receiptPlan.confirmations?.['1'])throw Error('Confirme o recebimento de cada parte do pagamento.');
+    return value;
+   });
+   if((values[0].paymentSnapshot?.type||values[0].paymentMethod)===(values[1].paymentSnapshot?.type||values[1].paymentMethod))throw Error('Escolha duas formas de recebimento diferentes.');
+   const total=Number(box.querySelector('[name="gross"]')?.value);
+   if(!(total>0)||cents(values[0].gross)+cents(values[1].gross)!==cents(total))throw Error('Os valores das duas formas devem somar o valor total do pagamento.');
+   return {...values[0],additionalReceipts:[values[1]]};
+  }
   const correcting=Boolean(box.querySelector('[name="correctReceipt"]')?.checked);
   const frozen=box.dataset.confirmed==='true'&&!correcting;
   const value=name=>box.querySelector(`[name="${name}"]`)?.value||'',settings=JSON.parse(box.dataset.paymentSettings||'{}'),configured=settings.methods?.find(method=>method.id===value('configuredPaymentMethod')),snapshot=JSON.parse(box.dataset.paymentSnapshot||'null'),gross=Number(value('gross')),net=Number(value('net')),credit=frozen&&snapshot?snapshot.type==='credit':configured?configured.type==='credit':!correcting&&snapshot?.type==='credit'||isCredit(value('paymentMethod')),card=credit||configured?.type==='debit'||snapshot?.type==='debit'||isCard(value('paymentMethod')),mode=credit?value('receiptMode'):'immediate',installments=credit?Number(value('receiptInstallments')):1;
