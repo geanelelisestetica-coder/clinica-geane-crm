@@ -73,7 +73,7 @@ body.dense-workspace .record-summary-meta { gap: 6px 10px; margin: 7px 0; font-s
 body.dense-workspace .pearl-overview { gap: 12px; margin-bottom: 12px; }
 body.dense-workspace .pearl-overview h1 { margin: 3px 0; font-size: 34px; }
 body.dense-workspace .pearl-overview p { line-height: 1.5; }
-body.dense-workspace .pearl-overview #dashboard-date { font-size: 11px; line-height: 1.4; letter-spacing: 1.1px; }
+body.dense-workspace .pearl-overview #dashboard-date { font-size: 12px; line-height: 1.4; letter-spacing: 1.1px; }
 body.dense-workspace .day-metrics { gap: 8px; margin-bottom: 12px; }
 body.dense-workspace .day-metric {
   display: grid;
@@ -159,3 +159,7 @@ body.dense-workspace .day-empty { padding: 8px 0; font-size: 13px !important; li
   body.dense-workspace .day-panel > header .text-button { min-height: var(--routine-control,40px); }
   body.dense-workspace .day-next-list > button { min-height: 44px; }
 }
+
+/* Botao primario azul-marinho (paleta da clinica). */
+body.dense-workspace .btn.primary{background:var(--navy,#273454);border-color:var(--navy,#273454);color:#fff}
+body.dense-workspace .btn.primary:hover{background:#1e2944;border-color:#1e2944}

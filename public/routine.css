@@ -1,9 +1,19 @@
 /* Clinic visual system. Existing components inherit the same palette and type. */
 body.dense-workspace {
-  --navy: #273454;
+  --brand: #273454;
+  --brand-deep: #1e2944;
+  --brand-focus: #384b7d;
+  --brand-soft: #edf0f6;
+  --success: #245c47;
+  --success-bg: #e9f4ed;
+  --warning: #734805;
+  --warning-bg: #faf0dc;
+  --danger: #8a2d47;
+  --danger-bg: #faeaf0;
+  --navy: var(--brand);
   --blush: #f1e7e5;
   --surface: #fff;
-  --surface-muted: #f7f7fa;
+  --surface-muted: #f6f7fa;
   --bg: var(--surface-muted);
   --paper: var(--surface);
   --ink: var(--navy);
@@ -13,13 +23,13 @@ body.dense-workspace {
   --routine-muted: var(--muted);
   --routine-line: var(--line);
   --routine-soft: var(--blush);
-  --routine-focus: #384b7d;
-  --routine-success: #245c47;
-  --routine-success-bg: #e9f4ed;
-  --routine-warning: #734805;
-  --routine-warning-bg: #faf0dc;
-  --routine-danger: #8a2d47;
-  --routine-danger-bg: #faeaf0;
+  --routine-focus: var(--brand-focus);
+  --routine-success: var(--success);
+  --routine-success-bg: var(--success-bg);
+  --routine-warning: var(--warning);
+  --routine-warning-bg: var(--warning-bg);
+  --routine-danger: var(--danger);
+  --routine-danger-bg: var(--danger-bg);
   --routine-neutral-bg: #eef1f6;
   --routine-space: 16px;
   --routine-radius: 12px;
@@ -317,7 +327,7 @@ body.dense-workspace[data-screen=finance]:not(:has(.finance-receivables-view)),
 body.dense-workspace.campaign-queue-page {
   --routine-space: 12px;
   --routine-control: 36px;
-  --workspace-row-heading: #eceff4;
+  --workspace-row-heading: var(--brand-soft);
 }
 
 body.dense-workspace :is(.main #home-title, .routine-heading h1, .settings-heading h1),
@@ -425,7 +435,7 @@ body.dense-workspace[data-screen=relationship-patients] .rel-patient-list .routi
   min-height: 51px;
   background: transparent;
 }
-body.dense-workspace[data-screen=relationship-patients] .routine-patient-row:hover { background: #faf8f9; }
+body.dense-workspace[data-screen=relationship-patients] .routine-patient-row:hover { background: var(--surface-muted); }
 body.dense-workspace[data-screen=relationship-patients] .routine-patient-row > .btn { justify-self: start; }
 body.dense-workspace[data-screen=relationship-patients] .routine-patient-row .rel-name { font-size: 14px; font-weight: 750; }
 body.dense-workspace[data-screen=relationship-patients] .routine-patient-row small { font-size: 12px; }
@@ -463,7 +473,7 @@ body.dense-workspace[data-screen=relationship-week] .rel-task-group > header {
 }
 body.dense-workspace[data-screen=relationship-week] .rel-task-group > header h2 { margin: 0; font-size: 15px; }
 body.dense-workspace[data-screen=relationship-week] .rel-task-list .rel-task-card { padding: 7px 10px; }
-body.dense-workspace[data-screen=relationship-week] .rel-task-list .rel-task-card:hover { background: #faf8f9; }
+body.dense-workspace[data-screen=relationship-week] .rel-task-list .rel-task-card:hover { background: var(--surface-muted); }
 body.dense-workspace[data-screen=relationship-week] .rel-task-list .rel-task-card h3 { margin-block: 2px; font-size: 13px; }
 
 body.dense-workspace .routine-settings-navigation .settings-tabs { flex: 0 1 auto; width: auto; margin: 0; gap: 4px; }

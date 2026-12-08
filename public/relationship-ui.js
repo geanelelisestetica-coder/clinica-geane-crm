@@ -162,7 +162,7 @@ globalThis.GeaneRelationshipUI={install(B){
  function stageFilters(eligible,selectedStage){
   const stages=data.stages??[];
   return `<div class="rel-category-grid rel-stage-filters" role="group" aria-label="Fases do CRM">
-   ${[{id:'',label:'Todas'},...stages].map(s=>`<button type="button" class="rel-category-filter ${selectedStage===s.id?'selected':''}" data-rel-stage-filter="${esc(s.id)}" aria-pressed="${selectedStage===s.id}"><span>${esc(s.label)}</span><strong>${s.id?eligible.filter(p=>p.crm_stage?.id===s.id).length:eligible.length}</strong></button>`).join('')}
+   ${[{id:'',label:'Todas'},...stages].map(s=>`<button type="button" class="rel-category-filter ${s.id?`rel-stage-${esc(s.id)} `:''}${selectedStage===s.id?'selected':''}" data-rel-stage-filter="${esc(s.id)}" aria-pressed="${selectedStage===s.id}"><span>${esc(s.label)}</span><strong>${s.id?eligible.filter(p=>p.crm_stage?.id===s.id).length:eligible.length}</strong></button>`).join('')}
   </div>`;
  }
  function patientSearch(placeholder){return `<label class="rel-search"><span class="sr-only">Buscar pacientes</span><input id="rel-search" type="search" value="${esc(query)}" placeholder="${placeholder}" aria-label="${placeholder}" maxlength="200"></label>`;}
@@ -227,6 +227,7 @@ globalThis.GeaneRelationshipUI={install(B){
     const patients=rows.filter(p=>p.crm_stage?.id===s.id);
     return `<section class="rel-patient-column rel-crm-column rel-stage-${esc(s.id)}" data-rel-stage-column="${esc(s.id)}" aria-label="${esc(s.label)}">
      <header class="rel-board-lane-head"><h2 title="${esc(s.label)}"><span>${esc(s.label)}</span></h2><span class="rel-board-count">${patients.length}</span></header>
+     ${s.action?`<p class="rel-board-lane-hint">${esc(s.action)}</p>`:''}
      <div class="rel-crm-cards" ${patients.length?'tabindex="0" role="region" aria-label="Cartões em '+esc(s.label)+'"':''}>${patients.map(boardCard).join('')||'<p class="rel-group-empty">Nenhuma paciente nesta fase.</p>'}</div>
     </section>`;
    }).join('')}</div>`;
@@ -245,6 +246,7 @@ globalThis.GeaneRelationshipUI={install(B){
   const visitTime=(visit?.scheduled_time||'').slice(0,5).replace(':','h');
   const canContact=next?.id&&next.can_message!==false;
   const context=visit?.procedure_name||next?.reason||next?.step_label||p.interest||'Sem contato pendente';
+  const nextLabel=visitDate?'Agendamento:':next?'Próxima ação:':'';
   const nextDate=shortBoardDate(next?.scheduled_on);
   const deadline=next?.group==='overdue'?'Atrasado':next?.group==='today'?'Hoje':nextDate||'Sem prazo';
   const tone=next?.group==='overdue'?'late':next?.group==='today'?'today':nextDate?'upcoming':'neutral';
@@ -258,7 +260,7 @@ globalThis.GeaneRelationshipUI={install(B){
     <button type="button" class="rel-name" data-rel-patient="${esc(p.id)}" title="${esc(p.name)}">${esc(p.name)}</button>
     <button type="button" class="rel-board-more" data-rel-board-menu aria-controls="${menuId}" aria-expanded="false" aria-label="Ações de ${esc(p.name)}">${B.icon('more')}</button>
    </header>
-   <p class="rel-board-context" title="${esc(context)}">${esc(context)}</p>
+   <p class="rel-board-context" title="${esc(context)}">${nextLabel?`<span class="rel-board-next-label">${nextLabel}</span> `:''}${esc(context)}</p>
    <div class="rel-board-card-foot">
     <div class="rel-board-statuses">
      ${visitDate?`<time class="rel-board-badge neutral" datetime="${esc(visitDate)}">${esc(shortBoardDate(visitDate)+(visitTime?' · '+visitTime:''))}</time>
