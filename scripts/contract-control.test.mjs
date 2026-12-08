@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {buildContractControl,validateContractControl,validateContractSession} from '../lib/contract-control.js';
-import {recordFinancePayment} from '../lib/finance-engine.js';
+import {recordFinancePayment,adjustFinanceInstallment} from '../lib/finance-engine.js';
 
 const today='2026-11-10';
 function ledger(club,total,{paidCount=0,downPayment=0,installments=12}={}){
@@ -94,3 +94,81 @@ test('a performed visit linked both to its contract and its appointment counts o
  assert.equal(result.contracts[0].used,1);assert.equal(result.contracts[0].items[0].used,1);assert.equal(result.unlinkedVisits.length,0);
 });
 
+
+test('C4: cobrança recorrente recusada não conta como saldo em aberto nem deixa o contrato atrasado',()=>{
+ const ledgerId=randomUUID();
+ let data={saleDate:'2026-10-01',total:1000,downPayment:0,installments:10,paidCount:0,firstDueOn:'2026-10-01'};
+ data=recordFinancePayment(data,{amount:450,paidOn:'2026-10-05',paymentId:randomUUID(),receiptId:randomUUID()},today);
+ data=adjustFinanceInstallment(data,{...data,total:1000},today);
+ const recurring=(secondStatus,secondOn)=>({id:randomUUID(),kind:'revenue',data:{installmentId:ledgerId,date:'2026-10-01',paymentMethod:'Cartão de crédito',gross:290,net:286,status:'A receber',receiptPlan:{version:1,mode:'recurring',installments:2,confirmations:{},calendar:[{chargeOn:'2026-11-01',chargeStatus:'declined',approvedOn:null,dueOn:null,expectedNet:143},{chargeOn:secondOn,chargeStatus:secondStatus,approvedOn:null,dueOn:null,expectedNet:143}]}}});
+ const [row]=buildContractControl({installments:[{id:ledgerId,kind:'installment',version:3,data}],revenue:[recurring('scheduled','2026-12-01')],today}).contracts;
+ assert.equal(row.balance,695);
+ assert.equal(row.overdue,false);
+ assert.equal(row.recurringCharges.length,1);
+ assert.equal(row.recurringDeclinedCharges.length,1);
+ assert.equal(row.recurringDeclinedCharges[0].gross,145);
+ const [late]=buildContractControl({installments:[{id:ledgerId,kind:'installment',version:3,data}],revenue:[recurring('scheduled','2026-11-05')],today}).contracts;
+ assert.equal(late.balance,695);
+ assert.equal(late.overdue,true);
+});
+
+test('I2: intervalo de liberação do clube vem da tabela por plano, não do preço no código',()=>{
+ const botox210=ledger('botox',2520,{paidCount:0});
+ const [row]=buildContractControl({installments:[botox210],today}).contracts;
+ assert.equal(row.every,4);
+ const unknown=ledger('botox',1800,{paidCount:0});
+ const [noPlan]=buildContractControl({installments:[unknown],today}).contracts;
+ assert.equal(noPlan.every,null);
+ assert.equal(noPlan.release,'unconfirmed');
+});
+
+test('I3: fração de centavo no recebido não rouba uma parcela paga na contagem',()=>{
+ const ledgerId=randomUUID();
+ const plan={version:1,baselineReceived:289.99,paidCountAtPlanStart:0,allocationStart:0,payments:[],entries:[{id:'last',dueOn:'2026-12-01',amount:0.01}],entitlementAmounts:[0.01],entitlementPaidBaseline:0,entitlementPaidCount:0};
+ const data={contextSnapshot:{label:'Pele em Dia',clubKind:'skin'},saleDate:'2026-10-01',firstDueOn:'2026-11-01',total:290,downPayment:0,installments:1,paidCount:0,collectionPlan:plan};
+ const recurring={id:randomUUID(),kind:'revenue',data:{installmentId:ledgerId,date:'2026-10-01',paymentMethod:'Cartão de crédito',gross:145,net:143,status:'A receber',receiptPlan:{version:1,mode:'recurring',installments:1,confirmations:{},calendar:[{chargeOn:'2026-11-01',chargeStatus:'scheduled',approvedOn:null,dueOn:null,expectedNet:143}]}}};
+ const [row]=buildContractControl({installments:[{id:ledgerId,kind:'installment',version:3,data}],revenue:[recurring],today}).contracts;
+ assert.equal(row.paidInstallments,2);
+});
+
+test('liberação de sessões segue a forma de pagamento (Geane, 2026-12-07)',()=>{
+ const agreement=({release='full-payment',paymentMethod='Boleto',every=null}={})=>{const id=randomUUID();return {id,kind:'contract',version:1,data:{title:'Plano sintético',amount:1000,contractedOn:'2026-10-01',chartData:{sessionCount:3},terms:{type:'package',items:[{id:'primary',name:'Plano sintético',quantity:3}],release,...(every?{every}:{}),paymentMethod}}};};
+ const card=(id,mode)=>({id:randomUUID(),kind:'revenue',data:{chartContractId:id,date:'2026-10-01',paymentMethod:'Cartão de crédito',gross:1000,net:970,receiptPlan:{version:1,mode,installments:3,confirmations:{}}}});
+ const recurring=(id,charges)=>({id:randomUUID(),kind:'revenue',data:{chartContractId:id,date:'2026-10-01',paymentMethod:'Cartão de crédito',gross:1000,net:970,status:'A receber',receiptPlan:{version:1,mode:'recurring',installments:3,confirmations:charges.reduce((acc,charge,index)=>charge.deposit?{...acc,[index+1]:charge.deposit}:acc,{}),calendar:charges.map((charge,index)=>({chargeOn:['2026-10-01','2026-11-01','2026-12-01'][index],chargeStatus:charge.status,approvedOn:charge.status==='approved'?['2026-10-01','2026-11-01','2026-11-10'][index]:null,dueOn:null,expectedNet:323.33}))}}});
+ const approved={status:'approved'},scheduled={status:'scheduled'};
+ // Cartão parcelado sem antecipação libera na aprovação: garantia da operadora.
+ const monthly=agreement({paymentMethod:'Cartão de crédito'});const [byMonthly]=buildContractControl({entries:[monthly],revenue:[card(monthly.id,'monthly')],today}).contracts;
+ assert.deepEqual([byMonthly.unlocked,byMonthly.releaseForm,byMonthly.releaseHold,byMonthly.paid,byMonthly.balance],[3,'card-installments',null,1000,0]);
+ // Cartão com antecipação mantém o comportamento atual (operadora paga à vista).
+ const advance=agreement({paymentMethod:'Cartão de crédito'});const [byAdvance]=buildContractControl({entries:[advance],revenue:[card(advance.id,'advance')],today}).contracts;
+ assert.deepEqual([byAdvance.unlocked,byAdvance.releaseForm,byAdvance.releaseHold],[3,'card-installments',null]);
+ // Boleto sem pagamento trava aguardando confirmação.
+ const boleto=agreement();const [byBoleto]=buildContractControl({entries:[boleto],today}).contracts;
+ assert.deepEqual([byBoleto.unlocked,byBoleto.releaseForm,byBoleto.releaseHold,byBoleto.paid,byBoleto.balance],[0,'patient','awaiting-payment',0,1000]);
+ // Pix recebido libera; Pix a receber trava.
+ const pixPaid=agreement({paymentMethod:'Pix'});const [byPixPaid]=buildContractControl({entries:[pixPaid],revenue:[{id:randomUUID(),kind:'revenue',data:{chartContractId:pixPaid.id,date:'2026-10-01',paymentMethod:'Pix',gross:1000,net:1000,status:'Recebido',receiptPlan:{version:1,mode:'immediate',installments:1,confirmations:{1:'2026-10-01'}}}}],today}).contracts;
+ assert.deepEqual([byPixPaid.unlocked,byPixPaid.releaseForm,byPixPaid.releaseHold],[3,'patient',null]);
+ const pixPending=agreement({paymentMethod:'Pix'});const [byPixPending]=buildContractControl({entries:[pixPending],revenue:[{id:randomUUID(),kind:'revenue',data:{chartContractId:pixPending.id,date:'2026-10-01',paymentMethod:'Pix',gross:1000,net:1000,status:'A receber',receiptPlan:{version:1,mode:'immediate',installments:1,confirmations:{}}}}],today}).contracts;
+ assert.deepEqual([byPixPending.unlocked,byPixPending.releaseHold],[0,'awaiting-payment']);
+ // Recorrência: a cobrança aprovada é o pagamento da paciente — libera a
+ // sessão mesmo com o repasse da operadora ainda pendente. O repasse fica
+ // em "a receber da operadora" e não trava a sessão; só a cobrança
+ // recusada ou agendada (não aprovada) mantém a sessão travada.
+ const recurringFull=agreement({paymentMethod:'Cartão recorrente'});const [byRecurringFull]=buildContractControl({entries:[recurringFull],revenue:[recurring(recurringFull.id,[approved,approved,approved])],today}).contracts;
+ assert.deepEqual([byRecurringFull.unlocked,byRecurringFull.releaseForm,byRecurringFull.releaseHold,byRecurringFull.paid,byRecurringFull.balance],[3,'card-recurring',null,1000,0]);
+ // Recorrência por parcelas: cada cobrança aprovada libera 1 sessão; a
+ // confirmação do depósito só afeta o caixa, não a liberação.
+ const recurringPlan=agreement({release:'installments',every:1,paymentMethod:'Cartão recorrente'});
+ const [oneApproved]=buildContractControl({entries:[recurringPlan],revenue:[recurring(recurringPlan.id,[approved,scheduled,scheduled])],today}).contracts;
+ assert.deepEqual([oneApproved.unlocked,oneApproved.paidInstallments,oneApproved.releaseHold],[1,1,null]);
+ const [released]=buildContractControl({entries:[recurringPlan],revenue:[recurring(recurringPlan.id,[{...approved,deposit:'2026-11-02'},scheduled,scheduled])],today}).contracts;
+ assert.deepEqual([released.unlocked,released.releaseHold,released.next],[1,null,1]);
+ // Dinheiro mensal: nada pago trava; 1 parcela paga libera 1 sessão.
+ const cashLedgerId=randomUUID(),cashPlan={id:randomUUID(),kind:'planning',data:{mode:'contract-control',targetType:'ledger',targetId:cashLedgerId,items:[{id:'primary',name:'Plano sintético',quantity:3}],release:'installments',every:1,historyReviewed:true}};
+ const cashLedger={id:cashLedgerId,kind:'installment',data:{saleDate:'2026-10-01',firstDueOn:'2026-10-10',total:1000,downPayment:0,installments:3,paidCount:0,plannedPaymentMethod:'Dinheiro'}};
+ const [cashLocked]=buildContractControl({entries:[cashPlan],installments:[cashLedger],today}).contracts;
+ assert.deepEqual([cashLocked.unlocked,cashLocked.releaseForm,cashLocked.releaseHold],[0,'patient','awaiting-payment']);
+ const cashPaid=recordFinancePayment(cashLedger.data,{amount:333.34,paidOn:'2026-10-10',paymentId:randomUUID(),receiptId:randomUUID()},today);
+ const [cashReleased]=buildContractControl({entries:[cashPlan],installments:[{...cashLedger,data:cashPaid}],today}).contracts;
+ assert.deepEqual([cashReleased.unlocked,cashReleased.releaseHold],[1,null]);
+});

@@ -48,3 +48,11 @@ test('partial and renegotiated installments unlock Botox only when the original 
  const club={...plan(),installmentId,linkedPaidBaseline:0};assert.equal(botoxClubSummary([row(club)],[{id:installmentId,kind:'installment',data}]).unlocked,0);
  data=pay(data,480);assert.equal(botoxLinkedPaid({id:installmentId,kind:'installment',data}),4);assert.equal(botoxClubSummary([row(club)],[{id:installmentId,kind:'installment',data}]).unlocked,1);
 });
+
+test('M6: o teto de 12 é o horizonte anual do clube, mesmo com parcelamento maior',()=>{
+ const installmentId=randomUUID(),personId=randomUUID();
+ const data={...plan(0),installmentId,linkedPaidBaseline:0};
+ const source={id:installmentId,kind:'installment',data:{personId,paidCount:15}};
+ assert.equal(botoxClubSummary([row(data)],[source]).paidCount,12);
+ assert.equal(botoxClubSummary([row(data)],[source]).unlocked,3);
+});

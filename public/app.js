@@ -9,8 +9,8 @@ let sharedDataStale=false,syncRequested=false,syncBusy=false,syncTimer=null,load
 const controllers=()=>[dashboardUI,recoveryUI,relationshipUI,financeUI,campaignUI,settingsUI];
 const can=permission=>Boolean(workspaceState?.permissions?.[permission]);
 const relationshipViews=['relationship-patients','relationship-week','relationship-board','relationship-settings'];
-const routes=new Set(['dashboard','agenda',...relationshipViews,'finance','campaigns','settings','backup']);
-const oldRoutes={contacts:'relationship-patients',board:'relationship-board',archive:'relationship-patients',actions:'relationship-week',daily:'relationship-week',operations:'relationship-week',metrics:'finance',routine:'settings'};
+const routes=new Set(['dashboard','agenda','metrics',...relationshipViews,'finance','campaigns','settings','backup']);
+const oldRoutes={contacts:'relationship-patients',board:'relationship-board',archive:'relationship-patients',actions:'relationship-week',daily:'relationship-week',operations:'relationship-week',routine:'settings'};
 const routeFor=value=>routes.has(value)?value:oldRoutes[value]||'dashboard';
 function setSession(value){if(value?.user?.id!==workspaceState?.user?.id)sessionGeneration++;workspaceState=value;const name=value?.user?.name||'Equipe Geane';document.querySelectorAll('.topbar-avatar').forEach(node=>node.textContent=initials(name));}
 function invalidateViews(){sharedDataStale=true;loadGeneration++;for(const ui of controllers())ui?.invalidate?.();}
@@ -33,7 +33,15 @@ async function api(action,data){
  if(!response.ok){const error=new Error(payload.error||'Não foi possível concluir.');error.status=response.status;error.code=payload.code;throw error;}
  if(data&&action!=='relationship-ai'&&(action!=='campaign-sync'||payload.result?.changed!==0))dataChanged();return payload;
 }
-function toast(text){$('toast').textContent=text;$('toast').classList.remove('hidden');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.add('hidden'),4500);}
+let toastDismissBound=false;
+function toast(text){
+ const el=$('toast'),label=$('toast-text');
+ if(label)label.textContent=text;else el.textContent=text;
+ el.classList.remove('hidden');
+ const dismiss=$('toast-dismiss');
+ if(dismiss&&!toastDismissBound){toastDismissBound=true;dismiss.addEventListener?.('click',()=>{el.classList.add('hidden');clearTimeout(toast.timer);});}
+ clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.add('hidden'),8000);
+}
 function showError(text){$('banner').textContent=text;$('banner').classList.remove('hidden');$('connection').textContent='Falha na sincronização';}
 async function load(options={}){
  const generation=++loadGeneration,data=await api('list&compact=1');if(generation!==loadGeneration)return;if(options.background&&!canRefresh()){sharedDataStale=true;syncRequested=true;return;}
@@ -46,15 +54,18 @@ function render(){
  document.querySelectorAll('[data-view="backup"]').forEach(node=>node.classList.toggle('hidden',!can('manage')));
  let settingsReturn=$('settings-context-return');if(!settingsReturn){settingsReturn=document.createElement('div');settingsReturn.id='settings-context-return';settingsReturn.className='settings-context-return';settingsReturn.innerHTML='<button type="button" class="btn secondary" data-view="settings">Voltar para Configurações</button>';$('relationship-section')?.before(settingsReturn);}settingsReturn.classList.toggle('hidden',view!=='relationship-settings');
 }
-function navigate(value,{historyMode='push',finance}={}){
+async function navigate(value,{historyMode='push',finance}={}){
  const next=routeFor(value);
  if(historyMode==='push'&&next!==view){
   const url=new URL(location.href);url.searchParams.delete('patient');url.searchParams.delete('patientTab');
   if(next==='dashboard')url.searchParams.delete('view');else url.searchParams.set('view',next);
   window.history.pushState(null,'',url);
  }
+ view=next;
+ try{await ensureViewLoaded(next);}
+ catch(error){showError(error.message||'Não foi possível carregar esta visão. Tente novamente.');}
  if(finance)financeUI?.setWorklist?.(finance);
- view=next;render();
+ render();
 }
 function openPatient(id,tab='summary'){
  const record=records.find(row=>row.id===id),personId=record?.person_id||id;if(!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(personId||''))return;
@@ -63,19 +74,86 @@ function openPatient(id,tab='summary'){
 function canRefresh(){return Boolean(workspaceState&&!document.hidden&&!$('app').classList.contains('hidden')&&controllers().every(ui=>!ui?.canRefresh||ui.canRefresh()));}
 async function pollSync(force=false){
  if(syncBusy||!canRefresh()){if(force)syncRequested=true;return;}syncBusy=true;syncRequested=false;
- try{const next=await api('sync');if(next.session)setSession(next.session);if(next.revision!==revision||sharedDataStale){invalidateViews();await load({background:true});}else if(canRefresh()){const ui=view==='backup'?recoveryUI:view==='finance'?financeUI:view==='campaigns'?campaignUI:view==='settings'?settingsUI:relationshipViews.includes(view)?relationshipUI:['dashboard','agenda'].includes(view)?dashboardUI:null;await ui?.refresh?.();$('connection').textContent='Conectado';}}
+ try{const next=await api('sync');if(next.session)setSession(next.session);if(next.revision!==revision||sharedDataStale){invalidateViews();await load({background:true});}else if(canRefresh()){const ui=view==='backup'?recoveryUI:view==='finance'?financeUI:view==='campaigns'?campaignUI:view==='settings'?settingsUI:relationshipViews.includes(view)?relationshipUI:['dashboard','agenda','metrics'].includes(view)?dashboardUI:null;await ui?.refresh?.();$('connection').textContent='Conectado';}}
  catch(error){if(![401,428,499].includes(error.status))showError(error.message);}finally{syncBusy=false;if(syncRequested&&canRefresh())requestSync();}
 }
 const uiState=()=>({workflow:workflowState,records,sources,lists,users:assignableUsers,session:workspaceState});
 const relationshipNav=active=>'<nav class="routine-context-nav" aria-label="Relacionamento">'+[['relationship-week','Contatos'],['relationship-board','Kanban'],['campaigns','Campanhas']].map(([route,label])=>`<button type="button" data-view="${route}"${active===route?' aria-current="page"':''}>${label}</button>`).join('')+'</nav>';
 const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchronize:requestSync,openRecord:openPatient,openHistory:id=>openPatient(id,'relationship'),sourceName:()=>'',toast,timestamp,icon,canWrite:()=>can('write'),session:()=>workspaceState,setSession,state:uiState};
-recoveryUI=globalThis.GeaneRecoveryUI?.install(bridge)||null;
-dashboardUI=globalThis.GeaneDashboardUI?.install(bridge)||null;
+/* C6/I23 — carregamento por visão. No primeiro acesso só vêm ícones,
+   navegação e este arquivo; cada visão baixa seus scripts e CSS quando é
+   aberta pela primeira vez e fica em cache na sessão. Versão única de cache
+   (ASSET_VERSION): o mesmo valor vai nos <link> estáticos do index.html —
+   ao mudar qualquer arquivo em public/, suba este valor nos dois lugares.
+   Os módulos de visão são scripts clássicos que registram um global
+   (globalThis.Geane*UI); import() dinâmico executa o arquivo como módulo,
+   o que preserva esse registro e isola as variáveis de topo de cada um.
+   A ordem dos scripts de cada pacote respeita as dependências lidas na
+   instalação (ex.: receipt/finance antes de relationship; offer-editor
+   antes de procedure-pricing; proposta e simulador antes da ficha). */
+const ASSET_VERSION='2026-12-07.1';
+const assetUrl=path=>path+'?v='+ASSET_VERSION;
+const loadedStyles=new Set(),loadedScripts=new Set(),loadingBundles=new Map();
+function loadStyle(path){
+ const href=assetUrl(path);
+ if(loadedStyles.has(href))return Promise.resolve();
+ loadedStyles.add(href);
+ return new Promise((resolve,reject)=>{
+  const link=document.createElement('link');
+  link.rel='stylesheet';link.href=href;
+  link.onload=()=>resolve();
+  link.onerror=()=>{loadedStyles.delete(href);reject(new Error('Não foi possível carregar o estilo desta visão.'));};
+  document.head.append(link);
+ });
+}
+async function loadScript(path){
+ const src=assetUrl(path);
+ if(loadedScripts.has(src))return;
+ loadedScripts.add(src);
+ await import(src);
+}
+const relationshipBundle={scripts:['/receipt-ui.js','/finance-ui.js','/patient-chart-financial.js','/offer-editor-ui.js','/procedure-pricing-ui.js','/proposal-ui.js','/botox-club-ui.js','/payment-simulator-ui.js','/patient-notes-ui.js','/patient-chart-ui.js','/relationship-ui.js'],styles:['/relationship.css','/patient-chart.css'],install(){if(!relationshipUI)relationshipUI=globalThis.GeaneRelationshipUI?.install(bridge)||null;patientChartReady=true;}};
+const dashboardBundle={scripts:['/clinic-metrics.js','/dashboard-ui.js'],styles:['/dashboard.css'],install(){if(!dashboardUI)dashboardUI=globalThis.GeaneDashboardUI?.install(bridge)||null;}};
+const viewBundles={
+ dashboard:dashboardBundle,
+ agenda:dashboardBundle,
+ metrics:dashboardBundle,
+ backup:{scripts:['/recovery-ui.js'],styles:['/recovery.css'],install(){if(!recoveryUI)recoveryUI=globalThis.GeaneRecoveryUI?.install(bridge)||null;}},
+ 'relationship-patients':relationshipBundle,
+ 'relationship-week':relationshipBundle,
+ 'relationship-board':relationshipBundle,
+ 'relationship-settings':relationshipBundle,
+ finance:{scripts:['/receipt-ui.js','/payment-simulator-ui.js','/finance-ui.js'],styles:['/finance.css'],install(){if(!financeUI)financeUI=globalThis.GeaneFinanceUI?.install(bridge)||null;}},
+ campaigns:{scripts:['/campaign-ui.js'],styles:['/campaign.css'],install(){if(!campaignUI)campaignUI=globalThis.GeaneCampaignUI?.install(bridge)||null;}},
+ settings:{scripts:['/receipt-ui.js','/payment-simulator-ui.js','/finance-ui.js','/settings-ui.js'],styles:['/settings.css'],install(){if(!settingsUI)settingsUI=globalThis.GeaneSettingsUI?.install(bridge)||null;}},
+};
+function ensureViewLoaded(route){
+ const bundle=viewBundles[routeFor(route)];
+ if(!bundle)return Promise.resolve(false);
+ if(loadingBundles.has(bundle))return loadingBundles.get(bundle);
+ const job=(async()=>{
+  await Promise.all(bundle.styles.map(loadStyle));
+  for(const script of bundle.scripts)await loadScript(script);
+  bundle.install();
+  return true;
+ })().catch(error=>{loadingBundles.delete(bundle);throw error;});
+ loadingBundles.set(bundle,job);
+ return job;
+}
+/* A ficha da paciente vive no pacote de Relacionamento, que só é carregado
+   sob demanda. Se o evento chegar antes dele (ex.: um contato clicado em
+   "Meu dia"), segura o evento, carrega o pacote e redispara — o ouvinte da
+   ficha só existe depois da instalação. */
+let patientChartReady=false;
+window.addEventListener('geane:open-patient',async event=>{
+ if(patientChartReady)return;
+ event.stopImmediatePropagation();
+ try{
+  await ensureViewLoaded('relationship-patients');
+  window.dispatchEvent(new CustomEvent('geane:open-patient',{detail:event.detail}));
+ }catch(error){toast(error.message||'Não foi possível abrir a ficha da paciente.');}
+},true);
 premiumUI=globalThis.GeanePremiumUI?.install(bridge)||null;
-relationshipUI=globalThis.GeaneRelationshipUI?.install(bridge)||null;
-financeUI=globalThis.GeaneFinanceUI?.install(bridge)||null;
-campaignUI=globalThis.GeaneCampaignUI?.install(bridge)||null;
-settingsUI=globalThis.GeaneSettingsUI?.install(bridge)||null;
 premiumUI?.finalizeNavigation?.();
 document.querySelectorAll('[data-icon]').forEach(node=>node.innerHTML=icon(node.dataset.icon));
 document.addEventListener('click',event=>{const button=event.target.closest('[data-view]');if(button)navigate(button.dataset.view,button.dataset.financeFocus?{finance:{view:button.dataset.financeFocus,period:button.dataset.financePeriod}}:undefined);});
@@ -85,11 +163,20 @@ window.addEventListener('popstate',()=>{
 });
 window.addEventListener('beforeunload',event=>{if(controllers().some(ui=>ui?.hasUnsavedChanges?.())){event.preventDefault();event.returnValue='';}});
 window.addEventListener('offline',()=>showError('Sem conexão. As alterações ainda não salvas continuam nesta janela.'));
-window.addEventListener('online',requestSync);window.addEventListener('focus',requestSync);document.addEventListener('visibilitychange',()=>{if(!document.hidden)requestSync();});
-window.addEventListener('storage',event=>{if(event.key==='geane-data-changed'){invalidateViews();requestSync();}});document.addEventListener('close',()=>{if(syncRequested||sharedDataStale)requestSync();},true);setInterval(pollSync,60000);
+window.addEventListener('online',requestSync);
+/* I22 — um único agendador de sincronização (antes: setInterval de 60 s em
+   app.js + outro setInterval de 60 s em relationship-ui.js). O próximo ciclo
+   só é marcado depois que o anterior termina, sem sobreposição; o foco da
+   janela espera 2 s parado antes de pedir sincronização (debounce), para
+   não disparar uma sincronização a cada ida e volta rápida de janela. */
+let syncCycleTimer=null,focusSyncTimer=null;
+function scheduleSyncCycle(){clearTimeout(syncCycleTimer);syncCycleTimer=setTimeout(()=>{void pollSync().finally(scheduleSyncCycle);},60000);}
+window.addEventListener('focus',()=>{clearTimeout(focusSyncTimer);focusSyncTimer=setTimeout(requestSync,2000);});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)requestSync();});
+window.addEventListener('storage',event=>{if(event.key==='geane-data-changed'){invalidateViews();requestSync();}});document.addEventListener('close',()=>{if(syncRequested||sharedDataStale)requestSync();},true);
 async function startWorkspace(){
  if(starting)return;starting=true;$('startup-message').textContent='Preparando seu espaço…';$('startup-retry').classList.add('hidden');
- try{const link=new URL(location.href);view=routeFor(link.searchParams.get('view')||'dashboard');await load();const personId=link.searchParams.get('patient');if(personId)openPatient(personId,link.searchParams.get('patientTab')||'summary');}
+ try{const link=new URL(location.href);view=routeFor(link.searchParams.get('view')||'dashboard');await ensureViewLoaded(view);await load();const personId=link.searchParams.get('patient');if(personId)openPatient(personId,link.searchParams.get('patientTab')||'summary');}
  catch(error){$('startup-message').textContent=error instanceof TypeError?'Não foi possível conectar. Confira a conexão e tente novamente.':error.message||'Não foi possível carregar o sistema.';$('startup-retry').classList.remove('hidden');}finally{starting=false;}
 }
-$('startup-retry').addEventListener('click',startWorkspace);startWorkspace();
+$('startup-retry').addEventListener('click',startWorkspace);startWorkspace();scheduleSyncCycle();

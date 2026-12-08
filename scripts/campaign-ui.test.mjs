@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
-import {buildCampaignState,validateCampaignRecipientPatch,validateCampaignSettings,DEFAULT_CAMPAIGN_ID} from '../lib/campaign-engine.js';
+import {buildCampaignState,validateCampaignRecipientPatch,validateCampaignSettings,validateCampaignStageTransition,DEFAULT_CAMPAIGN_ID} from '../lib/campaign-engine.js';
 
 const script=await readFile('public/campaign-ui.js','utf8'),ids={ana:'30000000-0000-4000-8000-000000000001',bia:'30000000-0000-4000-8000-000000000002',clara:'30000000-0000-4000-8000-000000000003',row1:'30000000-0000-4000-8000-000000000004',row2:'30000000-0000-4000-8000-000000000005'};
 async function setup(t,{queue=false}={}){
@@ -82,4 +82,17 @@ test('an already-open queue becomes read-only when its campaign closes and keeps
  assert(!x.d.querySelector('[data-campaign-action="queue-sent"],[data-campaign-action="queue-save"],a[href^="https://wa.me/"]'));
  assert.match(x.w.sessionStorage.getItem('geane-campaign-drafts:'+DEFAULT_CAMPAIGN_ID),/Texto local não enviado/);
  assert.equal(x.calls.filter(c=>c.action==='campaign-sent').length,0);
+});
+
+test('M7: a fase da campanha não pode pular etapas do funil',()=>{
+ assert.equal(validateCampaignStageTransition('contact','waiting'),true);
+ assert.equal(validateCampaignStageTransition('scheduled','won'),true);
+ assert.equal(validateCampaignStageTransition('contact','lost'),true);
+ assert.throws(()=>validateCampaignStageTransition('contact','won'),/não pode pular/);
+ assert.throws(()=>validateCampaignStageTransition('contact','scheduled'),/não pode pular/);
+ assert.throws(()=>validateCampaignStageTransition('waiting','won'),/não pode pular/);
+ assert.throws(()=>validateCampaignStageTransition('won','contact'),/encerrada/);
+ assert.throws(()=>validateCampaignRecipientPatch({stage:'won'},{fromStage:'contact'}),/não pode pular/);
+ assert.equal(validateCampaignRecipientPatch({stage:'waiting'},{fromStage:'contact'}).stage,'waiting');
+ assert.equal(validateCampaignRecipientPatch({stage:'won'}).stage,'won');
 });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {calculateFinanceInstallment,financeToday,openFinanceInstallment,recordFinancePayment,reverseFinancePayment,validateFinanceData} from '../lib/finance-engine.js';
-import {addContractServiceCredit,cancelContractServiceCredit,contractSettlementBreakdown} from '../lib/contract-settlements.js';
+import {addContractServiceCredit,cancelContractServiceCredit,contractSettlementBreakdown,normalizeContractSettlement} from '../lib/contract-settlements.js';
 import {mutateFinance} from '../lib/finance-repository.js';
 import {buildContractControl} from '../lib/contract-control.js';
 import {prepareContractPayment} from '../lib/patient-chart-contract-payment.js';
@@ -91,4 +91,16 @@ test('mixed settlement writes one ledger and only actual monetary receipt rows t
  assert.equal(writes.every(row=>row.data.personId===personId),true);
  await assert.rejects(mutateFinance(db,'finance-contract-settlement',{...body,requestId:randomUUID(),components:[...body.components,{kind:'cash',method:'Pix',amount:500,paidOn:today}]}),/saldo/);
  assert.equal(transactions,1);
+});
+
+test('I5: liquidação com líquido zero exige justificativa registrada',async()=>{
+ const card={kind:'card',mode:'monthly',installments:2,amount:200,net:0,paidOn:today};
+ assert.throws(()=>normalizeContractSettlement([card],today),/líquido zero/);
+ const justified=normalizeContractSettlement([{...card,zeroNetReason:'Taxa da operadora consumiu todo o valor.'}],today);
+ assert.equal(justified[0].net,0);
+ assert.equal(justified[0].zeroNetReason,'Taxa da operadora consumiu todo o valor.');
+ const cash={kind:'cash',method:'Pix',amount:100,net:0,paidOn:today};
+ assert.throws(()=>normalizeContractSettlement([cash],today),/líquido zero/);
+ assert.equal(normalizeContractSettlement([{...cash,zeroNetReason:'Entrada bonificada.'}],today)[0].net,0);
+ assert.equal(normalizeContractSettlement([{kind:'cash',method:'Pix',amount:100,paidOn:today}],today)[0].net,100);
 });

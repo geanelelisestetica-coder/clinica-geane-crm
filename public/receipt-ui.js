@@ -6,6 +6,7 @@
  const fold=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const isCredit=value=>/cred|cartao|card/.test(fold(value))&&!/deb/.test(fold(value));
+ const isCard=value=>/cart[aã]o|card/.test(fold(value));
  let defaultPaymentSettings={version:1,banks:[],methods:[]};
  const setPaymentSettings=value=>{defaultPaymentSettings=value||{version:1,banks:[],methods:[]};};
  const field=(label,control,help='')=>`<label class="finance-field"><span>${label}</span>${control}${help?`<small>${help}</small>`:''}</label>`;
@@ -26,6 +27,7 @@
  }
  function render(data={},options={}){
   const settings=options.paymentSettings||defaultPaymentSettings,plan=data.receiptPlan,allowRecurring=options.allowRecurring===true||plan?.mode==='recurring';
+  const allowPatientInstallments=options.patientInstallments===true;
   const configured=(settings.methods||[]).filter(method=>method.active&&(allowRecurring||method.type!=='credit'||method.collection!=='recurring')),legacy=Boolean(options.legacy&&!plan),gross=data.gross??options.defaultGross??'',net=data.net??(gross===''?'':gross),methods=[...new Set(['Pix','Dinheiro','Cartão de débito','Cartão de crédito','Transferência','Boleto','Outro',...(options.paymentMethods||[]),...configured.map(method=>method.name),...(data.paymentMethod?[data.paymentMethod]:[])])];
   const confirmed=Object.keys(plan?.confirmations||{}).length>0;
   const correction=confirmed&&options.allowCorrection===true&&plan.mode==='immediate';
@@ -34,6 +36,8 @@
    ${field('Forma de recebimento *',`<select name="paymentMethod" required><option value="">Escolha a forma de recebimento</option>${methods.map(method=>`<option value="${esc(method)}" ${method===data.paymentMethod?'selected':''}>${esc(method)}</option>`).join('')}</select>`)}
    ${field('Data da compra ou pagamento *',dayInput('date',data.date||today(),'required'))}
    <div class="receipt-credit wide" data-receipt-credit>${field('Recebimento do crédito *',`<select name="receiptMode" required><option value="">Escolha uma opção</option><option value="advance" ${plan?.mode==='advance'?'selected':''}>Antecipado · total líquido em uma entrada</option><option value="monthly" ${plan?.mode==='monthly'?'selected':''}>Sem antecipar · parcelas mensais</option>${allowRecurring?`<option value="recurring" ${plan?.mode==='recurring'?'selected':''}>Cartão recorrente · aprovação mensal</option>`:''}</select>`)}${field('Número de parcelas ou cobranças *',`<input name="receiptInstallments" type="number" min="1" max="1200" step="1" inputmode="numeric" value="${esc(plan?.installments??1)}" required>`)}</div>
+   <div class="receipt-card wide" data-receipt-card>${field('Bandeira do cartão',`<select name="cardBrand"><option value="">Não informada</option>${['Visa','Mastercard','Elo','American Express','Hipercard','Outra'].map(brand=>`<option value="${esc(brand)}" ${data.cardBrand===brand?'selected':''}>${esc(brand)}</option>`).join('')}</select>`,'Opcional. A bandeira aparece no recebimento e no relatório.')}${field('Código de autorização',`<input name="cardAuthorization" type="text" maxlength="40" value="${esc(data.cardAuthorization||'')}" placeholder="Ex.: 123456">`,'Opcional. O código da maquininha, para conferir com a operadora.')}</div>
+   ${allowPatientInstallments?`<div class="receipt-installments wide" data-receipt-installments>${field('Quantidade de parcelas',`<input name="patientInstallments" type="number" min="1" max="120" step="1" inputmode="numeric" value="${esc(data.installmentCount??1)}" required>`,'Para Pix, boleto ou dinheiro parcelado. Deixe 1 para pagamento à vista.')}${field('Primeiro vencimento',dayInput('patientFirstDueOn',data.installmentFirstDueOn||data.date||today()),'Data da primeira parcela. As demais vencem mensalmente.')}</div>`:''}
    <div data-receipt-forecast>${field('Primeira previsão de repasse',dayInput('receiptFirstDueOn',plan?.firstDueOn),'Opcional. Informe a data da operadora para substituir a previsão padrão.')}</div>
    <div data-receipt-first-charge hidden>${field('Primeira cobrança recorrente',dayInput('receiptFirstChargeOn',plan?.calendar?.[0]?.chargeOn,'disabled'),'Opcional. Se vazio, usa a data da compra.')}</div>
    ${field('Valor bruto da transação (R$) *',number('gross',gross,'required'))}
@@ -54,11 +58,23 @@
    const enabled=box.dataset.legacy!=='true'||el('configureReceipt')?.checked,configured=settings.methods?.find(method=>method.id===el('configuredPaymentMethod')?.value),frozen=box.dataset.confirmed==='true'&&!correcting;delete box.dataset.configError;
    if(configured&&!frozen){el('paymentMethod').value=configured.name;el('receiptMode').value=configured.type==='credit'&&configured.collection==='recurring'?'recurring':configured.mode;if(Number(el('receiptInstallments').value)>configured.maxInstallments)el('receiptInstallments').value='1';if(el('gross').value!==''&&globalThis.GeanePaymentUI){try{const simulated=GeanePaymentUI.simulate(settings,{methodId:configured.id,amount:Number(el('gross').value),paidOn:el('date').value,installments:configured.type==='credit'?Number(el('receiptInstallments').value):1});el('net').value=String(simulated.net);el('feeOverride').value=String(simulated.fee);el('manualFee').checked=true;}catch(error){box.dataset.configError=error.message;}}}
    const credit=frozen&&storedSnapshot?storedSnapshot.type==='credit':configured?configured.type==='credit':!correcting&&storedSnapshot?.type==='credit'||isCredit(el('paymentMethod').value),manual=el('manualFee').checked;
+   const card=credit||configured?.type==='debit'||storedSnapshot?.type==='debit'||isCard(el('paymentMethod').value);
    const mode=credit?el('receiptMode').value:'immediate',recurring=mode==='recurring';
    box.querySelector('[data-receipt-fields]').hidden=!enabled;
    const legacyNote=box.querySelector('[data-receipt-legacy-note]');if(legacyNote)legacyNote.hidden=enabled;
    for(const control of box.querySelectorAll('[data-receipt-fields] input,[data-receipt-fields] select'))control.disabled=!enabled;
    box.querySelector('[data-receipt-credit]').hidden=!credit;
+   const cardBox=box.querySelector('[data-receipt-card]');
+   if(cardBox){cardBox.hidden=!card;for(const control of cardBox.querySelectorAll('input,select'))control.disabled=!enabled||!card;}
+   const installmentsBox=box.querySelector('[data-receipt-installments]');
+   const patientCount=installmentsBox?Math.max(1,Number(el('patientInstallments').value)||1):1;
+   if(installmentsBox){
+    installmentsBox.hidden=credit;
+    el('patientInstallments').disabled=!enabled||credit;
+    const firstDue=el('patientFirstDueOn');
+    firstDue.disabled=!enabled||credit||patientCount<=1;
+    firstDue.required=enabled&&!credit&&patientCount>1;
+   }
    const forecast=el('receiptFirstDueOn');if(forecast){box.querySelector('[data-receipt-forecast]').hidden=!credit||recurring;forecast.disabled=!enabled||!credit||recurring;}
    const firstCharge=el('receiptFirstChargeOn');if(firstCharge){box.querySelector('[data-receipt-first-charge]').hidden=!recurring;firstCharge.disabled=!enabled||!recurring;}
    el('receiptMode').disabled=!enabled||!credit;el('receiptInstallments').disabled=!enabled||!credit;
@@ -76,8 +92,12 @@
    preview.innerHTML=!el('paymentMethod').value?'<p>Escolha a forma de recebimento para ver as datas.</p>':credit&&!mode?'<p>Escolha antecipado ou sem antecipar.</p>':`<strong>${mode==='advance'?'Antecipado':mode==='monthly'?'Sem antecipação':'Recebimento'}</strong><p>${mode==='advance'?`A clínica recebe ${money(net)} em uma única entrada, com ${money(gross!==null&&net!==null?gross-net:null)} de taxa descontada, mesmo que a paciente pague em ${count} parcelas.`:mode==='monthly'?`As datas são previstas e podem seguir a agenda da operadora. Líquido total: ${money(net)}.`:'O valor entra no caixa somente após a confirmação do recebimento.'}</p>${dates.length?`<ol>${dates.map((day,i)=>`<li>${mode==='monthly'?`${i+1}ª parcela`:'Entrada'} · ${day.split('-').reverse().join('/')} · ${money(mode==='monthly'&&net!==null?installmentNet(gross,net,count,i):net)}</li>`).join('')}</ol>${count>12&&mode==='monthly'?`<p>Prévia das primeiras 12 de ${count} parcelas.</p>`:''}`:''}${credit?'<p>As datas são previsões. Confirme cada crédito quando ele entrar na conta.</p>':''}`;
    if(configured||storedSnapshot)preview.innerHTML=`<strong>${esc((frozen?storedSnapshot?.bankName:settings.banks?.find(bank=>bank.id===configured?.bankId)?.name)||'Banco não definido')}</strong><p>Bruto ${money(gross)} · taxa ${money(gross!==null&&net!==null?gross-net:null)} · líquido previsto ${money(net)}.</p><ol>${dates.map((date,index)=>`<li>${index+1}ª entrada · ${date.split('-').reverse().join('/')} · ${money(mode==='monthly'?installmentNet(gross,net,count,index):net)}</li>`).join('')}</ol><p>O caixa depende da confirmação de cada crédito real.</p>`;
    if(recurring)preview.innerHTML=`<strong>Cartão recorrente</strong><p>Cada cobrança depende da aprovação da operadora. Após aprovar, confira a previsão e confirme o depósito separadamente.</p><ol>${dates.map((date,index)=>`<li>${index+1}ª cobrança prevista · ${fmtDay(date)} · líquido previsto ${money(installmentNet(gross,net,count,index))}</li>`).join('')}</ol>${count>12?`<p>Primeiras 12 de ${count} cobranças.</p>`:''}`;
+   if(installmentsBox&&!credit&&patientCount>1){
+    const firstDue=el('patientFirstDueOn').value||el('date').value,patientDates=dueDates(el('date').value,'monthly',Math.min(patientCount,12),0,firstDue);
+    preview.innerHTML=`<strong>Parcelamento · ${patientCount}x</strong><p>Confirme cada pagamento quando ele entrar no caixa. O saldo fica no parcelamento da paciente.</p><ol>${patientDates.map((day,i)=>`<li>${i+1}ª parcela · ${day.split('-').reverse().join('/')} · ${money(net!==null?installmentNet(gross,net,patientCount,i):null)}</li>`).join('')}</ol>${patientCount>12?`<p>Prévia das primeiras 12 de ${patientCount} parcelas.</p>`:''}`;
+   }
    if(box.dataset.configError)preview.innerHTML='<p>'+esc(box.dataset.configError)+'</p>';
-   if(frozen){for(const name of ['configuredPaymentMethod','paymentMethod','date','receiptMode','receiptInstallments','gross','net','manualFee','feeOverride','receiptReceived','receiptReceivedOn'])if(el(name))el(name).disabled=true;}onChange();
+   if(frozen){for(const name of ['configuredPaymentMethod','paymentMethod','date','receiptMode','receiptInstallments','cardBrand','cardAuthorization','gross','net','manualFee','feeOverride','receiptReceived','receiptReceivedOn'])if(el(name))el(name).disabled=true;}onChange();
   };
   box.addEventListener('input',sync);box.addEventListener('change',sync);sync();return {sync};
  }
@@ -86,7 +106,7 @@
   if(box.dataset.legacy==='true'&&!box.querySelector('[name="configureReceipt"]')?.checked)return {};
   const correcting=Boolean(box.querySelector('[name="correctReceipt"]')?.checked);
   const frozen=box.dataset.confirmed==='true'&&!correcting;
-  const value=name=>box.querySelector(`[name="${name}"]`)?.value||'',settings=JSON.parse(box.dataset.paymentSettings||'{}'),configured=settings.methods?.find(method=>method.id===value('configuredPaymentMethod')),snapshot=JSON.parse(box.dataset.paymentSnapshot||'null'),gross=Number(value('gross')),net=Number(value('net')),credit=frozen&&snapshot?snapshot.type==='credit':configured?configured.type==='credit':!correcting&&snapshot?.type==='credit'||isCredit(value('paymentMethod')),mode=credit?value('receiptMode'):'immediate',installments=credit?Number(value('receiptInstallments')):1;
+  const value=name=>box.querySelector(`[name="${name}"]`)?.value||'',settings=JSON.parse(box.dataset.paymentSettings||'{}'),configured=settings.methods?.find(method=>method.id===value('configuredPaymentMethod')),snapshot=JSON.parse(box.dataset.paymentSnapshot||'null'),gross=Number(value('gross')),net=Number(value('net')),credit=frozen&&snapshot?snapshot.type==='credit':configured?configured.type==='credit':!correcting&&snapshot?.type==='credit'||isCredit(value('paymentMethod')),card=credit||configured?.type==='debit'||snapshot?.type==='debit'||isCard(value('paymentMethod')),mode=credit?value('receiptMode'):'immediate',installments=credit?Number(value('receiptInstallments')):1;
   if(box.dataset.configError)throw Error(box.dataset.configError);
   if(!value('paymentMethod')||!value('date')||value('gross')===''||value('net')==='')throw Error('Informe forma de recebimento, data, valor bruto e líquido.');
   if(credit&&!['advance','monthly','recurring'].includes(mode))throw Error('Escolha como o cartão será cobrado e repassado.');
@@ -97,13 +117,19 @@
   const feeOverride=box.querySelector('[name="manualFee"]').checked?Number(value('feeOverride')):null;
   const paymentSnapshot=frozen?snapshot:configured&&globalThis.GeanePaymentUI?GeanePaymentUI.simulate(settings,{methodId:configured.id,amount:gross,paidOn:value('date'),installments}).snapshot:null;
   const date=value('date'),receiptPlan={version:1,mode,installments,confirmations};
+  const hasPatientInstallments=Boolean(box.querySelector('[data-receipt-installments]'));
+  const patientCount=!credit&&hasPatientInstallments?Number(value('patientInstallments'))||1:1;
+  if(patientCount>1){
+   if(!Number.isInteger(patientCount)||patientCount<1||patientCount>120)throw Error('Informe uma quantidade válida de parcelas.');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(value('patientFirstDueOn'))||value('patientFirstDueOn')<date)throw Error('Informe o primeiro vencimento do parcelamento, na data da compra ou depois.');
+  }
   if(mode==='recurring'){
    const firstChargeOn=value('receiptFirstChargeOn')||date;
    if(installments>120||cents(gross)<installments||firstChargeOn<date)throw Error('Confira o valor, a quantidade e a data da primeira cobrança recorrente.');
    receiptPlan.calendar=previous.receiptPlan?.calendar??dueDates(date,mode,installments,0,firstChargeOn).map((chargeOn,index)=>({chargeOn,chargeStatus:'scheduled',approvedOn:null,dueOn:null,expectedNet:installmentNet(gross,net,installments,index)}));
   }else if(credit&&value('receiptFirstDueOn'))receiptPlan.firstDueOn=value('receiptFirstDueOn');
   else if(mode==='advance'&&!previous.receiptPlan&&(paymentSnapshot?.settlementDays??1)===1)receiptPlan.firstDueOn=dueDates(date,'advance',1,1,'',true)[0];
-  return {date,paymentMethod:value('paymentMethod'),gross,net,feeOverride,paymentSnapshot,receiptPlan,status:Object.keys(confirmations).length===(['monthly','recurring'].includes(mode)?installments:1)?'Recebido':'A receber'};
+  return {date,paymentMethod:value('paymentMethod'),gross,net,feeOverride,paymentSnapshot,receiptPlan,cardBrand:card?String(value('cardBrand')||'').trim().slice(0,40)||null:null,cardAuthorization:card?String(value('cardAuthorization')||'').trim().slice(0,40)||null:null,installmentCount:patientCount,installmentFirstDueOn:patientCount>1?value('patientFirstDueOn'):null,status:Object.keys(confirmations).length===(['monthly','recurring'].includes(mode)?installments:1)?'Recebido':'A receber'};
  }
  const fmtDay=value=>value?value.split('-').reverse().join('/'):'A informar';
  const chargeLabels={scheduled:'Cobrança prevista',approved:'Cobrança aprovada',declined:'Cobrança recusada',pending:'Cobrança pendente'};
@@ -133,7 +159,7 @@
      <button type="submit" value="deposit" class="btn primary">${receipt.receivedOn?'Corrigir depósito confirmado':'Confirmar depósito'}</button>
     </div></form>${bankCorrections&&receipt.receivedOn?`<button type="button" class="finance-link" data-fin-bank-unconfirm="${esc(row.id)}" data-number="${receipt.number}">Desmarcar recebimento bancário</button>`:''}`;
   }
-  return `<p><strong>${esc(data.patient||'')}</strong>${data.patient?' · ':''}${esc(data.procedure||'Compra no cartão')} · ${money(data.gross)} em ${row.receipts.length} ${recurring?'cobranças':'repasses'}</p>
+  return `<p><strong>${esc(data.patient||'')}</strong>${data.patient?' · ':''}${esc(data.procedure||'Compra no cartão')} · ${money(data.gross)} em ${row.receipts.length} ${recurring?'cobranças':'repasses'}</p>${data.cardBrand||data.cardAuthorization?`<p>${[data.cardBrand,data.cardAuthorization?'aut. '+data.cardAuthorization:''].filter(Boolean).join(' · ')}</p>`:''}
    <p class="finance-help">${recurring?'Atualize a situação de cada cobrança conforme a operadora. Uma cobrança aprovada libera seu valor bruto para a paciente. ':''}Confirme cada depósito após conferir o extrato. Repasse pendente é da operadora do cartão.</p>
    ${cancelled?'<p>Venda cancelada. Os repasses já aprovados ficam disponíveis para conferência.</p>':`<form data-card-purchase><div class="finance-form-grid">${field('Data da compra',dayInput('purchaseOn',data.date,`required max="${today()}"`))}<button type="submit" class="btn secondary">Salvar data da compra</button></div></form>`}
    <div class="receipt-schedule">${row.receipts.map(receipt=>`<details ${Number(focusNumber)===receipt.number?'open':''}><summary><strong>${receipt.number}ª ${recurring?'cobrança':'parcela'} · ${money(receipt.gross)}</strong> · ${recurring?chargeLabels[receipt.chargeStatus]+' · ':''}${receipt.advance?'Antecipada · ':''}${receipt.receivedOn?'Depósito confirmado':!recurring||receipt.chargeStatus==='approved'?'Repasse pendente':'Aguardando aprovação'}</summary>

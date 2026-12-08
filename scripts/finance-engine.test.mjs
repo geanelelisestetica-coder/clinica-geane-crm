@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildFinanceState,calculateFinanceInstallment,validateFinanceData,validateFinanceSettings,validFinanceDay,addFinanceDays,addFinanceMonths,financeExpenseOccurrence,financeToday} from '../lib/finance-engine.js';
+import {buildFinanceState,calculateFinanceInstallment,validateFinanceData,validateFinanceSettings,validFinanceDay,addFinanceDays,addFinanceMonths,financeExpenseOccurrence,financeToday,adjustFinanceInstallment,replanFinanceInstallment,recordFinancePayment} from '../lib/finance-engine.js';
+import {randomUUID} from 'node:crypto';
 const row=(kind,data,id=kind)=>({id,kind,version:1,data});
 const settings={year:2026,selectedMonth:11,reportMonth:12,months:{'2026-11':{goal:1000,workdays:20}},catalogs:{procedures:['Botox'],categories:['Materiais']}};
 const fixed={today:'2026-10-31'};
@@ -207,4 +208,50 @@ test('source raw metadata and all manual overrides remain exact after calculatio
  const before=structuredClone(source),s=buildFinanceState(source.items,source.settings,fixed);assert.deepEqual(source,before);
  for(const sourceRow of [46,148]){const r=s.revenue.find(r=>r.source_row===sourceRow);assert.equal(r.data.feeOverride,0);assert.equal(r.fee,0);}
  const p=s.installments.find(r=>r.source_row===29);assert.equal(p.data.installmentValueOverride,2822);assert.equal(p.installmentValue,2822);
+});
+
+test('C3: parcela legada de R$ 1.000 em 3x é rateada em centavos, com residual na última',()=>{
+ const base={total:1000,downPayment:0,installments:3,paidCount:0,firstDueOn:'2026-01-01'};
+ const first=calculateFinanceInstallment(base,fixed.today);
+ // Mesma técnica do replanejamento: o centavo extra vai para as primeiras
+ // parcelas e a última é o residual — nunca R$ 333,333...
+ assert.equal(first.installmentValue,333.34);
+ assert.equal(first.nextAmount,333.34);
+ assert.equal(first.balance,1000);
+ const afterTwo=calculateFinanceInstallment({...base,paidCount:2},fixed.today);
+ assert.equal(afterTwo.totalReceived,666.67);
+ assert.equal(afterTwo.nextAmount,333.33);
+ assert.equal(afterTwo.balance,333.33);
+ const paid=calculateFinanceInstallment({...base,paidCount:3},fixed.today);
+ assert.equal(paid.totalReceived,1000);
+ assert.equal(paid.balance,0);
+ assert.equal(paid.status,'paid');
+});
+
+test('M1: dois replanejamentos seguidos não repetem IDs de parcelas',()=>{
+ const today='2026-11-07',pay=(data,amount)=>recordFinancePayment(data,{amount,paidOn:today,paymentId:randomUUID(),receiptId:randomUUID()},today);
+ let data=pay({saleDate:'2026-11-01',total:1350,downPayment:0,installments:3,paidCount:0,firstDueOn:'2026-11-07'},450);
+ data=replanFinanceInstallment(data,{installments:2,firstDueOn:'2026-12-07',schedule:'monthly'},today);
+ const firstIds=data.collectionPlan.entries.map(entry=>entry.id);
+ data=replanFinanceInstallment(data,{installments:2,firstDueOn:'2027-01-07',schedule:'monthly'},today);
+ const secondIds=data.collectionPlan.entries.map(entry=>entry.id);
+ assert.equal(new Set([...firstIds,...secondIds]).size,firstIds.length+secondIds.length);
+ assert.equal(data.collectionPlan.closedSchedules.length,2);
+});
+
+test('M5: histórico reconstruído pelo ajuste usa centavos inteiros e soma o baseline',()=>{
+ const data=adjustFinanceInstallment({saleDate:'2026-11-01',total:100,downPayment:0,installments:3,paidCount:3,firstDueOn:'2026-11-07'},{saleDate:'2026-11-01',total:100,downPayment:0,installments:3,paidCount:3,firstDueOn:'2026-11-07'},'2026-11-07');
+ const historical=data.collectionPlan.historicalPayments;
+ assert.deepEqual(historical.map(row=>row.amount),[33.34,33.33,33.33]);
+ assert.equal(historical.reduce((sum,row)=>sum+row.amount,0),100);
+ assert.ok(historical.every(row=>Number.isInteger(Math.round(row.amount*100))));
+});
+
+test('I6: a entrada não pode superar o valor da venda mesmo após ajuste do dono',()=>{
+ assert.throws(()=>validateFinanceData('installment',{total:100,downPayment:101,collectionPlan:{version:1,ownerAdjusted:true,baselineReceived:0,paidCountAtPlanStart:0,allocationStart:0,payments:[],entries:[],entitlementAmounts:[100],entitlementPaidBaseline:0,entitlementPaidCount:0}}),/entrada não pode superar/i);
+});
+
+test('M2: validação do plano de parcelamento aponta a causa, não uma mensagem única',()=>{
+ const invalid={total:1000,downPayment:0,installments:3,paidCount:0,firstDueOn:'2026-11-07',collectionPlan:{version:1,baselineReceived:0,paidCountAtPlanStart:0,allocationStart:0,payments:[],entries:[{id:'a',dueOn:'2026-11-07',amount:100}],entitlementAmounts:[1000],entitlementPaidBaseline:0,entitlementPaidCount:0}};
+ assert.throws(()=>validateFinanceData('installment',invalid),/somar exatamente o saldo/);
 });

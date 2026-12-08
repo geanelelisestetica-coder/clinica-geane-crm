@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {validateChartProtocol,protocolPaymentSchedule,chartProtocolInstallmentData} from '../lib/patient-chart-protocol.js';
+import {validateChartProtocol,protocolPaymentSchedule,chartProtocolInstallmentData,chartProcedureInstallmentData} from '../lib/patient-chart-protocol.js';
 import {calculateFinanceInstallment,validateFinanceData,buildFinanceState} from '../lib/finance-engine.js';
 import {validateChartData} from '../lib/patient-chart.js';
 import {projectFinancialItems} from '../lib/integration.js';
@@ -69,4 +69,24 @@ test('a protocol sales receipt cannot accept extra Pix outside its linked instal
  const data={date:'2026-01-31',gross:0,net:0,paymentMethod:'Pix',sale:1200,chartProtocolInstallmentId:randomUUID(),receiptPlan:{version:1,mode:'immediate',installments:1,confirmations:{}}},previous={data};
  assert.equal(validateRevenueWrite({...data,notes:'Anotação conservada'},previous).gross,0);
  for(const patch of [{gross:100,net:100},{paymentMethod:'Dinheiro'},{date:'2026-02-01'}])assert.throws(()=>validateRevenueWrite({...data,...patch},previous),/aba Parcelas/);
+});
+
+test('standalone procedure on Pix installments creates one monthly ledger with the first due date asked at launch',()=>{
+ const base={installments:3,firstDueOn:'2026-10-10',paymentMethod:'Pix',total:1000,personId,patient:'Paciente de teste',procedureId,name:'Botox terço superior',saleDate:'2026-10-01',receiptId};
+ const data=chartProcedureInstallmentData(base);validateFinanceData('installment',data);
+ assert.equal(data.installments,3);assert.equal(data.downPayment,0);assert.equal(data.paidCount,0);
+ assert.equal(data.firstDueOn,'2026-10-10');assert.equal(data.scheduleAnchorOn,'2026-10-10');
+ assert.equal(data.plannedPaymentMethod,'Pix');assert.equal(data.paymentMethod,'Pix');
+ assert.deepEqual(data.installmentAmounts,[333.34,333.33,333.33]);
+ assert.equal(calculateFinanceInstallment(data,'2026-10-01').balance,1000);
+ assert.equal(calculateFinanceInstallment(data,'2026-10-01').nextDueOn,'2026-10-10');
+ assert.equal(calculateFinanceInstallment({...data,paidCount:1},'2026-10-11').nextDueOn,'2026-11-10');
+ const state=buildFinanceState([{id:randomUUID(),kind:'installment',data}],{}, {year:2026,month:10,today:'2026-10-01'});assert.equal(state.summary[0].sales,0);
+ for(const method of ['Boleto','Dinheiro','Transferência'])assert.equal(chartProcedureInstallmentData({...base,paymentMethod:method}).plannedPaymentMethod,method);
+ const firstPaid=chartProcedureInstallmentData({...base,receipt:{gross:333.34,net:333.34,receiptPlan:{mode:'immediate',confirmations:{'1':'2026-10-01'}}}});validateFinanceData('installment',firstPaid);
+ assert.equal(firstPaid.installments,2);assert.equal(firstPaid.downPayment,333.34);assert.equal(firstPaid.firstDueOn,'2026-11-10');assert.equal(firstPaid.initialReceiptId,receiptId);
+ assert.equal(calculateFinanceInstallment(firstPaid,'2026-10-01').balance,666.66);
+ assert.equal(chartProcedureInstallmentData({...base,receipt:{gross:0,net:0,receiptPlan:{mode:'immediate',confirmations:{}}}}).downPayment,0);
+ assert.throws(()=>chartProcedureInstallmentData({...base,receipt:{gross:500,net:500,receiptPlan:{mode:'immediate',confirmations:{'1':'2026-10-01'}}}}),/primeira parcela/);
+ for(const patch of [{installments:1},{installments:121},{installments:'3'},{firstDueOn:'2026-09-30'},{firstDueOn:'2026-02-30'},{paymentMethod:'Cartão de crédito'},{paymentMethod:'Cartão de débito'},{paymentMethod:''},{total:0},{total:-10},{saleDate:'2026-10-11'}])assert.throws(()=>chartProcedureInstallmentData({...base,...patch}),error=>error.status===400);
 });

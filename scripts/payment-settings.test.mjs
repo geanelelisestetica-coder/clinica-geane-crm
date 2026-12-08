@@ -14,3 +14,10 @@ test('shared receipt form applies a configured custom credit label and preserves
  form.innerHTML=R.render({date:'2026-11-07',gross:450,net:450},{paymentSettings:settings});R.bind(form);const set=(name,value)=>{const control=form.querySelector('[name="'+name+'"]');control.value=value;control.dispatchEvent(new w.Event('change',{bubbles:true}));};set('configuredPaymentMethod','credit-a');set('receiptInstallments','3');const receipt=R.read(form);assert.equal(receipt.gross,450);assert.equal(receipt.net,433.25);assert.equal(receipt.paymentSnapshot.type,'credit');assert.equal(receipt.receiptPlan.mode,'monthly');assert.equal(receipt.receiptPlan.installments,3);assert.equal(calculateFinanceReceipts(receipt)[0].dueOn,'2026-12-07');
  receipt.receiptPlan.confirmations={1:'2026-11-07'};settings.methods[0].name='Opção renomeada';settings.methods[0].feeRules[0].percent=70;settings.methods[0].mode='advance';form.innerHTML=R.render(receipt,{paymentSettings:settings});R.bind(form);const preserved=R.read(form,receipt);assert.equal(preserved.net,433.25);assert.equal(preserved.paymentSnapshot.percent,3.5);assert.equal(preserved.paymentSnapshot.methodName,'Opção exclusiva da conta');assert.equal(preserved.receiptPlan.mode,'monthly');assert.deepEqual(JSON.parse(JSON.stringify(preserved.receiptPlan.confirmations)),{1:'2026-11-07'});dom.window.close();
 });
+
+test('M3: o simulador exibe a 1ª parcela rateada em centavos, nunca R$ 333,333',()=>{
+ const result=simulatePayment(config(),{amount:1000,paidOn:'2026-12-02',methodId:'credit-a',installments:3});
+ assert.equal(result.patientInstallment,333.34);
+ assert.deepEqual(result.receipts.map(row=>row.gross),[333.34,333.33,333.33]);
+ assert.equal(result.receipts.reduce((sum,row)=>sum+row.gross,0),1000);
+});

@@ -118,3 +118,12 @@ for(const mode of ['advance','monthly'])test('cartao ja passado muda cobranca pa
  assert.equal(after.filter(r=>r.origin==='acquirer'&&r.status==='open').length,mode==='advance'?1:12);assert.equal(after.filter(r=>r.status==='received').length,0);
  assert.equal(d.querySelector('[data-fin-worklist="acquirer"]').getAttribute('aria-pressed'),'true');
 });
+
+test('I4: Pix de parcela única é Pix à vista, mesmo vinculado a um parcelamento',()=>{
+ const single={id:'pix1',kind:'installment',version:1,data:{patient:'Pessoa de teste',personId:'person',description:'Contrato único',paymentMethod:'Pix',installments:1,paidCount:0,firstDueOn:'2026-11-01'},balance:100,computed:{remainingSchedule:[{number:1,dueOn:'2026-11-01',remaining:100}]}};
+ const rows=buildFinanceReceivables({revenue:[],installments:[single]});
+ assert.equal(rows.find(row=>row.id==='pix1:due:1').modality,'Pix à vista');
+ const direct={id:'pix-paid-1',kind:'revenue',data:{installmentId:'pix1',paymentMethod:'Pix',receiptPlan:{mode:'immediate',installments:1}},receipts:[{number:1,gross:100,net:100,receivedOn:today}]};
+ const paid=buildFinanceReceivables({revenue:[direct],installments:[{...single,data:{...single.data,collectionPlan:{payments:[{receiptId:direct.id,allocations:[]}],entries:[{id:'only',number:1}]}}}]});
+ assert.equal(paid.find(row=>row.rootId===direct.id).modality,'Pix à vista');
+});
