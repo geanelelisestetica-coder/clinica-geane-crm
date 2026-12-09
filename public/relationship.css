@@ -599,8 +599,8 @@ body.dense-workspace .rel-board-card:not(:has(.rel-crm-grip)) p.rel-board-contex
 .nav-group{display:flex;flex-direction:column;gap:2px}
 .nav-group-label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted,#536078);padding:10px 12px 4px}
 .nav-group:first-child .nav-group-label{padding-top:0}
-.rel-week-grid{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:20px}
-.rel-week-grid-scroll{overflow-x:auto}
+.rel-week-grid{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:20px;min-width:0}
+.rel-week-grid-scroll{overflow-x:auto;min-width:0}
 .rel-week-grid table{width:100%;border-collapse:collapse;font-size:12px}
 .rel-week-grid th,.rel-week-grid td{padding:9px 10px;text-align:center;border-bottom:1px solid #eef1f6}
 .rel-week-grid th[scope="row"],.rel-week-grid td:first-child{text-align:left}

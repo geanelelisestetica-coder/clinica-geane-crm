@@ -1,0 +1,420 @@
+/* Grade Clínica — visual do protótipo (medido nos pixels renderizados).
+   Sete telas: Início, Agenda, Pacientes, Relacionamento, Gestão, Avisos e
+   Clubes (tela própria, decisão da Geane em 2026-12-09). Carrega por último,
+   sobre o Luxury. Valores do protótipo:
+   fundo #F2F6FA · sidebar #F8FBFE · marca "GL" branca sobre #153A51 ·
+   item ativo #E1EDF8 / texto #10344D · topbar #F7FBFE · título #152740 ·
+   subtítulo #7B8DA0 · eyebrow da agenda #007B6D · botões #123850 ·
+   cartões brancos, raio 16px, sombra suave · conteúdo até ~1430px.
+   Champagne #c9a96a (luxury.css) continua como acento do Luxury. */
+
+/* ---- Paleta do protótipo (claro) ---- */
+:root{
+ --bg:#f2f6fa; --paper:#fff; --ink:#152740; --muted:#7b8da0; --line:#dce6ed;
+ --brand:#153a51; --brand-deep:#0e2a3f; --brand-focus:#384b7d; --brand-soft:#e1edf8;
+ --navy:#153a51; --navy-deep:#0e2a3f; --navy-soft:#e1edf8;
+ --success:#125c50; --success-bg:#dff6ef;
+ --warning:#794106; --warning-bg:#fff0de;
+ --danger:#8a2d47; --danger-bg:#faeaf0;
+ --routine-neutral-bg:#e8edf1;
+}
+
+/* ---- Sidebar: fundo quase branco, sem sombra; marca GL ----
+   O body sempre carrega .dense-workspace, e o density.css define
+   .brand>div com 35px (especificidade maior que .brand>div); sem a
+   regra qualificada abaixo a marca voltava ao serifado grande e o
+   bloco ficava com 126px de altura. O span da legenda é só o que
+   fica dentro do div — a regra antiga (.brand span) atingia também
+   a marca e encolhia as letras "GL" para 10px em cinza. */
+.sidebar{background:#f8fbfe;border-right:1px solid #e6eef5}
+.brand{gap:12px}
+body.dense-workspace .brand{gap:12px;padding:0 10px}
+.brand .brand-mark{width:42px;height:42px;border-radius:10px;background:#153a51;color:#fff;display:grid;place-items:center;font:700 17px/1 var(--sans);letter-spacing:.5px;flex-shrink:0}
+.brand>div{font:700 16px/1.25 var(--sans);letter-spacing:.2px;color:#152740}
+body.dense-workspace .brand>div{font:700 16px/1.25 var(--sans);letter-spacing:.2px;color:#152740}
+.brand>div span{display:block;font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:#7b8da0;margin-top:3px}
+.sidebar .nav-item{font-size:14px;color:#44596e;border-radius:8px}
+.sidebar .nav-item svg{width:20px;height:20px}
+.sidebar .nav-item:hover{background:#eaf2fa;color:#10344d}
+.sidebar .nav-item.active{background:#e1edf8;color:#10344d;font-weight:700;box-shadow:inset 3px 0 0 #153a51}
+.sidebar .nav-count{background:#e1edf8;color:#10344d}
+.sidebar-note>span{color:#007b6d}
+.sidebar-note strong{color:#152740}
+.workspace-signature strong{color:#152740}
+
+/* ---- Topbar: ~70px, fundo #F7FBFE, sem borda; sino sempre visível ---- */
+.topbar{position:sticky;top:0;z-index:20;height:70px;padding:0 28px;background:#f7fbfe;border-bottom:0}
+.topbar #breadcrumb{color:#152740}
+#alerts-bell{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer}
+#alerts-bell:hover{border-color:#153a51}
+#alerts-bell .grade-bell-icon{display:inline-flex}
+#alerts-bell .grade-bell-icon svg{width:22px;height:22px}
+#alerts-bell-count{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#078876;color:#fff;font-size:11px;font-weight:700;line-height:20px;text-align:center}
+
+/* ---- Conteúdo: largura máxima ~1430px ---- */
+.main{max-width:1430px;padding:28px 36px 16px}
+body[data-screen="dashboard"] .main{max-width:1430px;padding:28px 36px 16px}
+
+/* ---- Cabeçalho de página: eyebrow em versalete, título grande serifado ---- */
+.page-heading{margin-bottom:24px}
+body:not([data-screen="dashboard"]) .page-heading h1{font:700 40px/1.1 var(--serif);color:#152740;letter-spacing:-.5px;margin:10px 0}
+.page-heading p{font-size:15px;line-height:1.6;color:#7b8da0}
+.page-heading .eyebrow{color:#007b6d}
+
+/* ---- Botões: escuros #123850, cantos bem arredondados ---- */
+.btn{border-radius:10px}
+.btn.primary{background:#123850;border-color:#123850}
+.btn.primary:hover{background:#0e2a3f}
+.btn.secondary{background:#fff;border-color:#dce6ed;color:#152740}
+.btn.secondary:hover{background:#f2f6fa}
+
+/* ---- Cartões: brancos, raio 16px, sombra suave ---- */
+.day-panel,.rel-detail-section,.pricing-card{border-radius:16px;box-shadow:0 1px 3px rgba(21,39,64,.06),0 8px 24px rgba(21,39,64,.04)}
+
+/* ---- Cabeçalho padrão das telas da grade ---- */
+.grade-screen-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:18px}
+.grade-screen-head h1{font-size:30px;line-height:1.15;margin:0;color:var(--ink)}
+.grade-screen-head p{font-size:13px;line-height:1.6;color:var(--muted);margin:6px 0 0;max-width:640px}
+
+/* ---- Início: o título "Meu dia" sai da barra — a saudação é o herói ----
+   (a barra fica só com ambiente, tema, Métricas e Novo agendamento). */
+#routine-today>.pearl-overview{justify-content:flex-end;flex-wrap:wrap}
+#routine-today>.pearl-overview>div:first-child{display:none}
+
+/* ---- Herói do Início: gradiente verde-azulado escuro ---- */
+.grade-hero{border-radius:16px;padding:28px 30px;margin:0 0 20px;color:#fff;background:linear-gradient(120deg,#0e3a44 0%,#0f5e5b 55%,#0a7a6d 100%);box-shadow:0 10px 28px rgba(15,58,68,.28)}
+.grade-hero-eyebrow{color:#bfe3d9;margin:0}
+.grade-hero h2{font:italic 700 40px/1.1 var(--serif);margin:8px 0 10px;color:#fff}
+.grade-hero-next{font-size:15px;line-height:1.6;color:#e6f4ef;margin:0}
+.grade-hero-next strong{color:#fff}
+.grade-hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.btn.grade-hero-primary{background:#fff;color:#0e3a44;border-color:#fff}
+.btn.grade-hero-primary:hover{background:#e6f4ef}
+.btn.grade-hero-whats{background:#075e54;color:#fff;border-color:#075e54}
+.btn.grade-hero-whats:hover{background:#054f47}
+.grade-hero-seals{display:flex;gap:10px;flex-wrap:wrap}
+.grade-hero-seals span{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px 14px;display:grid;gap:2px}
+.grade-hero-seals strong{font-size:13px}
+.grade-hero-seals small{font-size:12px;color:#cfe8df}
+
+/* ---- Agenda: cartão único com a grade ---- */
+.grade-agenda-head h1{font:700 40px/1.1 var(--serif);color:#152740;letter-spacing:-.5px;margin:6px 0}
+.grade-agenda-head p{font-size:15px;line-height:1.6;color:#7b8da0;margin:0}
+.grade-agenda-eyebrow{color:#007b6d;margin:0}
+/* A grade da agenda é o único filho de #routine-agenda (display:grid sem
+   template): sem template, a coluna implícita era auto e encolhia o cartão
+   para o min-content (~395px), mostrando só ~2 dias. 1fr ocupa a largura.
+   No modo semana em desktop o routine.css define 3 colunas
+   (repeat(3, minmax(0,1fr))) com especificidade maior — o cartão caía na
+   primeira coluna (1205/3 ≈ 395px). O override abaixo, só na tela Agenda,
+   tem especificidade maior e volta a 1 coluna. */
+#routine-agenda{grid-template-columns:minmax(0,1fr)}
+@media (min-width:1050px){
+  body.dense-workspace[data-screen="agenda"] #routine-agenda[data-mode="week"]:not(.hidden){grid-template-columns:minmax(0,1fr)}
+}
+.grade-agenda-card{border:1px solid var(--line);border-radius:16px;background:var(--paper);padding:20px 22px;box-shadow:0 1px 3px rgba(21,39,64,.06),0 8px 24px rgba(21,39,64,.04)}
+.routine-agenda-controls{position:sticky;top:70px;z-index:10;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:0 0 14px;margin:0 0 14px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--paper)}
+.routine-agenda-controls .btn{min-height:44px}
+.routine-agenda-date{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grade-agenda-interval{font-size:16px;font-weight:700;color:var(--ink);white-space:nowrap}
+.grade-agenda-arrow{min-width:40px;padding:0 10px}
+.routine-agenda-date input[type="date"]{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;color:var(--ink);background:var(--paper);min-height:44px}
+.grade-agenda-card .routine-segments{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:99px;background:#eef2f6}
+.grade-agenda-card .routine-segments button{border:0;background:transparent;padding:8px 16px;border-radius:99px;font-size:13px;color:var(--muted);cursor:pointer;min-height:36px}
+.grade-agenda-card .routine-segments button[aria-pressed="true"]{background:#fff;color:#152740;font-weight:700;box-shadow:0 1px 3px rgba(21,39,64,.15)}
+
+/* ---- Grade de horários: coluna de horários ~73px, linhas ~56px ----
+   Posicionamento SEM estilos inline: a CSP de produção (style-src
+   'self') bloqueia style="...", e sem ele os 7 dias empilhavam numa
+   coluna só e os rótulos de hora se sobrepunham. O JS marca
+   data-grade-days / data-grade-row / data-grade-span / data-hour e o
+   CSS abaixo posiciona. */
+.grade-grid[data-grade-days="1"]{--grade-days:1}
+.grade-grid[data-grade-days="7"]{--grade-days:7}
+[data-grade-row="1"]{grid-row-start:1}
+[data-grade-row="2"]{grid-row-start:2}
+[data-grade-row="3"]{grid-row-start:3}
+[data-grade-row="4"]{grid-row-start:4}
+[data-grade-row="5"]{grid-row-start:5}
+[data-grade-row="6"]{grid-row-start:6}
+[data-grade-row="7"]{grid-row-start:7}
+[data-grade-row="8"]{grid-row-start:8}
+[data-grade-row="9"]{grid-row-start:9}
+[data-grade-row="10"]{grid-row-start:10}
+[data-grade-row="11"]{grid-row-start:11}
+[data-grade-row="12"]{grid-row-start:12}
+[data-grade-row="13"]{grid-row-start:13}
+[data-grade-row="14"]{grid-row-start:14}
+[data-grade-row="15"]{grid-row-start:15}
+[data-grade-row="16"]{grid-row-start:16}
+[data-grade-row="17"]{grid-row-start:17}
+[data-grade-row="18"]{grid-row-start:18}
+[data-grade-span="1"]{grid-row-end:span 1}
+[data-grade-span="2"]{grid-row-end:span 2}
+[data-grade-span="3"]{grid-row-end:span 3}
+[data-grade-span="4"]{grid-row-end:span 4}
+[data-grade-span="5"]{grid-row-end:span 5}
+[data-grade-span="6"]{grid-row-end:span 6}
+[data-grade-span="7"]{grid-row-end:span 7}
+[data-grade-span="8"]{grid-row-end:span 8}
+.grade-hour-label[data-hour="9"]{top:0}
+.grade-hour-label[data-hour="10"]{top:56px}
+.grade-hour-label[data-hour="11"]{top:112px}
+.grade-hour-label[data-hour="12"]{top:168px}
+.grade-hour-label[data-hour="13"]{top:224px}
+.grade-hour-label[data-hour="14"]{top:280px}
+.grade-hour-label[data-hour="15"]{top:336px}
+.grade-hour-label[data-hour="16"]{top:392px}
+.grade-hour-label[data-hour="17"]{top:448px}
+.grade-hour-label[data-hour="18"]{top:504px}
+.grade-grid-scroll{overflow-x:auto}
+.grade-grid{min-width:calc(73px + var(--grade-days,1)*150px)}
+.grade-grid-head,.grade-grid-body{display:grid;grid-template-columns:73px repeat(var(--grade-days,1),minmax(150px,1fr))}
+.grade-grid-head{border-bottom:1px solid var(--line)}
+.grade-grid-corner{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);align-self:end;padding:0 8px 10px}
+.grade-day-head{padding:10px 12px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.grade-day-num{font-size:18px;font-weight:700;color:var(--ink)}
+.grade-day-week{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.grade-today-seal{align-self:flex-start;margin-top:4px;padding:2px 8px;border-radius:99px;background:#153a51;color:#fff;font-size:11px;font-weight:700}
+.grade-today-col{background:#e7f1fb}
+.grade-grid-body{position:relative}
+.grade-time-gutter{position:relative;height:504px}
+.grade-hour-label{position:absolute;left:0;transform:translateY(-50%);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.grade-hour-end{transform:translateY(-100%)}
+.grade-day-col{display:grid;grid-template-rows:repeat(18,28px);position:relative;border-left:1px solid var(--line);min-height:504px}
+.grade-slot{border-top:1px solid var(--line)}
+.grade-event{position:relative;z-index:2;display:flex;flex-direction:column;gap:2px;align-items:flex-start;justify-content:center;text-align:left;border:0;border-left:3px solid currentColor;border-radius:8px;padding:6px 10px;margin:2px;cursor:pointer;overflow:hidden;font-size:12px;line-height:1.4}
+.grade-event-line{display:flex;gap:6px;align-items:baseline;min-width:0;width:100%}
+.grade-event-line strong{font-weight:700;white-space:nowrap}
+.grade-event-line>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grade-event-sub{opacity:.85}
+.grade-ghost{position:relative;z-index:1;border:1px dashed #b9c9d8;background:transparent;border-radius:8px;color:#5b7288;font-size:12px;cursor:pointer;margin:2px}
+.grade-ghost:hover{background:#f2f6fa;color:#152740;border-color:#7b8da0}
+.grade-agenda-legend{display:flex;gap:8px;flex-wrap:wrap;padding-top:14px}
+.grade-legend-pill{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:600}
+.grade-untimed{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.grade-untimed h3{font-size:13px;color:var(--muted);margin:0 0 8px}
+.grade-untimed ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.grade-untimed-row{width:100%;display:flex;gap:10px;align-items:baseline;border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:10px 12px;cursor:pointer;text-align:left;color:var(--ink)}
+.grade-untimed-row span{color:var(--muted);font-size:12px}
+
+/* ---- Tons dos eventos (iguais no selo do modal e na legenda) ---- */
+[data-grade-tone="confirmed"]{background:#dff6ef;color:#125c50}
+[data-grade-tone="scheduled"]{background:#e8f1ff;color:#17416a}
+[data-grade-tone="done"]{background:#f0eaff;color:#4b3875}
+[data-grade-tone="toconfirm"]{background:#fff0de;color:#794106}
+[data-grade-tone="blocked"]{background:#e8edf1;color:#4d6171}
+
+/* ---- Visão Mês: grade 7×6 com contagem de itens ---- */
+.grade-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.grade-month-weekday{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);text-align:center;padding:6px 0}
+.grade-month-cell{min-height:84px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:8px 10px;cursor:pointer;text-align:left;color:var(--ink)}
+.grade-month-cell:hover{border-color:#7b8da0}
+.grade-month-out{background:#f7fafc;color:var(--muted)}
+.grade-month-num{font-size:15px;font-weight:700}
+.grade-month-count{font-size:12px;font-weight:700;color:#078876}
+.grade-month-cell.grade-today-col{background:#e7f1fb}
+
+/* ---- Modal "Detalhes do horário" ---- */
+.grade-slot-modal{position:fixed;inset:0;z-index:70;display:grid;place-items:center}
+.grade-modal-backdrop{position:absolute;inset:0;background:rgba(21,39,64,.45)}
+.grade-modal{position:relative;background:var(--paper);border-radius:16px;padding:24px;width:min(420px,calc(100vw - 32px));box-shadow:0 25px 90px rgba(21,39,64,.3)}
+.grade-modal-eyebrow{color:#007b6d;margin:0 0 6px}
+.grade-modal h2{font:700 24px/1.2 var(--serif);color:var(--ink);margin:0 0 6px}
+.grade-modal-line{color:var(--muted);font-size:14px;margin:0 0 12px}
+.grade-event-seal{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700}
+.grade-modal-actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+
+/* ---- Gaveta de notificações (sino) ---- */
+.grade-drawer-backdrop{position:fixed;inset:0;background:rgba(21,39,64,.45);z-index:60}
+.grade-drawer{position:fixed;top:0;right:0;bottom:0;width:min(365px,100vw);background:var(--paper);z-index:61;box-shadow:-12px 0 40px rgba(21,39,64,.2);display:flex;flex-direction:column;padding:22px;overflow-y:auto}
+.grade-drawer-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px}
+.grade-drawer-head h2{font:700 24px/1.2 var(--serif);color:var(--ink);margin:6px 0 0}
+.grade-drawer-head .eyebrow{color:#007b6d;margin:0}
+.grade-drawer-actions{display:flex;gap:14px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:6px}
+.grade-notif-list{list-style:none;margin:0;padding:0}
+.grade-notif-item{display:flex;gap:10px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
+.grade-notif-item>div{flex:1;min-width:0}
+.grade-notif-item p{font-size:14px;font-weight:600;color:var(--ink);margin:0 0 3px;line-height:1.5}
+.grade-notif-item span{font-size:12px;color:var(--muted);line-height:1.6}
+.grade-notif-seal{flex-shrink:0;padding:2px 8px;border-radius:99px;background:#dff6ef;color:#125c50;font-size:11px;font-weight:700}
+.grade-notif-item .btn{flex-shrink:0}
+body.grade-drawer-open{overflow:hidden}
+
+/* ---- Progresso de sessões ("1/3 sessões realizadas") ---- */
+.rel-club-progress,.chart-contract-progress{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}
+.rel-club-progress strong,.chart-contract-progress strong{font-size:14px;color:#152740}
+.rel-session-progress{width:120px;height:8px;appearance:none;border:0;border-radius:99px;background:#dce6ed;overflow:hidden}
+.rel-session-progress::-webkit-progress-bar{background:#dce6ed;border-radius:99px}
+.rel-session-progress::-webkit-progress-value{background:#078876;border-radius:99px}
+.rel-session-progress::-moz-progress-bar{background:#078876;border-radius:99px}
+
+/* ---- Pacientes: avatar de iniciais + linha; quadro com raio 16px ---- */
+.grade-patient-cell{display:flex;align-items:center;gap:12px;min-width:0}
+.grade-patient-cell>div{min-width:0}
+.grade-patient-avatar{width:40px;height:40px;border-radius:50%;background:#e1edf8;color:#10344d;display:grid;place-items:center;font-size:13px;font-weight:700;flex-shrink:0}
+.rel-crm-board .rel-patient-column{border-radius:16px}
+.rel-cadence-custom{color:var(--champagne-deep);font-size:12px}
+
+/* ---- Gestão: respiro entre métricas, financeiro e precificação ---- */
+#routine-metrics{margin-bottom:24px}
+.finance-section{margin-bottom:24px}
+.pricing-section{margin-bottom:24px}
+
+/* ---- Precificação ---- */
+.pricing-notice{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font-size:13px;line-height:1.6}
+.pricing-notice.error{border-color:#8a2d47;color:#8a2d47}
+.pricing-basis,.pricing-simulator,.pricing-review{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:18px;margin-bottom:18px}
+.pricing-basis h2,.pricing-simulator h2,.pricing-review h2{font-size:18px;margin:0 0 4px;color:var(--ink)}
+.pricing-basis h3{font-size:14px;margin:0 0 10px;color:var(--ink)}
+.pricing-basis header p,.pricing-simulator header p{font-size:12px;color:var(--muted);margin:0 0 14px;line-height:1.6}
+.pricing-basis-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;align-items:start}
+.pricing-cost-row{display:grid;grid-template-columns:minmax(0,1fr) 130px 40px;gap:8px;margin-bottom:8px}
+.pricing-cost-row input{min-width:0}
+.pricing-totals{display:grid;gap:6px;margin:14px 0}
+.pricing-totals>div{display:flex;justify-content:space-between;gap:10px;font-size:13px}
+.pricing-totals dd{margin:0;font-weight:700;color:var(--ink)}
+.pricing-totals dd.big{font-size:20px;color:var(--navy)}
+.pricing-review{border-color:#8a6d2f;background:#f7efdd}
+.pricing-review ul{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.8;color:var(--ink)}
+.pricing-review li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pricing-simulator-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.2fr);gap:14px;align-items:end}
+.pricing-simulator-result p{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin:4px 0}
+.pricing-simulator-result strong{color:var(--navy)}
+.pricing-list-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:6px 0 12px}
+.pricing-list-head h2{font-size:18px;margin:0;color:var(--ink)}
+.pricing-note{font-size:12px;line-height:1.7;color:var(--muted);margin:0 0 12px}
+.pricing-card>header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.pricing-card h3{font-size:17px;margin:0;color:var(--ink)}
+.pricing-card header p{font-size:12px;color:var(--muted);margin:4px 0 0}
+.pricing-badge{flex-shrink:0;padding:4px 10px;border-radius:99px;background:var(--champagne-light);color:var(--champagne-deep);font-size:12px;font-weight:700;white-space:nowrap}
+.pricing-badge.review{background:#faeaf0;color:#8a2d47}
+.pricing-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.pricing-field{display:grid;gap:5px;font-size:12px;color:var(--muted);min-width:0}
+.pricing-field input,.pricing-field select{min-height:44px}
+.pricing-supplies{margin-bottom:14px}
+.pricing-supplies>header,.pricing-cadence>header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+.pricing-supplies h4,.pricing-cadence h4{font-size:14px;margin:0;color:var(--ink)}
+.pricing-supplies header span{font-size:13px;font-weight:700;color:var(--navy)}
+.pricing-cadence header span{font-size:12px;color:var(--muted)}
+.pricing-supply-head{display:grid;grid-template-columns:minmax(0,2fr) 70px 70px minmax(0,1.2fr) 40px;gap:8px;font-size:11px;color:var(--muted);padding:0 2px 4px}
+.pricing-supply-row{display:grid;grid-template-columns:minmax(0,2fr) 70px 70px minmax(0,1.2fr) 40px;gap:8px;margin-bottom:8px}
+.pricing-supply-row input{min-width:0}
+.pricing-supply-row .btn{min-width:40px;min-height:44px;padding:0}
+.pricing-help{font-size:12px;line-height:1.6;color:var(--muted);margin:8px 0 0}
+.pricing-cadence{margin-bottom:14px}
+.pricing-cadence .pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pricing-details summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--navy);padding:6px 0}
+.pricing-calc{list-style:none;margin:10px 0 0;padding:0}
+.pricing-calc li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.pricing-calc li.strong{font-weight:700}
+.pricing-calc strong{color:var(--ink)}
+.pricing-calc-empty{font-size:13px;color:var(--muted);margin:10px 0 0}
+.pricing-review-flag{font-size:13px;font-weight:700;color:#8a2d47;margin:10px 0 0}
+.pricing-card>footer{margin-top:14px}
+
+/* ---- Avisos ---- */
+.avisos-group{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:18px;margin-bottom:14px}
+.avisos-group header{margin-bottom:10px}
+.avisos-group h2{font-size:16px;margin:0;color:var(--ink)}
+.avisos-group header p{font-size:12px;color:var(--muted);margin:4px 0 0}
+.avisos-list{list-style:none;margin:0;padding:0}
+.avisos-item{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.avisos-item:first-child{border-top:0}
+.avisos-item>div{flex:1;min-width:200px}
+.avisos-item strong{display:block;font-size:14px;color:var(--ink)}
+.avisos-item small{display:block;font-size:12px;color:var(--muted);line-height:1.6;margin-top:2px}
+.avisos-severity{flex-shrink:0;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px}
+.avisos-item[data-severity="alta"] .avisos-severity{background:#faeaf0;color:#8a2d47}
+.avisos-item[data-severity="media"] .avisos-severity{background:#faf0dc;color:#734805}
+.avisos-item[data-severity="info"] .avisos-severity{background:#edf0f6;color:#273454}
+
+/* Agenda: o horário ("Sem horário") não pode quebrar no meio da palavra. */
+.routine-agenda-row>span:first-child{white-space:nowrap}
+
+/* ---- Tema Luxury Dark: componentes novos ----
+   Os tons dos eventos mantêm o fundo pastel claro com texto escuro (legível
+   sobre o fundo escuro); a coluna de hoje e as linhas da grade viram tons
+   escuros. Contrastes: texto claro #f2ede3 sobre #1b2340 = 13,2:1. */
+body.luxury-dark #alerts-bell{background:#1b2340;border-color:#2c3a5e;color:#f2ede3}
+body.luxury-dark #alerts-bell-count{background:#078876;color:#fff}
+body.luxury-dark .topbar{background:#141a2c}
+body.luxury-dark .sidebar{background:#10162a;border-right-color:#2c3a5e}
+body.luxury-dark .brand>div{color:#f2ede3}
+body.luxury-dark .brand>div span{color:#b9b3a4}
+body.luxury-dark .brand .brand-mark{background:#c9a96a;color:#1a2233}
+body.luxury-dark .sidebar .nav-item{color:#cfc9b8}
+body.luxury-dark .sidebar .nav-item:hover{background:#1b2340;color:#f2ede3}
+body.luxury-dark .sidebar .nav-item.active{background:#2a3352;color:#f2ede3;box-shadow:inset 3px 0 0 #c9a96a}
+body.luxury-dark .sidebar .nav-count{background:#2a3352;color:#f2ede3}
+body.luxury-dark .sidebar-note>span{color:#e3c98f}
+body.luxury-dark .sidebar-note strong{color:#f2ede3}
+body.luxury-dark .grade-agenda-card,body.luxury-dark .grade-modal,body.luxury-dark .grade-drawer{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark .routine-agenda-controls{background:#1b2340;border-bottom-color:#2c3a5e}
+body.luxury-dark .grade-agenda-card .routine-segments{background:#10162a;border-color:#2c3a5e}
+body.luxury-dark .grade-agenda-card .routine-segments button{color:#b9b3a4}
+body.luxury-dark .grade-agenda-card .routine-segments button[aria-pressed="true"]{background:#2a3352;color:#f2ede3}
+body.luxury-dark .grade-day-head,body.luxury-dark .grade-day-col{border-left-color:#2c3a5e}
+body.luxury-dark .grade-slot{border-top-color:#2c3a5e}
+body.luxury-dark .grade-today-col{background:#22304f}
+body.luxury-dark .grade-today-seal{background:#c9a96a;color:#1a2233}
+body.luxury-dark .grade-month-cell{background:#1b2340;border-color:#2c3a5e;color:#f2ede3}
+body.luxury-dark .grade-month-out{background:#10162a}
+body.luxury-dark .grade-ghost{border-color:#2c3a5e;color:#b9b3a4}
+body.luxury-dark .grade-ghost:hover{background:#2a3352;color:#f2ede3}
+body.luxury-dark .grade-patient-avatar{background:#2a3352;color:#f2ede3}
+body.luxury-dark .rel-club-progress strong,body.luxury-dark .chart-contract-progress strong{color:#f2ede3}
+body.luxury-dark .rel-session-progress{background:#2c3a5e}
+body.luxury-dark .rel-session-progress::-webkit-progress-bar{background:#2c3a5e}
+body.luxury-dark .rel-session-progress::-webkit-progress-value{background:#078876}
+body.luxury-dark .rel-session-progress::-moz-progress-bar{background:#078876}
+body.luxury-dark .grade-drawer-actions{border-bottom-color:#2c3a5e}
+body.luxury-dark .grade-notif-item{border-bottom-color:#2c3a5e}
+body.luxury-dark .pricing-notice,body.luxury-dark .pricing-basis,body.luxury-dark .pricing-simulator,body.luxury-dark .pricing-card,body.luxury-dark .avisos-group{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark .pricing-review{background:#2a2416;border-color:#8a6d2f}
+body.luxury-dark .pricing-review ul{color:#f2ede3}
+body.luxury-dark .pricing-badge{background:#2a3352;color:#e3c98f}
+body.luxury-dark .pricing-badge.review{background:#3d2230;color:#e59aab}
+body.luxury-dark .pricing-totals dd.big,body.luxury-dark .pricing-simulator-result strong,body.luxury-dark .pricing-supplies header span{color:#e3c98f}
+body.luxury-dark .pricing-details summary{color:#e3c98f}
+body.luxury-dark .pricing-review-flag{color:#e59aab}
+body.luxury-dark .avisos-item[data-severity="alta"] .avisos-severity{background:#3d2230;color:#e59aab}
+body.luxury-dark .avisos-item[data-severity="media"] .avisos-severity{background:#3a2f14;color:#e8c87a}
+body.luxury-dark .avisos-item[data-severity="info"] .avisos-severity{background:#2a3352;color:#b9c4e8}
+
+/* ---- Celular (~390px) ---- */
+@media(max-width:900px){
+  .routine-agenda-controls{top:59px}
+  body[data-screen="dashboard"] .topbar{height:59px;padding:0 20px}
+  .main,body[data-screen="dashboard"] .main{padding:20px 18px 16px}
+  .grade-hero{padding:22px 20px}
+  .grade-hero h2{font-size:30px}
+  body:not([data-screen="dashboard"]) .page-heading h1{font-size:32px}
+  .grade-agenda-head h1{font-size:32px}
+  .grade-agenda-card{padding:16px 14px}
+}
+@media(max-width:650px){
+  /* A 390px o topbar não cabe com tudo: o sino fica (sempre visível) e a
+     troca de tema some daqui — ela continua no Início ("Tema escuro").
+     A busca global também some: com 390px o placeholder "Buscar paciente
+     ou atendimento" não cabe e ficava cortado; cada tela tem sua busca
+     própria (Pacientes, Relacionamento etc.). */
+  .topbar #theme-toggle{display:none}
+  .topbar .workspace-search{display:none}
+  .grade-screen-head{flex-direction:column;gap:10px}
+  .grade-screen-head h1{font-size:26px}
+  .pricing-basis-grid{grid-template-columns:1fr}
+  .pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pricing-cadence .pricing-grid{grid-template-columns:1fr}
+  .pricing-simulator-grid{grid-template-columns:1fr}
+  .pricing-cost-row{grid-template-columns:minmax(0,1fr) 110px 40px}
+  .pricing-supply-head{display:none}
+  .pricing-supply-row{grid-template-columns:minmax(0,1fr) 70px 64px;grid-template-rows:auto auto}
+  .pricing-supply-row input[data-field="supplyName"]{grid-column:1/4}
+  .routine-agenda-controls{margin:0 0 12px}
+  .avisos-item .btn{width:100%}
+  .grade-modal{padding:20px}
+  .grade-hero-actions .btn{width:100%}
+  .grade-agenda-interval{font-size:14px}
+  .grade-agenda-card .routine-segments button{padding:8px 12px}
+}

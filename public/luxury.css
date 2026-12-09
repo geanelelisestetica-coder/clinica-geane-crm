@@ -50,6 +50,31 @@ body[data-dashboard-env="crm"] .day-contact-row{min-height:56px}
 .lux-funnel button{width:100%;display:grid;grid-template-columns:minmax(140px,1fr) minmax(120px,2fr) auto auto;gap:10px;align-items:center;border:0;background:transparent;padding:6px 0;cursor:pointer;text-align:left;color:var(--ink)}
 .lux-funnel-bar{display:block;height:10px;border-radius:99px;background:#ece5d2;overflow:hidden}
 .lux-funnel-bar>span{display:block;height:100%;background:linear-gradient(90deg,var(--champagne),var(--navy))}
+/* Largura das barras (meta do mês, funil, distribuição, valor executado):
+   a CSP bloqueia style inline, então a largura vem de data-bar-width
+   (0–100, em passos de 5; o JS arredonda para o passo mais próximo). */
+.goal-progress>span[data-bar-width="0"],.lux-funnel-bar>span[data-bar-width="0"]{width:0%}
+.goal-progress>span[data-bar-width="5"],.lux-funnel-bar>span[data-bar-width="5"]{width:5%}
+.goal-progress>span[data-bar-width="10"],.lux-funnel-bar>span[data-bar-width="10"]{width:10%}
+.goal-progress>span[data-bar-width="15"],.lux-funnel-bar>span[data-bar-width="15"]{width:15%}
+.goal-progress>span[data-bar-width="20"],.lux-funnel-bar>span[data-bar-width="20"]{width:20%}
+.goal-progress>span[data-bar-width="25"],.lux-funnel-bar>span[data-bar-width="25"]{width:25%}
+.goal-progress>span[data-bar-width="30"],.lux-funnel-bar>span[data-bar-width="30"]{width:30%}
+.goal-progress>span[data-bar-width="35"],.lux-funnel-bar>span[data-bar-width="35"]{width:35%}
+.goal-progress>span[data-bar-width="40"],.lux-funnel-bar>span[data-bar-width="40"]{width:40%}
+.goal-progress>span[data-bar-width="45"],.lux-funnel-bar>span[data-bar-width="45"]{width:45%}
+.goal-progress>span[data-bar-width="50"],.lux-funnel-bar>span[data-bar-width="50"]{width:50%}
+.goal-progress>span[data-bar-width="55"],.lux-funnel-bar>span[data-bar-width="55"]{width:55%}
+.goal-progress>span[data-bar-width="60"],.lux-funnel-bar>span[data-bar-width="60"]{width:60%}
+.goal-progress>span[data-bar-width="65"],.lux-funnel-bar>span[data-bar-width="65"]{width:65%}
+.goal-progress>span[data-bar-width="70"],.lux-funnel-bar>span[data-bar-width="70"]{width:70%}
+.goal-progress>span[data-bar-width="75"],.lux-funnel-bar>span[data-bar-width="75"]{width:75%}
+.goal-progress>span[data-bar-width="80"],.lux-funnel-bar>span[data-bar-width="80"]{width:80%}
+.goal-progress>span[data-bar-width="85"],.lux-funnel-bar>span[data-bar-width="85"]{width:85%}
+.goal-progress>span[data-bar-width="90"],.lux-funnel-bar>span[data-bar-width="90"]{width:90%}
+.goal-progress>span[data-bar-width="95"],.lux-funnel-bar>span[data-bar-width="95"]{width:95%}
+.goal-progress>span[data-bar-width="100"],.lux-funnel-bar>span[data-bar-width="100"]{width:100%}
+.finance-card-heading--spaced{margin-top:24px}
 .lux-dist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .lux-dist li{display:grid;grid-template-columns:minmax(120px,1fr) minmax(100px,2fr) auto;gap:10px;align-items:center}
 

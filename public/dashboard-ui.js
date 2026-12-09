@@ -1,7 +1,25 @@
 globalThis.GeaneDashboardUI={install(B){
  const $=id=>document.getElementById(id),esc=B.esc,icon=B.icon,state=()=>B.state();let active=false,finance=null,financeLoading=null,financeError='',financeGeneration=0,financeLoadedKey='',clinical=null,clinicalLoading=null,clinicalError='',clinicalLoadedKey='',relEnsurePending=false;
  const section=document.createElement('section');section.id='priority-dashboard';section.className='priority-dashboard pearl-home hidden';section.setAttribute('aria-label','Rotina da clínica');$('records-section').before(section);
- let screen='',agendaOn='',agendaMode='day',metricsMonth='';
+ // Grade Clínica: o sino abre a gaveta de notificações (não navega).
+ // O botão continua com data-view="avisos" como reserva: se este módulo
+ // ainda não carregou, o clique leva à tela de Avisos.
+ const bell=$('alerts-bell');
+ bell?.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();openNotifDrawer();});
+ document.addEventListener('click',event=>{
+  const open=event.target.closest('[data-grade-notif-open]');
+  if(open){closeNotifDrawer();window.dispatchEvent(new CustomEvent('geane:open-patient',{detail:{personId:open.dataset.gradeNotifOpen,tab:'appointments'}}));return;}
+  const viewBtn=event.target.closest('[data-grade-notif-view]');
+  if(viewBtn){closeNotifDrawer();B.navigate?.(viewBtn.dataset.gradeNotifView);return;}
+  if(event.target.closest('#grade-notif-close')||event.target.closest('#grade-notif-backdrop')){closeNotifDrawer();return;}
+  const readAll=event.target.closest('#grade-notif-read-all');
+  if(readAll){const lib=globalThis.GeaneAvisosLib;if(lib&&clinical&&finance){saveAvisoIds(lib.markAllReadIds(lib.buildAvisos(lib.avisosInputs(clinical,finance)),readAvisoIds()));renderNotifDrawer();updateBell();}return;}
+ });
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeNotifDrawer();closeSlotModal();}});
+ // Agenda: Dia no celular e Semana no computador, salvo quando a Geane escolhe.
+ const AGENDA_MODE_KEY='geane-agenda-mode';
+ const defaultAgendaMode=()=>{try{const saved=localStorage.getItem(AGENDA_MODE_KEY);if(saved==='day'||saved==='week'||saved==='month')return saved;}catch{} return window.matchMedia?.('(max-width: 768px)').matches?'day':'week';};
+ let screen='',agendaOn='',agendaMode=defaultAgendaMode(),metricsMonth='';
  let dayDrill=null;
  const pctFmt=value=>value===null||value===undefined?'—':new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:0}).format(value);
  const plural=(count,one,many)=>`${count} ${Number(count)===1?one:many}`;
@@ -43,7 +61,7 @@ globalThis.GeaneDashboardUI={install(B){
  function dayKey(){return clinical?.today||state().workflow?.today||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
  function ensureFrame(){
   if(section.children.length)return;
-  section.innerHTML=`<div id="routine-today"><header class="pearl-overview"><div><h1 id="home-title">Meu dia</h1><p id="dashboard-date"></p></div><div class="dashboard-env" role="group" aria-label="Ambiente"><button type="button" data-env="sistema" aria-pressed="${prefs.env==='sistema'}">Sistema</button><button type="button" data-env="gestao" aria-pressed="${prefs.env==='gestao'}">Gestão</button><button type="button" data-env="crm" aria-pressed="${prefs.env==='crm'}">CRM</button></div><button type="button" class="btn secondary" data-theme-toggle>${prefs.theme==='luxury-dark'?'Tema claro':'Tema escuro'}</button><button type="button" class="btn secondary" data-view="metrics">Métricas</button><button type="button" class="btn primary" data-workspace-schedule>${icon('plus')}Novo agendamento</button></header><section class="day-panel day-counters-panel" id="day-counters-panel" aria-label="Contadores do dia"></section><section class="day-panel hidden" id="day-drill-panel" aria-label="Lista do contador"></section><div class="day-layout"><div class="routine-day-stack"><section class="day-panel routine-agenda" id="day-agenda-panel" aria-label="Agenda de hoje"></section><section class="day-panel" id="day-finance-panel" aria-label="Financeiro do dia"></section></div><div class="routine-day-stack"><section class="day-panel day-contact-panel" id="day-contact-panel" aria-label="Contatos prioritários do dia"></section><section class="day-panel" id="day-next-panel" aria-label="Próximos acompanhamentos"></section></div></div><div id="day-metrics" class="day-metrics" aria-label="Indicadores da clínica"></div><section class="day-panel" id="day-drafts-panel" aria-label="Rascunhos genéricos"></section></div><div id="routine-agenda" class="hidden"></div><div id="routine-metrics" class="hidden"></div>`;
+  section.innerHTML=`<div id="routine-today"><header class="pearl-overview"><div><h1 id="home-title">Meu dia</h1><p id="dashboard-date"></p></div><div class="dashboard-env" role="group" aria-label="Ambiente"><button type="button" data-env="sistema" aria-pressed="${prefs.env==='sistema'}">Sistema</button><button type="button" data-env="gestao" aria-pressed="${prefs.env==='gestao'}">Gestão</button><button type="button" data-env="crm" aria-pressed="${prefs.env==='crm'}">CRM</button></div><button type="button" class="btn secondary" data-theme-toggle>${prefs.theme==='luxury-dark'?'Tema claro':'Tema escuro'}</button><button type="button" class="btn secondary" data-view="metrics">Métricas</button><button type="button" class="btn primary" data-workspace-schedule>${icon('plus')}Novo agendamento</button></header><section class="grade-hero" id="grade-hero" aria-label="Próximo atendimento"></section><section class="day-panel day-counters-panel" id="day-counters-panel" aria-label="Contadores do dia"></section><section class="day-panel hidden" id="day-drill-panel" aria-label="Lista do contador"></section><div class="day-layout"><div class="routine-day-stack"><section class="day-panel routine-agenda" id="day-agenda-panel" aria-label="Agenda de hoje"></section><section class="day-panel" id="day-finance-panel" aria-label="Financeiro do dia"></section></div><div class="routine-day-stack"><section class="day-panel day-contact-panel" id="day-contact-panel" aria-label="Contatos prioritários do dia"></section><section class="day-panel" id="day-next-panel" aria-label="Próximos acompanhamentos"></section></div></div><div id="day-metrics" class="day-metrics" aria-label="Indicadores da clínica"></div><section class="day-panel" id="day-drafts-panel" aria-label="Rascunhos genéricos"></section></div><div id="routine-agenda" class="hidden"></div><div id="routine-metrics" class="hidden"></div>`;
   applyEnvTheme();
   section.addEventListener('click',event=>{
    // ---- Frente C: drill-down (painel em linha, sem modal), ambientes,
@@ -82,11 +100,16 @@ globalThis.GeaneDashboardUI={install(B){
     return;
    }
    const person=event.target.closest('[data-day-patient]');
-   if(person)window.dispatchEvent(new CustomEvent('geane:open-patient',{detail:{personId:person.dataset.dayPatient,tab:person.dataset.dayTab||'relationship',appointmentId:person.dataset.appointmentId}}));
+   if(person){closeSlotModal();window.dispatchEvent(new CustomEvent('geane:open-patient',{detail:{personId:person.dataset.dayPatient,tab:person.dataset.dayTab||'relationship',appointmentId:person.dataset.appointmentId}}));}
    if(event.target.closest('[data-day-refresh]')){if(screen==='dashboard')void loadFinance(true);void loadClinical(true);}
    const mode=event.target.closest('[data-agenda-mode]'),step=event.target.closest('[data-agenda-step]');
-   if(mode){agendaMode=mode.dataset.agendaMode;paintAgenda();section.querySelector(`[data-agenda-mode="${agendaMode}"]`)?.focus();}
-   if(step){const value=step.dataset.agendaStep;agendaOn=value==='today'?dayKey():changeDay(agendaOn,Number(value)*(agendaMode==='week'?7:1));paintAgenda();section.querySelector(`[data-agenda-step="${value}"]`)?.focus();}
+   if(mode){agendaMode=mode.dataset.agendaMode;try{localStorage.setItem(AGENDA_MODE_KEY,agendaMode);}catch{} paintAgenda();section.querySelector(`[data-agenda-mode="${agendaMode}"]`)?.focus();}
+   if(step){const value=step.dataset.agendaStep;const G=globalThis.GeaneAgendaGrade;agendaOn=value==='today'?dayKey():agendaMode==='month'?(G?G.addMonths(agendaOn,Number(value)):agendaOn):changeDay(agendaOn,Number(value)*(agendaMode==='week'?7:1));paintAgenda();section.querySelector(`[data-agenda-step="${value}"]`)?.focus();}
+   const monthDay=event.target.closest('[data-agenda-month-day]');
+   if(monthDay){agendaOn=monthDay.dataset.agendaMonthDay;agendaMode='day';try{localStorage.setItem(AGENDA_MODE_KEY,agendaMode);}catch{} paintAgenda();return;}
+   const slotBtn=event.target.closest('[data-grade-slot]');
+   if(slotBtn){openSlotModal(slotBtn.dataset.gradeSlot);return;}
+   if(event.target.closest('[data-grade-slot-close]')){closeSlotModal();return;}
   });
   section.addEventListener('change',event=>{if(event.target.id==='routine-agenda-date'&&event.target.value){agendaOn=event.target.value;paintAgenda();$('routine-agenda-date')?.focus();}if(event.target.id==='routine-metrics-month'){metricsMonth=event.target.value;paintMetrics();$('routine-metrics-month')?.focus();}
   // ---- Frente C: filtros livres, personalização e rascunhos ----
@@ -101,16 +124,70 @@ globalThis.GeaneDashboardUI={install(B){
   return `<div class="routine-agenda-columns"><span>Horário</span><span>Paciente e atendimento</span><span>Situação</span></div><ul class="routine-agenda-list">${rows.map(row=>`<li><button type="button" class="routine-agenda-row" aria-label="${esc(row.time||'Sem horário')} · ${esc(row.patient)} · ${esc(row.title)} · ${esc(agendaStatus[row.status]||'A conferir')}" data-day-patient="${esc(row.personId)}" data-day-tab="appointments" data-appointment-id="${esc(row.id)}"><span>${esc(row.time||'Sem horário')}</span><span><strong>${esc(row.patient)}</strong><small>${esc(row.title)}</small></span><span class="routine-agenda-status routine-status" data-tone="${agendaTone[row.status]||'neutral'}">${esc(agendaStatus[row.status]||'A conferir')}</span></button></li>`).join('')}</ul>`;
  }
  function agendaFeedback(){return clinicalError?`<p class="day-empty" role="alert">${esc(clinicalError)}</p><button type="button" class="btn secondary" data-day-refresh>Tentar novamente</button>`:'<p class="day-empty" role="status">Consultando a agenda…</p>';}
+ // Grade Clínica — agenda em grade de horários (09:00–18:00, blocos de
+ // 30 min), como o protótipo: coluna de hoje em destaque, eventos com o
+ // tom do status e "+ Agendar" nas horas livres. A visão Mês é uma grade
+ // 7×6 com a contagem de itens por dia. Sem horário → faixa "Sem horário".
+ let agendaRowsById={};
  function paintAgenda(){
   if(!agendaOn)agendaOn=dayKey();
-  const first=agendaMode==='week'?changeDay(agendaOn,-(new Date(agendaOn+'T12:00:00Z').getUTCDay()+6)%7):agendaOn;
-  const days=Array.from({length:agendaMode==='week'?7:1},(_,index)=>changeDay(first,index));
+  const G=globalThis.GeaneAgendaGrade;
   const write=B.canWrite?.()!==false;
-  $('routine-agenda').dataset.mode=agendaMode;
-  $('routine-agenda').innerHTML=`<header class="routine-heading"><div><h1>Agenda</h1><p>Horários e retornos da clínica.</p></div>${write?`<button type="button" class="btn primary" data-workspace-schedule="${esc(agendaOn)}">${icon('plus')}Novo agendamento</button>`:''}</header>
-  <div class="routine-agenda-controls"><div class="routine-segments" role="group" aria-label="Visualização da agenda"><button type="button" data-agenda-mode="day" aria-pressed="${agendaMode==='day'}">Dia</button><button type="button" data-agenda-mode="week" aria-pressed="${agendaMode==='week'}">Semana</button></div><div class="routine-agenda-date"><button type="button" class="btn secondary" data-agenda-step="-1" aria-label="Período anterior">‹</button><input type="date" id="routine-agenda-date" aria-label="Data da agenda" value="${esc(agendaOn)}"><button type="button" class="btn secondary" data-agenda-step="1" aria-label="Próximo período">›</button><button type="button" class="btn secondary" data-agenda-step="today">Hoje</button></div></div>
-  ${clinical?days.map(on=>{const rows=(clinical.agenda||[]).filter(row=>row.on===on);return `<section class="day-panel routine-agenda"><h2>${esc(agendaDate(on))}</h2>${rows.length?scheduleRows(rows):'<p class="day-empty">Nenhum agendamento neste dia.</p>'}</section>`;}).join(''):agendaFeedback()}`;
+  const host=$('routine-agenda');
+  host.dataset.mode=agendaMode;
+  const label=G?G.intervalLabel(agendaMode,agendaOn):agendaOn;
+  agendaRowsById={};
+  for(const row of clinical?.agenda||[])agendaRowsById[row.id]=row;
+  const head=`<header class="routine-heading grade-agenda-head"><div><p class="eyebrow grade-agenda-eyebrow">Clínica Geane · Grade Clínica</p><h1>Agenda</h1><p>Horários, intervalos e disponibilidade em um só calendário.</p></div>${write?`<button type="button" class="btn primary" data-workspace-schedule="${esc(agendaOn)}">${icon('plus')}Novo agendamento</button>`:''}</header>`;
+  const controls=`<div class="routine-agenda-controls"><div class="routine-agenda-date"><button type="button" class="btn secondary grade-agenda-arrow" data-agenda-step="-1" aria-label="Período anterior">‹</button><strong class="grade-agenda-interval">${esc(label)}</strong><input type="date" id="routine-agenda-date" aria-label="Data da agenda" value="${esc(agendaOn)}"><button type="button" class="btn secondary grade-agenda-arrow" data-agenda-step="1" aria-label="Próximo período">›</button><button type="button" class="btn secondary" data-agenda-step="today">Hoje</button></div><div class="routine-segments" role="group" aria-label="Visualização da agenda"><button type="button" data-agenda-mode="day" aria-pressed="${agendaMode==='day'}">Dia</button><button type="button" data-agenda-mode="week" aria-pressed="${agendaMode==='week'}">Semana</button><button type="button" data-agenda-mode="month" aria-pressed="${agendaMode==='month'}">Mês</button></div></div>`;
+  let body='';
+  if(!clinical)body=agendaFeedback();
+  else if(agendaMode==='month')body=monthGrid();
+  else body=timeGrid();
+  host.innerHTML=head+`<section class="grade-agenda-card" aria-label="Grade da agenda">${controls}${body}</section><div class="grade-slot-modal hidden" id="grade-slot-modal" role="dialog" aria-modal="true" aria-labelledby="grade-slot-title"></div>`;
  }
+ function timeGrid(){
+  const G=globalThis.GeaneAgendaGrade;
+  const first=agendaMode==='week'?(G?G.weekFirstDay(agendaOn):agendaOn):agendaOn;
+  const days=agendaMode==='week'?Array.from({length:7},(_,index)=>G?G.changeDay(first,index):first):[agendaOn];
+  const rows=clinical?.agenda||[];
+  const today=dayKey();
+  const weekdays=['dom','seg','ter','qua','qui','sex','sáb'];
+  const headCells=days.map(on=>{const date=new Date(on+'T12:00:00Z'),isToday=on===today;return `<div class="grade-day-head${isToday?' grade-today-col':''}"><span class="grade-day-num">${date.getUTCDate()}</span><span class="grade-day-week">${weekdays[date.getUTCDay()]}</span>${isToday?'<span class="grade-today-seal">Hoje</span>':''}</div>`;}).join('');
+  const hourLabels=Array.from({length:9},(_,index)=>{const hour=9+index;return `<span class="grade-hour-label" data-hour="${hour}">${String(hour).padStart(2,'0')}:00</span>`;}).join('')+`<span class="grade-hour-label grade-hour-end" data-hour="18">18:00</span>`;
+  const cols=days.map(on=>{
+   const dayRows=rows.filter(row=>row.on===on);
+   const isToday=on===today;
+   const timed=dayRows.filter(row=>G&&G.slotIndex(row.time)!==null);
+   const slots=Array.from({length:18},(_,index)=>`<div class="grade-slot" data-grade-row="${index+1}"></div>`).join('');
+   const events=timed.map(row=>{const start=G.slotIndex(row.time),span=G.eventSlotSpan(row),tone=G.eventTone(row);return `<button type="button" class="grade-event" data-grade-tone="${tone}" data-grade-row="${start+1}" data-grade-span="${span}" data-grade-slot="${esc(row.id)}" aria-label="${esc(row.time||'Sem horário')} · ${esc(row.patient)} · ${esc(row.title)} · ${esc(G.eventToneLabel(row))}"><span class="grade-event-line"><strong>${esc(row.time||'')}</strong><span>${esc(row.patient)}</span></span><span class="grade-event-line grade-event-sub"><span>${esc(row.title)}</span><span>${esc(G.eventToneLabel(row))}</span></span></button>`;}).join('');
+   const ghosts=Array.from({length:9},(_,index)=>{const hour=9+index;const occupied=timed.some(row=>{const start=G.slotIndex(row.time),dur=G.eventDurationMinutes(row);const eventStart=540+start*30;return hour*60<eventStart+dur&&hour*60+60>eventStart;});return occupied?'':`<button type="button" class="grade-ghost" data-grade-row="${index*2+1}" data-grade-span="2" data-workspace-schedule="${esc(on)}" aria-label="Agendar às ${String(hour).padStart(2,'0')}:00">+ Agendar</button>`;}).join('');
+   return `<div class="grade-day-col${isToday?' grade-today-col':''}">${slots}${events}${ghosts}</div>`;
+  }).join('');
+  const untimedRows=days.flatMap(on=>rows.filter(row=>row.on===on&&(!G||G.slotIndex(row.time)===null)));
+  const untimed=untimedRows.length?`<section class="grade-untimed"><h3>Sem horário</h3><ul>${untimedRows.map(row=>`<li><button type="button" class="grade-untimed-row" data-grade-slot="${esc(row.id)}"><strong>${esc(row.patient)}</strong><span>${esc(row.title)} · ${esc(agendaStatus[row.status]||'A conferir')}</span></button></li>`).join('')}</ul></section>`:'';
+  return `<div class="grade-grid-scroll"><div class="grade-grid" data-grade-days="${days.length}"><div class="grade-grid-head"><span class="grade-grid-corner">Horário</span>${headCells}</div><div class="grade-grid-body"><div class="grade-time-gutter">${hourLabels}</div>${cols}</div></div></div><footer class="grade-agenda-legend"><span class="grade-legend-pill" data-grade-tone="confirmed">Confirmado</span><span class="grade-legend-pill" data-grade-tone="toconfirm">A confirmar</span><span class="grade-legend-pill" data-grade-tone="blocked">Bloqueado</span></footer>${untimed}`;
+ }
+ function monthGrid(){
+  const G=globalThis.GeaneAgendaGrade;
+  const [year,month]=agendaOn.split('-').map(Number);
+  const cells=G?G.monthCells(year,month):[];
+  const rows=clinical?.agenda||[];
+  const today=dayKey();
+  return `<div class="grade-month-grid" role="grid">${['seg','ter','qua','qui','sex','sáb','dom'].map(day=>`<span class="grade-month-weekday">${day}</span>`).join('')}${cells.map(cell=>{const count=rows.filter(row=>row.on===cell.date).length,date=new Date(cell.date+'T12:00:00Z');return `<button type="button" class="grade-month-cell${cell.inMonth?'':' grade-month-out'}${cell.date===today?' grade-today-col':''}" data-agenda-month-day="${cell.date}"><span class="grade-month-num">${date.getUTCDate()}</span>${count?`<span class="grade-month-count">${count} ${count===1?'item':'itens'}</span>`:''}</button>`;}).join('')}</div>`;
+ }
+ function openSlotModal(rowId){
+  const modal=$('grade-slot-modal'),row=agendaRowsById[rowId];
+  if(!modal||!row)return;
+  const G=globalThis.GeaneAgendaGrade;
+  const tone=G?G.eventTone(row):'scheduled';
+  const label=G?G.eventToneLabel(row):agendaStatus[row.status]||'A conferir';
+  const dateLabel=G?G.intervalLabel('day',row.on):row.on;
+  modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal" role="document"><p class="eyebrow grade-modal-eyebrow">${esc(dateLabel)}</p><h2 id="grade-slot-title">${esc(row.patient)}</h2><p class="grade-modal-line">${esc(row.time||'Sem horário')} · ${esc(row.title)}</p><p><span class="grade-event-seal" data-grade-tone="${tone}">${esc(label)}</span></p><div class="grade-modal-actions"><button type="button" class="btn primary" data-day-patient="${esc(row.personId||'')}" data-day-tab="appointments" data-appointment-id="${esc(row.id||'')}">Ver ficha</button><button type="button" class="btn secondary" data-grade-slot-close>Fechar</button></div></div>`;
+  modal.classList.remove('hidden');
+  modal.querySelector('.grade-modal-actions .btn.primary')?.focus();
+ }
+ function closeSlotModal(){const modal=$('grade-slot-modal');if(!modal)return;modal.classList.add('hidden');modal.innerHTML='';}
  const normalizedStatus=row=>String(row.data?.status||'').trim().toLowerCase();
  const amount=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value):null;
  function exactMoney(values){const parts=values.map(amount).filter(v=>v!==null).map(value=>{const [base,exponent='0']=String(value).toLowerCase().split('e'),[whole,fraction='']=base.split('.');let units=BigInt(whole+fraction),scale=fraction.length-Number(exponent);if(scale<0){units*=10n**BigInt(-scale);scale=0;}return {units,scale};});if(!parts.length)return 0;const scale=Math.max(...parts.map(p=>p.scale)),units=parts.reduce((n,p)=>n+p.units*10n**BigInt(scale-p.scale),0n);return Number(units)/10**scale;}
@@ -127,15 +204,32 @@ globalThis.GeaneDashboardUI={install(B){
   const total=values=>values.length&&values.every(v=>amount(v)===null)?null:exactMoney(values);
   return {received:total(received),patient:total(patient),operator:total(operator),payable:total(expenses)};
  }
+ // Grade Clínica — herói do Início: saudação + próximo atendimento com
+ // "Ver ficha" e "Confirmar no WhatsApp" (o número vem da ficha da
+ // paciente; sem telefone, o botão de WhatsApp não aparece).
+ function paintHero(today, overdue){
+  const hero=$('grade-hero');if(!hero)return;
+  const G=globalThis.GeaneAgendaGrade;
+  const name=(B.session?.()?.user?.name||B.state?.()?.session?.user?.name||'Geane').split(' ')[0]||'Geane';
+  const greet=G?G.greeting(new Date().getHours()):'Bom dia';
+  const next=G?G.nextAppointment(clinical?.agenda||[],today):null;
+  const confirmCount=(clinical?.agenda||[]).filter(row=>row.on===today&&row.status==='scheduled').length;
+  const seals='<div class="grade-hero-seals"><span><strong>'+plural(confirmCount,'horário a confirmar','horários a confirmar')+'</strong><small>Na agenda de hoje</small></span><span><strong>'+plural(overdue.length,'acompanhamento atrasado','acompanhamentos atrasados')+'</strong><small>Para revisar</small></span></div>';
+  if(!next){hero.innerHTML='<p class="eyebrow grade-hero-eyebrow">Clínica Geane · Hoje</p><h2><em>'+esc(greet)+', '+esc(name)+'.</em></h2><p class="grade-hero-next">Nenhum atendimento marcado para hoje.</p>'+seals;return;}
+  const patient=(clinical?.patients||[]).find(p=>p.id===next.personId)||{};
+  const wa=G?.whatsappLink(patient.phone,'Olá, '+(next.patient||'Paciente')+'! Confirmando seu atendimento de hoje às '+(next.time||'')+' ('+(next.title||'atendimento')+').');
+  hero.innerHTML='<p class="eyebrow grade-hero-eyebrow">Clínica Geane · Hoje</p><h2><em>'+esc(greet)+', '+esc(name)+'.</em></h2><p class="grade-hero-next"><strong>'+esc(next.time||'')+'</strong> · Próximo atendimento — '+esc(next.patient||'Paciente')+' · '+esc(next.title||'Atendimento')+'</p><div class="grade-hero-actions"><button type="button" class="btn grade-hero-primary" data-day-patient="'+esc(next.personId||'')+'" data-day-tab="appointments" data-appointment-id="'+esc(next.id||'')+'">Ver ficha</button>'+(wa?'<a class="btn grade-hero-whats" href="'+esc(wa)+'" target="_blank" rel="noopener">Confirmar no WhatsApp</a>':'')+'</div>'+seals;
+ }
  function paintDay(){
   if(!$('day-metrics'))return;const today=dayKey(),eligible=(clinical?.tasks||[]).filter(task=>task.status==='pending'&&task.can_message!==false),todayTasks=eligible.filter(task=>task.scheduled_on===today),overdue=eligible.filter(task=>task.scheduled_on&&task.scheduled_on<today),patients=(clinical?.patients||[]).filter(p=>!p.archived),numbers=dayNumbers(),t=finance?.totals||{},goal=amount(t.goal),achievement=goal>0&&amount(t.sales)!==null?Math.max(0,Number(t.sales)/goal):null,card=(label,value,hint)=>{const text=String(value),currency=text.startsWith('R$'),wide=currency&&text.length>=14,figure=currency?'<span class="day-currency">R$</span> <span class="day-number">'+esc(text.replace(/^R\$\s*/,''))+'</span>':esc(value);return '<article class="day-metric'+(wide?' wide-value':'')+'"><span>'+label+'</span><strong>'+figure+'</strong><small>'+esc(hint)+'</small></article>';},financialHint=financeError?'Não foi possível atualizar':'Consultando o financeiro…';
-  $('day-metrics').innerHTML=card('Contatos de hoje',clinical?String(todayTasks.length):'—',clinical?overdue.length+' atrasados para revisar':clinicalError?'Não foi possível atualizar':'Consultando os acompanhamentos…')+card('Pacientes ativas',clinical?String(patients.filter(p=>p.category_id==='active').length):'—',clinical?plural(patients.length,'paciente no CRM','pacientes no CRM'):'Conforme os atendimentos registrados')+card('Recebido hoje',finance?money(numbers.received):'—',finance?'Entradas líquidas confirmadas':financialHint)+'<article class="day-metric"><span>Meta do mês</span><strong>'+(achievement===null?'—':new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:0}).format(achievement))+'</strong><small>'+esc(finance?(goal===null?'Meta ainda não definida':money(Number(t.sales||0))+' de '+money(goal)):financialHint)+'</small>'+(achievement===null?'':'<span class="goal-progress" role="img" aria-label="'+Math.round(achievement*100)+'% da meta"><span style="width:'+Math.max(0,Math.min(100,achievement*100))+'%"></span></span>')+'</article>';
+  $('day-metrics').innerHTML=card('Contatos de hoje',clinical?String(todayTasks.length):'—',clinical?overdue.length+' atrasados para revisar':clinicalError?'Não foi possível atualizar':'Consultando os acompanhamentos…')+card('Pacientes ativas',clinical?String(patients.filter(p=>p.category_id==='active').length):'—',clinical?plural(patients.length,'paciente no CRM','pacientes no CRM'):'Conforme os atendimentos registrados')+card('Recebido hoje',finance?money(numbers.received):'—',finance?'Entradas líquidas confirmadas':financialHint)+'<article class="day-metric"><span>Meta do mês</span><strong>'+(achievement===null?'—':new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:0}).format(achievement))+'</strong><small>'+esc(finance?(goal===null?'Meta ainda não definida':money(Number(t.sales||0))+' de '+money(goal)):financialHint)+'</small>'+(achievement===null?'':'<span class="goal-progress" role="img" aria-label="'+Math.round(achievement*100)+'% da meta"><span data-bar-width="'+(Math.round(Math.max(0,Math.min(100,achievement*100))/5)*5)+'"></span></span>')+'</article>';
+  paintHero(today,overdue);
   // ---- Frente C: rascunhos genéricos (texto sem dados de paciente,
   // editável em linha, sem modal) ----
   const draftsHost=$('day-drafts-panel');
   if(draftsHost)draftsHost.innerHTML='<header><h2>Rascunhos genéricos</h2><button type="button" class="text-button" data-draft-add> Novo rascunho</button></header><p>Textos prontos para qualquer paciente — edite aqui e copie na hora de conversar. Nada aqui usa dados de paciente.</p><ul class="drafts-list">'+prefs.drafts.map(draft=>'<li><textarea data-draft-text="'+esc(draft.id)+'" rows="2" aria-label="Rascunho genérico">'+esc(draft.text)+'</textarea><div class="drafts-actions"><button type="button" class="btn secondary" data-draft-copy="'+esc(draft.id)+'">Copiar</button><button type="button" class="btn secondary" data-draft-delete="'+esc(draft.id)+'">Excluir</button></div></li>').join('')+'</ul>';
   const schedule=(clinical?.agenda||[]).filter(row=>row.on===today&&['scheduled','confirmed','completed','attended'].includes(row.status));
-  $('day-agenda-panel').innerHTML='<header><h2>Agenda de hoje</h2><button type="button" class="text-button" data-view="agenda">Abrir agenda '+icon('right')+'</button></header>'+(clinical?(schedule.length?scheduleRows(schedule.slice(0,5)):'<p class="day-empty">Nenhum agendamento para hoje.</p>'):agendaFeedback());
+  $('day-agenda-panel').innerHTML='<header><h2>Hoje na agenda</h2><button type="button" class="text-button" data-view="agenda">Abrir agenda '+icon('right')+'</button></header>'+(clinical?(schedule.length?scheduleRows(schedule.slice(0,5)):'<p class="day-empty">Nenhum agendamento para hoje.</p>'):agendaFeedback());
   const sorted=[...overdue,...todayTasks].sort((a,b)=>String(a.scheduled_on).localeCompare(String(b.scheduled_on))||String(a.patient_name).localeCompare(String(b.patient_name),'pt-BR')),taskName=task=>task.patient_name||patients.find(p=>p.id===task.person_id)?.name||'Paciente',taskReason=task=>task.reason||task.procedure_name||task.step_label||'Acompanhamento registrado',shortDate=value=>value?new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',timeZone:'America/Sao_Paulo'}).format(new Date(value+'T12:00:00Z')).replace('.',''):'Sem data';
   const due=task=>task.scheduled_on&&task.scheduled_on<=today;
   const counters=[['Contatos atrasados',overdue.length,'overdue'],['Pós-procedimentos',eligible.filter(t=>t.kind==='procedure'&&due(t)).length,'procedure'],['Follow-ups comerciais',eligible.filter(t=>t.commercial&&due(t)).length,'commercial'],['Manutenções',eligible.filter(t=>(t.maintenance===true||t.step_key==='maintenance')&&due(t)).length,'maintenance'],['Agendamentos para confirmar',(clinical?.agenda||[]).filter(row=>row.on===today&&row.status==='scheduled').length,'confirm']];
@@ -155,12 +249,43 @@ globalThis.GeaneDashboardUI={install(B){
   if(!relReady&&clinical&&!relEnsurePending){relEnsurePending=true;void B.ensureRelationship?.().then(()=>{relEnsurePending=false;if(active&&screen==='dashboard')paintDay();}).catch(()=>{relEnsurePending=false;});}
   const fallbackRow=task=>'<button type="button" class="day-contact-row" data-day-patient="'+esc(task.person_id)+'"><time datetime="'+esc(task.scheduled_on)+'">'+esc(shortDate(task.scheduled_on))+'</time><span><strong>'+esc(taskName(task))+'</strong><small>'+esc(taskReason(task))+'</small></span><em class="day-contact-status '+(task.scheduled_on<today?'overdue':'today')+'">'+(task.scheduled_on<today?'Atrasado':'Hoje')+'</em>'+icon('right')+'</button>';
   const listHtml=sorted.slice(0,12).map(task=>relReady?(B.relationshipTaskCard(task,'cards')||fallbackRow(task)):fallbackRow(task)).join('');
-  $('day-contact-panel').innerHTML='<header><h2>Tarefas do dia</h2><button type="button" class="text-button" data-view="relationship-week">Ver todos '+icon('right')+'</button></header><div class="day-contact-list">'+(clinical?(listHtml||'<p class="day-empty">Nenhum contato pendente para hoje. Os próximos acompanhamentos continuam ao lado.</p>'):'<p class="day-empty">'+(clinicalError?esc(clinicalError):'Organizando os acompanhamentos…')+'</p>')+'</div>'+(sorted.length>12?'<p>Mostrando 12 de '+sorted.length+' tarefas de hoje e atrasadas.</p>':'')+(clinicalError?'<button type="button" class="text-button" data-day-refresh>Tentar novamente</button>':'');
+  $('day-contact-panel').innerHTML='<header><h2>Resolver hoje</h2><button type="button" class="text-button" data-view="relationship-week">Ver todos '+icon('right')+'</button></header><div class="day-contact-list">'+(clinical?(listHtml||'<p class="day-empty">Nenhum contato pendente para hoje. Os próximos acompanhamentos continuam ao lado.</p>'):'<p class="day-empty">'+(clinicalError?esc(clinicalError):'Organizando os acompanhamentos…')+'</p>')+'</div>'+(sorted.length>12?'<p>Mostrando 12 de '+sorted.length+' tarefas de hoje e atrasadas.</p>':'')+(clinicalError?'<button type="button" class="text-button" data-day-refresh>Tentar novamente</button>':'');
   const financeLinks=[['A cobrar hoje','patient',numbers.patient],['Repasses de hoje','acquirer',numbers.operator],['Despesas de hoje','expense',numbers.payable]];
   $('day-finance-panel').innerHTML='<header><h2>Financeiro do dia</h2></header><div class="day-cash routine-day-cash">'+financeLinks.map(([label,key,value])=>'<button type="button" data-view="finance" data-finance-focus="'+key+'" data-finance-period="today"><span>'+label+'</span><strong>'+esc(finance?money(value):'—')+'</strong></button>').join('')+'</div>'+(financeError?'<p class="day-finance-error">'+esc(financeError)+' <button type="button" data-day-refresh>Tentar novamente</button></p>':'');
   const upcoming=eligible.filter(task=>task.scheduled_on&&task.scheduled_on>today).sort((a,b)=>a.scheduled_on.localeCompare(b.scheduled_on)||String(a.patient_name).localeCompare(String(b.patient_name),'pt-BR')).slice(0,4);$('day-next-panel').innerHTML='<header><h2>Próximos acompanhamentos</h2><button type="button" class="text-button" data-view="relationship-week">Ver todos '+icon('right')+'</button></header><div class="day-next-list">'+(upcoming.map(task=>'<button type="button" data-day-patient="'+esc(task.person_id)+'"><strong>'+esc(taskName(task))+'</strong><span>'+esc(shortDate(task.scheduled_on)+' · '+taskReason(task))+'</span></button>').join('')||'<p class="day-empty">'+(clinical?'Nenhum acompanhamento futuro nesta seleção.':clinicalError?'Aguardando uma nova consulta dos acompanhamentos.':'Consultando os acompanhamentos…')+'</p>')+'</div>';
  }
- function paintScreen(){if(screen==='agenda')paintAgenda();else if(screen==='metrics')paintMetrics();else paintDay();}
+ function updateBell(){
+  // O sino do topbar mostra quantos avisos ainda não foram lidos; o
+  // cálculo é o mesmo da tela de Avisos (avisos-lib.js), com os dados
+  // já carregados aqui. Os ids lidos ficam neste navegador, por usuário.
+  const lib=globalThis.GeaneAvisosLib;
+  if(!lib||!clinical||!finance)return;
+  try{const items=lib.buildAvisos(lib.avisosInputs(clinical,finance));B.setBellCount?.(lib.unreadCount?lib.unreadCount(items,readAvisoIds()):items.length);}catch{}
+ }
+ // Gaveta de notificações (sino): lista os avisos com selo "Novo" nos
+ // não lidos; "Marcar todas como lidas" guarda os ids neste navegador.
+ const AVISO_READ_KEY='geane-avisos-read';
+ const readAvisoIds=()=>{try{const saved=JSON.parse(localStorage.getItem(AVISO_READ_KEY)||'null');if(Array.isArray(saved))return saved;}catch{}return [];};
+ const saveAvisoIds=ids=>{try{localStorage.setItem(AVISO_READ_KEY,JSON.stringify(ids));}catch{}};
+ function closeNotifDrawer(){const drawer=$('grade-notif-drawer');if(!drawer)return;drawer.classList.add('hidden');$('grade-notif-backdrop')?.classList.add('hidden');document.body.classList.remove('grade-drawer-open');}
+ function renderNotifDrawer(){
+  const lib=globalThis.GeaneAvisosLib,drawer=$('grade-notif-drawer'),list=$('grade-notif-list');
+  if(!lib||!drawer||!list)return;
+  const items=clinical&&finance?lib.buildAvisos(lib.avisosInputs(clinical,finance)):[];
+  const read=readAvisoIds();
+  $('grade-notif-empty')?.classList.toggle('hidden',items.length>0);
+  list.innerHTML=items.slice(0,20).map(item=>{const isNew=!read.includes(item.id);return '<li class="grade-notif-item'+(isNew?' grade-notif-new':'')+'"><div><p>'+esc(item.title||'')+'</p><span>'+esc(item.detail||'')+'</span></div>'+(isNew?'<span class="grade-notif-seal">Novo</span>':'')+(item.personId?'<button type="button" class="btn secondary" data-grade-notif-open="'+esc(item.personId)+'">Abrir</button>':'<button type="button" class="btn secondary" data-grade-notif-view="avisos">Abrir</button>')+'</li>';}).join('');
+ }
+ async function openNotifDrawer(){
+  const drawer=$('grade-notif-drawer');
+  if(!drawer)return;
+  if(!clinical)await loadClinical();
+  if(!finance)await loadFinance();
+  renderNotifDrawer();
+  drawer.classList.remove('hidden');$('grade-notif-backdrop')?.classList.remove('hidden');document.body.classList.add('grade-drawer-open');
+  $('grade-notif-close')?.focus();
+ }
+ function paintScreen(){if(screen==='agenda')paintAgenda();else if(screen==='metrics'||screen==='gestao')paintMetrics();else paintDay();updateBell();}
  async function loadClinical(force=false){if(clinicalLoading)return clinicalLoading;const key=dayKey();if(!force&&clinicalLoadedKey===key)return;const token=financeGeneration;clinicalError='';clinicalLoading=B.api('relationship-state').then(value=>{if(token!==financeGeneration)return;clinical=value;clinicalLoadedKey=key;}).catch(()=>{if(token===financeGeneration)clinicalError='Não foi possível consultar os acompanhamentos.';}).finally(()=>{clinicalLoading=null;if(active&&token===financeGeneration)paintScreen();});return clinicalLoading;}
  async function loadFinance(force=false){if(financeLoading)return financeLoading;const key=dayKey().slice(0,7);if(!force&&financeLoadedKey===key)return;const token=financeGeneration;financeError='';financeLoading=B.api('finance-state&year='+key.slice(0,4)+'&month='+Number(key.slice(5,7))).then(value=>{if(token!==financeGeneration)return;finance=value;financeLoadedKey=key;}).catch(()=>{if(token===financeGeneration)financeError='O financeiro não está disponível agora.';}).finally(()=>{financeLoading=null;if(active&&token===financeGeneration)paintScreen();});return financeLoading;}
  function monthName(key){return new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(new Date(key+'-01T12:00:00Z'));}
@@ -195,8 +320,8 @@ function paintMetrics(){
   const monthShort=key=>{const [y,m]=key.split('-');return ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][Number(m)-1]+'/'+y.slice(2);};
   const seriesChart=data.monthlySeries.length?`<div class="lux-chart" role="group" aria-label="Vendas e recebido por mês">${data.monthlySeries.map(row=>{const s=Math.round(row.sales/maxSeries*120),r=Math.round(row.received/maxSeries*120);return `<button class="lux-chart-month" type="button" title="${esc(monthShort(row.month))}: vendas ${money(row.sales)}; recebido ${money(row.received)}"><span class="lux-bars"><svg class="finance-bar-drawing" viewBox="0 0 36 148" width="36" height="148" aria-hidden="true" focusable="false"><rect class="lux-sales" x="1" y="${148-s}" width="15" height="${s}" rx="3"></rect><rect class="lux-received" x="20" y="${148-r}" width="15" height="${r}" rx="3"></rect></svg></span><span>${esc(monthShort(row.month))}</span></button>`;}).join('')}</div><p class="finance-chart-legend"><span class="lux-sales-legend">Vendas</span><span class="lux-received-legend">Recebido líquido</span></p>`:'<p class="day-empty">Sem vendas ou recebimentos para desenhar a evolução.</p>';
   const funnelMax=Math.max(1,...data.stages.map(s=>s.count));
-  const funnelChart=`<ul class="lux-funnel">${data.stages.map(stage=>`<li><button type="button" data-drill="stage:${stage.id}"><span>${esc(stage.label)}</span><span class="lux-funnel-bar"><span style="width:${Math.round(stage.count/funnelMax*100)}%"></span></span><strong>${stage.count}</strong><small>${stage.rate===null?'—':pctFmt(stage.rate)+' da etapa anterior'}</small></button></li>`).join('')}</ul>`;
-  const distBars=(rows,labelOf,valueOf,total)=>{const max=Math.max(1,...rows.map(valueOf));return rows.length?`<ul class="lux-dist">${rows.map(row=>`<li><span>${esc(labelOf(row))}</span><span class="lux-funnel-bar"><span style="width:${Math.round(valueOf(row)/max*100)}%"></span></span><strong>${esc(String(valueOf(row)))}</strong></li>`).join('')}</ul><p>${esc(total)}</p>`:'<p class="day-empty">Sem dados neste período.</p>';};
+  const funnelChart=`<ul class="lux-funnel">${data.stages.map(stage=>`<li><button type="button" data-drill="stage:${stage.id}"><span>${esc(stage.label)}</span><span class="lux-funnel-bar"><span data-bar-width="${Math.round(stage.count/funnelMax*100/5)*5}"></span></span><strong>${stage.count}</strong><small>${stage.rate===null?'—':pctFmt(stage.rate)+' da etapa anterior'}</small></button></li>`).join('')}</ul>`;
+  const distBars=(rows,labelOf,valueOf,total)=>{const max=Math.max(1,...rows.map(valueOf));return rows.length?`<ul class="lux-dist">${rows.map(row=>`<li><span>${esc(labelOf(row))}</span><span class="lux-funnel-bar"><span data-bar-width="${Math.round(valueOf(row)/max*100/5)*5}"></span></span><strong>${esc(String(valueOf(row)))}</strong></li>`).join('')}</ul><p>${esc(total)}</p>`:'<p class="day-empty">Sem dados neste período.</p>';};
   const charts=`<section class="day-panel" aria-label="Gráficos"><header><h2>Gráficos</h2><span>Evolução, distribuição e funil — mesmos números do financeiro</span></header>
    <h3>Evolução mensal</h3>${seriesChart}
    <h3>Funil em gráfico</h3>${funnelChart}
@@ -212,7 +337,7 @@ function paintMetrics(){
    ${metric('Valor executado',money(mgmt.executedValue.executed),money(mgmt.executedValue.executed)+' de '+money(mgmt.executedValue.contracted)+' contratados')}
    ${metric('Clubes ativos',String(mgmt.clubs.active),mgmt.clubs.renewalSoon+' renovações pendentes (até 45 dias)')}
    ${metric('Resposta de campanhas',pctFmt(mgmt.campaign.responseRate),mgmt.campaign.responded+' respostas em '+mgmt.campaign.sent+' mensagens de campanha')}
-  </div>${execPct===null?'':'<p>Valor executado: <span class="goal-progress" role="img" aria-label="'+execPct+'% do contratado executado"><span style="width:'+Math.min(100,execPct)+'%"></span></span> '+execPct+'% do contratado já virou atendimento.</p>'}<p>Rentabilidade por procedimento/paciente ainda não existe: o cadastro não tem custo por procedimento. Pendente de decisão da Geane (ver relatório da frente).</p></section>`;
+  </div>${execPct===null?'':'<p>Valor executado: <span class="goal-progress" role="img" aria-label="'+execPct+'% do contratado executado"><span data-bar-width="'+(Math.round(Math.min(100,execPct)/5)*5)+'"></span></span> '+execPct+'% do contratado já virou atendimento.</p>'}<p>Rentabilidade por procedimento/paciente ainda não existe: o cadastro não tem custo por procedimento. Pendente de decisão da Geane (ver relatório da frente).</p></section>`;
   // ---- Frente C: oportunidades — potencial, separado da receita ----
   const opp=data.opportunities;
   const opportunities=`<section class="day-panel" aria-label="Oportunidades em aberto"><header><h2>Oportunidades em aberto</h2><span>${esc(money(opp.total))} em potencial · não é receita</span></header><p>${esc(opp.note)}</p><div class="day-metrics metrics-review">
@@ -278,9 +403,9 @@ function paintMetrics(){
   applyEnvTheme();
   $('routine-today').classList.toggle('hidden',screen!=='dashboard');
   $('routine-agenda').classList.toggle('hidden',screen!=='agenda');
-  $('routine-metrics').classList.toggle('hidden',screen!=='metrics');
+  $('routine-metrics').classList.toggle('hidden',screen!=='metrics'&&screen!=='gestao');
   if(screen==='agenda'){paintAgenda();return;}
-  if(screen==='metrics'){paintMetrics();return;}
+  if(screen==='metrics'||screen==='gestao'){paintMetrics();updateBell();return;}
   const today=dayKey();
   $('dashboard-date').textContent=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'America/Sao_Paulo'}).format(new Date(today+'T12:00:00Z'));
   const schedule=section.querySelector('#routine-today [data-workspace-schedule]');
@@ -290,17 +415,17 @@ function paintMetrics(){
  }
  function render(view){
   const entering=screen!==view;
-  screen=view;active=['dashboard','agenda','metrics'].includes(view);
+  screen=view;active=['dashboard','agenda','metrics','gestao'].includes(view);
   // ---- Frente C: página inicial escolhida pelo usuário ----
   if(view==='dashboard'&&prefs.homeView&&prefs.homeView!=='dashboard'&&!homeRedirected){homeRedirected=true;B.navigate?.(prefs.homeView);return true;}
   section.classList.toggle('hidden',!active);
   document.querySelector('.main')?.classList.toggle('showing-priority-dashboard',active);
   if(!active)return false;
   for(const id of ['records-section','stats','source-tabs','backup-section','new-record','export'])$(id)?.classList.add('hidden');
-  $('page-title').textContent=$('breadcrumb').textContent=view==='agenda'?'Agenda':view==='metrics'?'Métricas':'Meu dia';
-  $('page-subtitle').textContent=view==='metrics'?'Funil, procedimentos, pacientes e origens.':'';
+  $('page-title').textContent=$('breadcrumb').textContent=view==='agenda'?'Agenda':view==='metrics'?'Métricas':view==='gestao'?'Gestão':'Meu dia';
+  $('page-subtitle').textContent=view==='metrics'?'Funil, procedimentos, pacientes e origens.':view==='gestao'?'Financeiro, métricas e precificação da clínica.':'';
   paint();if(view!=='agenda')void loadFinance(entering);void loadClinical(entering);
   return true;
  }
- return {render,refresh(){if(active){if(screen!=='agenda')void loadFinance(true);void loadClinical(true);}},canRefresh:()=>true,invalidate(){financeLoadedKey='';clinicalLoadedKey='';},clear(){financeGeneration++;finance=null;financeError='';financeLoadedKey='';clinical=null;clinicalError='';clinicalLoadedKey='';agendaOn='';agendaMode='day';metricsMonth='';drill=null;dayDrill=null;analyticsAnswer=null;section.replaceChildren();}};
+ return {render,refresh(){if(active){if(screen!=='agenda')void loadFinance(true);void loadClinical(true);}},canRefresh:()=>true,invalidate(){financeLoadedKey='';clinicalLoadedKey='';},clear(){financeGeneration++;finance=null;financeError='';financeLoadedKey='';clinical=null;clinicalError='';clinicalLoadedKey='';agendaOn='';agendaMode=defaultAgendaMode();metricsMonth='';drill=null;dayDrill=null;analyticsAnswer=null;section.replaceChildren();}};
 }};

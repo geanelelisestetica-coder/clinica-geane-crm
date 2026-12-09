@@ -4,12 +4,12 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&
 const initials=name=>String(name||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase()||'G';
 const timestamp=value=>new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(value));
 let records=[],sources=[],lists=[],assignableUsers=[],workflowState=null,workspaceState=null,revision='',view='dashboard',sessionGeneration=0;
-let dashboardUI=null,premiumUI=null,recoveryUI=null,relationshipUI=null,financeUI=null,campaignUI=null,settingsUI=null;
+let dashboardUI=null,premiumUI=null,recoveryUI=null,relationshipUI=null,financeUI=null,campaignUI=null,settingsUI=null,pricingUI=null,avisosUI=null;
 let sharedDataStale=false,syncRequested=false,syncBusy=false,syncTimer=null,loadGeneration=0,starting=false;
-const controllers=()=>[dashboardUI,recoveryUI,relationshipUI,financeUI,campaignUI,settingsUI];
+const controllers=()=>[dashboardUI,recoveryUI,relationshipUI,financeUI,campaignUI,settingsUI,pricingUI,avisosUI];
 const can=permission=>Boolean(workspaceState?.permissions?.[permission]);
 const relationshipViews=['relationship-patients','relationship-week','relationship-board','relationship-settings','relationship-clubs'];
-const routes=new Set(['dashboard','agenda','metrics',...relationshipViews,'finance','campaigns','settings','backup']);
+const routes=new Set(['dashboard','agenda','metrics','gestao','avisos',...relationshipViews,'finance','campaigns','settings','backup']);
 const oldRoutes={contacts:'relationship-patients',board:'relationship-board',archive:'relationship-patients',actions:'relationship-week',daily:'relationship-week',operations:'relationship-week',routine:'settings'};
 const routeFor=value=>routes.has(value)?value:oldRoutes[value]||'dashboard';
 function setSession(value){if(value?.user?.id!==workspaceState?.user?.id)sessionGeneration++;workspaceState=value;const name=value?.user?.name||'Equipe Geane';document.querySelectorAll('.topbar-avatar').forEach(node=>node.textContent=initials(name));applySavedTheme();}
@@ -89,8 +89,11 @@ async function load(options={}){
  $('startup').classList.add('hidden');$('app').classList.remove('hidden');$('banner').classList.add('hidden');$('connection').textContent='Conectado';render();if(relationshipUI?.canRefresh?.())await relationshipUI.refresh().catch(()=>{});
 }
 function render(){
- if(!workspaceState)return;if(view==='backup'&&!can('manage'))view='settings';for(const id of ['priority-dashboard','recovery-section','relationship-section','finance-section','campaign-section','clinic-settings-section'])$(id)?.classList.add('hidden');
- document.querySelector('.main')?.classList.remove('showing-priority-dashboard');document.querySelector('.page-heading')?.classList.toggle('hidden',['settings','agenda','metrics'].includes(view));for(const ui of controllers())ui?.render?.(view);premiumUI?.afterRender?.(view);
+ if(!workspaceState)return;if(view==='backup'&&!can('manage'))view='settings';for(const id of ['priority-dashboard','recovery-section','relationship-section','finance-section','campaign-section','clinic-settings-section','pricing-section','avisos-section'])$(id)?.classList.add('hidden');
+ document.querySelector('.main')?.classList.remove('showing-priority-dashboard');document.querySelector('.page-heading')?.classList.toggle('hidden',['settings','agenda','metrics'].includes(view));for(const ui of controllers())ui?.render?.(view);
+ if(view==='gestao'){$('page-title').textContent=$('breadcrumb').textContent='Gestão';$('page-subtitle').textContent='Financeiro, métricas e precificação da clínica.';}
+ if(view==='avisos'){$('page-title').textContent=$('breadcrumb').textContent='Avisos';$('page-subtitle').textContent='Tarefas vencidas, confirmações de hoje, renovações e recebíveis.';}
+ premiumUI?.afterRender?.(view);
  document.querySelectorAll('[data-view="backup"]').forEach(node=>node.classList.toggle('hidden',!can('manage')));
  let settingsReturn=$('settings-context-return');if(!settingsReturn){settingsReturn=document.createElement('div');settingsReturn.id='settings-context-return';settingsReturn.className='settings-context-return';settingsReturn.innerHTML='<button type="button" class="btn secondary" data-view="settings">Voltar para Configurações</button>';$('relationship-section')?.before(settingsReturn);}settingsReturn.classList.toggle('hidden',view!=='relationship-settings');
 }
@@ -114,12 +117,12 @@ function openPatient(id,tab='summary'){
 function canRefresh(){return Boolean(workspaceState&&!document.hidden&&!$('app').classList.contains('hidden')&&controllers().every(ui=>!ui?.canRefresh||ui.canRefresh()));}
 async function pollSync(force=false){
  if(syncBusy||!canRefresh()){if(force)syncRequested=true;return;}syncBusy=true;syncRequested=false;
- try{const next=await api('sync');if(next.session)setSession(next.session);if(next.revision!==revision||sharedDataStale){invalidateViews();await load({background:true});}else if(canRefresh()){const ui=view==='backup'?recoveryUI:view==='finance'?financeUI:view==='campaigns'?campaignUI:view==='settings'?settingsUI:relationshipViews.includes(view)?relationshipUI:['dashboard','agenda','metrics'].includes(view)?dashboardUI:null;await ui?.refresh?.();$('connection').textContent='Conectado';}}
+ try{const next=await api('sync');if(next.session)setSession(next.session);if(next.revision!==revision||sharedDataStale){invalidateViews();await load({background:true});}else if(canRefresh()){if(view==='gestao'){await dashboardUI?.refresh?.();await financeUI?.refresh?.();await pricingUI?.refresh?.();}else{const ui=view==='backup'?recoveryUI:view==='finance'?financeUI:view==='campaigns'?campaignUI:view==='settings'?settingsUI:view==='avisos'?avisosUI:relationshipViews.includes(view)?relationshipUI:['dashboard','agenda','metrics'].includes(view)?dashboardUI:null;await ui?.refresh?.();}$('connection').textContent='Conectado';}}
  catch(error){if(error.status===401||error.status===428){globalThis.GeaneLoginUI?.showLogin(error.status===428?'password-change':'login');}else if(error.status!==499)showError(error.message);}finally{syncBusy=false;if(syncRequested&&canRefresh())requestSync();}
 }
 const uiState=()=>({workflow:workflowState,records,sources,lists,users:assignableUsers,session:workspaceState});
-const relationshipNav=active=>'<nav class="routine-context-nav" aria-label="Relacionamento">'+[['relationship-week','Contatos'],['relationship-board','Kanban'],['campaigns','Campanhas']].map(([route,label])=>`<button type="button" data-view="${route}"${active===route?' aria-current="page"':''}>${label}</button>`).join('')+'</nav>';
-const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchronize:requestSync,openRecord:openPatient,openHistory:id=>openPatient(id,'relationship'),sourceName:()=>'',toast,timestamp,icon,canWrite:()=>can('write'),session:()=>workspaceState,setSession,state:uiState,relationshipTaskCard:(task,mode)=>relationshipUI?.taskCard?.(task,mode)||'',relationshipAction:event=>relationshipUI?.handleAction?.(event),relationshipReady:()=>Boolean(relationshipUI?.state?.()),ensureRelationship:()=>ensureViewLoaded('relationship-patients').then(()=>relationshipUI?.ensureData?.())};
+const relationshipNav=active=>'<nav class="routine-context-nav" aria-label="Relacionamento">'+[['relationship-week','Contatos'],['relationship-board','Kanban'],['campaigns','Campanhas'],['relationship-settings','Regras']].map(([route,label])=>`<button type="button" data-view="${route}"${active===route?' aria-current="page"':''}>${label}</button>`).join('')+'</nav>';
+const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchronize:requestSync,openRecord:openPatient,openHistory:id=>openPatient(id,'relationship'),sourceName:()=>'',toast,timestamp,icon,canWrite:()=>can('write'),session:()=>workspaceState,setSession,state:uiState,setBellCount(count){const badge=$('alerts-bell-count');if(!badge)return;badge.textContent=count>99?'99+':String(count);badge.classList.toggle('hidden',!count);},relationshipTaskCard:(task,mode)=>relationshipUI?.taskCard?.(task,mode)||'',relationshipAction:event=>relationshipUI?.handleAction?.(event),relationshipReady:()=>Boolean(relationshipUI?.state?.()),ensureRelationship:()=>ensureViewLoaded('relationship-patients').then(()=>relationshipUI?.ensureData?.())};
 /* C6/I23 — carregamento por visão. No primeiro acesso só vêm ícones,
    navegação e este arquivo; cada visão baixa seus scripts e CSS quando é
    aberta pela primeira vez e fica em cache na sessão. Versão única de cache
@@ -131,7 +134,7 @@ const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchr
    A ordem dos scripts de cada pacote respeita as dependências lidas na
    instalação (ex.: receipt/finance antes de relationship; offer-editor
    antes de procedure-pricing; proposta e simulador antes da ficha). */
-const ASSET_VERSION='2026-12-08.3';
+const ASSET_VERSION='2026-12-08.5';
 const assetUrl=path=>path+'?v='+ASSET_VERSION;
 const loadedStyles=new Set(),loadedScripts=new Set(),loadingBundles=new Map();
 function loadStyle(path){
@@ -152,17 +155,22 @@ async function loadScript(path){
  loadedScripts.add(src);
  await import(src);
 }
-const relationshipBundle={scripts:['/receipt-ui.js','/finance-ui.js','/patient-chart-financial.js','/offer-editor-ui.js','/procedure-pricing-ui.js','/proposal-ui.js','/botox-club-ui.js','/payment-simulator-ui.js','/patient-notes-ui.js','/patient-chart-ui.js','/relationship-ui.js'],styles:['/relationship.css','/patient-chart.css'],install(){if(!relationshipUI)relationshipUI=globalThis.GeaneRelationshipUI?.install(bridge)||null;patientChartReady=true;}};
-const dashboardBundle={scripts:['/clinic-metrics.js','/dashboard-ui.js'],styles:['/dashboard.css'],install(){if(!dashboardUI)dashboardUI=globalThis.GeaneDashboardUI?.install(bridge)||null;}};
+const relationshipBundle={scripts:['/session-progress-lib.js','/receipt-ui.js','/finance-ui.js','/patient-chart-financial.js','/offer-editor-ui.js','/procedure-pricing-ui.js','/proposal-ui.js','/botox-club-ui.js','/payment-simulator-ui.js','/patient-notes-ui.js','/patient-chart-ui.js','/relationship-ui.js'],styles:['/relationship.css','/patient-chart.css'],install(){if(!relationshipUI)relationshipUI=globalThis.GeaneRelationshipUI?.install(bridge)||null;patientChartReady=true;}};
+const dashboardBundle={scripts:['/avisos-lib.js','/clinic-metrics.js','/dashboard-ui.js'],styles:['/dashboard.css'],install(){if(!dashboardUI)dashboardUI=globalThis.GeaneDashboardUI?.install(bridge)||null;}};
+const gestaoBundle={scripts:['/avisos-lib.js','/clinic-metrics.js','/dashboard-ui.js','/receipt-ui.js','/payment-simulator-ui.js','/finance-ui.js','/pricing-lib.js','/pricing-ui.js'],styles:['/dashboard.css','/finance.css','/grade-clinica.css'],install(){if(!dashboardUI)dashboardUI=globalThis.GeaneDashboardUI?.install(bridge)||null;if(!financeUI)financeUI=globalThis.GeaneFinanceUI?.install(bridge)||null;if(!pricingUI)pricingUI=globalThis.GeanePricingUI?.install(bridge)||null;}};
+const avisosBundle={scripts:['/avisos-lib.js','/avisos-ui.js'],styles:['/grade-clinica.css'],install(){if(!avisosUI)avisosUI=globalThis.GeaneAvisosUI?.install(bridge)||null;}};
 const viewBundles={
  dashboard:dashboardBundle,
  agenda:dashboardBundle,
  metrics:dashboardBundle,
+ gestao:gestaoBundle,
+ avisos:avisosBundle,
  backup:{scripts:['/recovery-ui.js'],styles:['/recovery.css'],install(){if(!recoveryUI)recoveryUI=globalThis.GeaneRecoveryUI?.install(bridge)||null;}},
  'relationship-patients':relationshipBundle,
  'relationship-week':relationshipBundle,
  'relationship-board':relationshipBundle,
  'relationship-settings':relationshipBundle,
+ 'relationship-clubs':relationshipBundle,
  finance:{scripts:['/receipt-ui.js','/payment-simulator-ui.js','/finance-ui.js'],styles:['/finance.css'],install(){if(!financeUI)financeUI=globalThis.GeaneFinanceUI?.install(bridge)||null;}},
  campaigns:{scripts:['/campaign-ui.js'],styles:['/campaign.css'],install(){if(!campaignUI)campaignUI=globalThis.GeaneCampaignUI?.install(bridge)||null;}},
  settings:{scripts:['/receipt-ui.js','/payment-simulator-ui.js','/finance-ui.js','/settings-ui.js'],styles:['/settings.css'],install(){if(!settingsUI)settingsUI=globalThis.GeaneSettingsUI?.install(bridge)||null;}},
