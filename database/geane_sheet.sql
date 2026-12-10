@@ -733,7 +733,7 @@ BEGIN
    IF b->'nextTask' IS NOT NULL AND b->'nextTask'<>'null'::jsonb THEN PERFORM relationship_insert_task(b->'nextTask'||jsonb_build_object('person_id',p.id,'cadence_id',c.id,'procedure_id',c.procedure_id,'quote_id',c.quote_id));END IF;
   ELSIF b->>'action'='respond' THEN
    outcome:=b->>'outcome';
-   IF outcome NOT IN('scheduled','interested','wait','no_interest','do_not_contact') THEN RAISE EXCEPTION 'Escolha um resultado v�lido' USING ERRCODE='22023';END IF;
+   IF outcome NOT IN('scheduled','interested','wait','no_interest','do_not_contact','no_response','satisfied','clinical_complaint') THEN RAISE EXCEPTION 'Escolha um resultado v�lido' USING ERRCODE='22023';END IF;
    UPDATE relationship_tasks SET response=outcome,response_on=day,response_notes=coalesce(b->>'notes',''),version=version+1,updated_at=now() WHERE id=t.id;
    UPDATE relationship_profiles SET last_response_on=day,category_override=CASE WHEN category_override='inactive' AND outcome IN('scheduled','interested') THEN NULL ELSE category_override END WHERE id=p.id;
    UPDATE relationship_cadences SET response=outcome,last_response_on=day,version=version+1,updated_at=now() WHERE id=c.id;
@@ -751,6 +751,10 @@ BEGIN
     IF c.kind<>'procedure' OR outcome='wait' OR (outcome='interested' AND b->>'date' IS NOT NULL) THEN
      UPDATE relationship_tasks SET status='cancelled',version=version+1,updated_at=now() WHERE cadence_id=c.id AND status='pending' AND (c.kind<>'procedure' OR scheduled_on IS NULL OR scheduled_on<=(b->>'date')::date);
      UPDATE relationship_cadences SET status=CASE WHEN outcome='scheduled' THEN 'completed' ELSE 'paused' END,manual_resume_on=CASE WHEN outcome='wait' OR b->>'date' IS NOT NULL THEN (b->>'date')::date ELSE NULL END,appointment_on=CASE WHEN outcome='scheduled' THEN (b->>'appointmentOn')::date ELSE appointment_on END,version=version+1,updated_at=now() WHERE id=c.id;
+    ELSIF c.kind='procedure' AND (outcome IN('no_response','satisfied','clinical_complaint') OR (outcome='interested' AND b->>'date' IS NULL)) THEN
+     -- A etapa respondida sai da fila e o proximo passo do plano do procedimento e projetado, sem pausar a cadencia.
+     UPDATE relationship_tasks SET status='cancelled',version=version+1,updated_at=now() WHERE cadence_id=c.id AND status='pending' AND (scheduled_on IS NULL OR scheduled_on<=t.scheduled_on);
+     IF b->'nextTask' IS NOT NULL AND b->'nextTask'<>'null'::jsonb THEN PERFORM relationship_insert_task(b->'nextTask'||jsonb_build_object('person_id',p.id,'cadence_id',c.id,'procedure_id',c.procedure_id,'quote_id',c.quote_id));END IF;
     END IF;
     IF outcome='scheduled' THEN
      INSERT INTO relationship_appointments(id,person_id,quote_id,procedure_id,scheduled_on,procedure_name,notes) VALUES((b->>'appointmentId')::uuid,p.id,c.quote_id,c.procedure_id,(b->>'appointmentOn')::date,coalesce(b->>'procedureName',''),coalesce(b->>'notes',''));

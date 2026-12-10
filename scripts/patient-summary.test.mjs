@@ -39,6 +39,19 @@ async function setup(t){
  return {w,d,controller,contractControl,patientOverview};
 }
 
+test('contratos e execução mostram o progresso no formato "x/y sessões realizadas"',async t=>{
+ const x=await setup(t);
+ const summary=x.controller.summary();
+ assert.match(summary,/Plano sintético/);
+ assert.doesNotMatch(summary,/0\/3 sessões realizadas/);
+ const contracts=x.controller.contracts();
+ assert.match(contracts,/Plano sintético/);
+ assert.match(contracts,/0\/3 sessões realizadas/);
+ const execution=x.controller.execution();
+ assert.match(execution,/Plano sintético/);
+ assert.match(execution,/0\/3 sessões realizadas/);
+});
+
 test('resumo rapido mostra compras, pago e forma, feito, falta fazer e falta receber',async t=>{
  const x=await setup(t);
  const [card]=x.patientOverview.contracts;

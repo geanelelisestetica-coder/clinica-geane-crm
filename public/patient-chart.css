@@ -502,3 +502,16 @@ body.dense-workspace .relationship-dialog[open]>.rel-detail-tabs[hidden], .relat
 .chart-status.awaiting-decision{background:#faf0dc;color:#734805;border-color:#e8dcb8}
 .chart-status.future{background:#e9eefb;color:#384b7d;border-color:#c9d3ea}
 .chart-plan-followup{font-size:12px;line-height:1.7;color:#1e2944}
+
+/* Ficha em abas: execução — pago e não executado não pode ser esquecido. */
+.chart-execution-paid{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;border:1px solid #ffc9c2;border-left:5px solid #ff6b5e;border-radius:12px;background:#fff5f3;padding:16px 18px;margin-bottom:12px}
+.chart-execution-paid h4{font-size:14px;line-height:1.6;margin:0;color:#273454}
+.chart-execution-paid p{font-size:13px;line-height:1.7;color:#536078;margin:6px 0}
+.chart-execution-paid p>strong{color:#c23a2e}
+.chart-execution-done{border:1px solid #dce0e7;border-radius:12px;background:#e9f4ed;padding:16px 18px;margin-bottom:12px}
+.chart-execution-done h4{font-size:14px;line-height:1.6;margin:0;color:#273454}
+.chart-execution-done p{font-size:13px;line-height:1.7;color:#536078;margin:6px 0}
+.chart-session-tag{font-size:12px;font-weight:650;border:1px solid #e8dcb8;border-radius:7px;padding:4px 8px;background:#faf0dc;color:#734805;white-space:nowrap}
+.chart-contract-chip.contratado{background:#e0f5f4;color:#0b6e6d;border-color:#bfe8e7}
+.chart-status.contracted{background:#e0f5f4;color:#0b6e6d;border-color:#bfe8e7}
+@media(max-width:600px){.chart-execution-paid{flex-direction:column;gap:8px;padding:14px 15px}}

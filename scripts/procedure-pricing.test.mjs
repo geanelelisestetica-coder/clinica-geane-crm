@@ -16,6 +16,19 @@ test('published prices expose only commercial catalog fields and preserve zero w
  assert.throws(()=>normalizePublishedPricing({...catalog,pricing:[{...catalog.pricing[0],currentPrice:null}]}));
  assert.throws(()=>normalizePublishedPricing({...catalog,pricing:[catalog.pricing[0],catalog.pricing[0]]}));
 });
+test('published compositions attach minutes, margin, other costs and supplies; the skin club keeps its composition without a price',()=>{
+ const bundle='var D={procedureCatalog:[{sourceRow:5,name:"Botox"},{sourceRow:27,name:"Clube da pele"}],procedureCosts:[{sourceIndex:1,sourceRow:9,name:"Botox",excelExpectedTotal:1.28,items:[{sourceRow:11,material:"Gase",unit:"Unidades",quantity:10,excelExpectedCost:0.64},{sourceRow:12,material:"Álcool",unit:"ml",quantity:0,excelExpectedCost:0}]},{sourceIndex:22,sourceRow:534,name:"Clube da pele",excelExpectedTotal:687.12,items:[{sourceRow:536,material:"Cartucho",unit:"Unidades",quantity:6,excelExpectedCost:149.94},{sourceRow:537,material:"PDRN",unit:"sessões",quantity:6,excelExpectedCost:537.18}]}],pricing:[{sourceRow:9,name:"Botox",currentPrice:990,minutes:60,profitMargin:0.4,fixedCommission:0}]};';
+ const result=normalizePublishedPricing(extractPublishedPricing(bundle));
+ assert.equal(result.items.length,2);
+ const botox=result.items[0];
+ assert.equal(botox.minutes,60);assert.equal(botox.marginPercent,40);assert.equal(botox.otherCostsCents,0);
+ assert.equal(botox.insumos.length,1);assert.equal(botox.insumos[0].name,'Gase');assert.equal(botox.insumos[0].unitCostCents,6.4);
+ const clube=result.items[1];
+ assert.equal(clube.name,'Clube da pele');assert.equal(clube.price,null);assert.equal(clube.insumos.length,2);
+ assert.equal(clube.insumos[0].unitCostCents,2499);assert.equal(clube.insumos[1].unitCostCents,8953);
+ assert(!JSON.stringify(result).includes('excelExpected'));
+ assert.throws(()=>normalizePublishedPricing({procedureCatalog:[{sourceRow:5,name:'Botox'}],pricing:[{sourceRow:9,name:'Botox',currentPrice:990,minutes:0}]}));
+});
 test('only unambiguous follow-up categories are assigned to catalog entries',()=>{
  for(const [name,key]of [['Preenchimento','filler'],['Botox area pequena','botox'],['Bioestimulador radiesse','biostimulator'],['Microagulhamento','microneedling'],['Peeling comum','peeling'],['Capilar','hair'],['Peim','other'],['Lipo enzimática','other'],['Fotobiomodulação','other'],['Protocolo perioral','other']])assert.equal(pricingProcedureKey(name),key);
 });

@@ -1,0 +1,145 @@
+/* Direção visual "Moderno e vivo" (escolha da Geane, 2026-12-09).
+   Substitui o visual Luxury: azul da clínica #273454 forte como destaque,
+   verde-água #0ea5a4 / #2dd4bf e coral #ff6b5e de apoio, cantos bem
+   arredondados, cores vivas por fase/status. Só visual — nada muda de
+   estrutura, nomes ou comportamento. Carrega por último no index.html.
+   As regras claras usam body:not(.luxury-dark) para não apagar o tema
+   escuro; o bloco escuro no fim só reponta o acento champagne→verde-água. */
+:root{
+ --teal:#0ea5a4; --teal-bright:#2dd4bf; --teal-deep:#0b7c7b; --teal-soft:#e6f7f5;
+ --coral:#ff6b5e; --coral-deep:#e05244; --coral-soft:#ffe4e1;
+ --vivid-green:#22c55e;
+ /* O acento champagne do Luxury vira verde-água; o azul-marinho da
+    clínica vira o destaque principal. */
+ --champagne:#0ea5a4; --champagne-deep:#0b7c7b; --champagne-light:#e6f7f5;
+ --rose:#0ea5a4; --rose-deep:#0b7c7b; --rose-light:#e6f7f5;
+ --navy:#273454; --navy-deep:#1b2540; --navy-soft:#e6f7f5;
+ --brand:#273454; --brand-deep:#1b2540; --brand-soft:#e6f7f5; --brand-focus:#273454;
+ --bg:#edf3f7; --paper:#fff; --ink:#1c2433; --muted:#667085; --line:#e3e9ef;
+ --success:#15803d; --success-bg:#dcfce7;
+ --warning:#c2410c; --warning-bg:#ffedd5;
+ --danger:#dc2626; --danger-bg:#fee2e2;
+ --green:#273454; --green-light:#e6f7f5;
+}
+body:not(.luxury-dark){background:#edf3f7;color:#1c2433;font-size:15px}
+body:not(.luxury-dark) ::selection{background:#c8f0ec}
+
+/* ---- Sidebar azul-marinho, item ativo branco ---- */
+body:not(.luxury-dark) .sidebar{background:#273454;border-right:0}
+body:not(.luxury-dark) .brand>div{color:#fff}
+body:not(.luxury-dark) .brand>div span{color:#aeb9d4}
+body:not(.luxury-dark) .brand .brand-mark{background:#2dd4bf;color:#0b2e2a;border-radius:14px}
+body:not(.luxury-dark) .nav-label{color:#8fa0bd}
+body:not(.luxury-dark) .sidebar .nav-item{color:#c3cde3;border-radius:14px}
+body:not(.luxury-dark) .sidebar .nav-item:hover{background:rgba(255,255,255,.08);color:#fff}
+body:not(.luxury-dark) .sidebar .nav-item.active{background:#fff;color:#273454;font-weight:800;box-shadow:none}
+body:not(.luxury-dark) .sidebar .nav-count{background:#ff6b5e;color:#fff}
+body:not(.luxury-dark) .sidebar-note>span{color:#2dd4bf}
+body:not(.luxury-dark) .sidebar-note strong{color:#fff}
+body:not(.luxury-dark) .sidebar-note p{color:#aeb9d4}
+body:not(.luxury-dark) .sidebar-user{color:#fff;border-top-color:rgba(255,255,255,.16)}
+body:not(.luxury-dark) .sidebar-user>div span{color:#aeb9d4}
+body:not(.luxury-dark) .workspace-signature strong{color:#fff}
+body:not(.luxury-dark) .sidebar .icon-btn{color:#c3cde3}
+body:not(.luxury-dark) .sidebar .icon-btn:hover{background:rgba(255,255,255,.08);color:#fff}
+
+/* ---- Topbar no mesmo fundo da página, sino branco com selo coral ---- */
+body:not(.luxury-dark) .topbar{background:#edf3f7;border-bottom:0}
+body:not(.luxury-dark) #alerts-bell{background:#fff;border:0;border-radius:14px;box-shadow:0 1px 3px rgba(16,30,54,.08)}
+body:not(.luxury-dark) #alerts-bell-count{background:#ff6b5e}
+body:not(.luxury-dark) .topbar .icon-btn{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(16,30,54,.08)}
+
+/* ---- Títulos em sans pesado, sem serifa ---- */
+body:not(.luxury-dark) h1,body:not(.luxury-dark) h2,body:not(.luxury-dark) h3,
+body:not(.luxury-dark) .page-heading h1,body:not(.luxury-dark) .grade-screen-head h1,
+body:not(.luxury-dark) .grade-agenda-head h1,body:not(.luxury-dark) .grade-modal h2,
+body:not(.luxury-dark) .grade-drawer-head h2,body:not(.luxury-dark) .login-form h2,
+body:not(.luxury-dark) .backup-card h2,body:not(.luxury-dark) .previous-version h3{font-family:var(--sans);font-weight:800;letter-spacing:-.3px}
+body:not(.luxury-dark) .page-heading h1{font-size:30px}
+body:not(.luxury-dark) .grade-screen-head h1{font-size:30px}
+
+/* ---- Botões: cantos 14px, primário azul-marinho ---- */
+body:not(.luxury-dark) .btn{border-radius:14px}
+body:not(.luxury-dark) .btn.primary{background:#273454;border-color:#273454}
+body:not(.luxury-dark) .btn.primary:hover{background:#1b2540}
+body:not(.luxury-dark) .btn.secondary{border-color:#e3e9ef}
+body:not(.luxury-dark) .btn.grade-hero-whats{background:#0ea5a4;border-color:#0ea5a4}
+body:not(.luxury-dark) .btn.grade-hero-whats:hover{background:#0b8f8e}
+body:not(.luxury-dark) .whatsapp-link{color:#0ea5a4}
+
+/* ---- Cartões: brancos, raio 22px, sombra suave ---- */
+body:not(.luxury-dark) .records-section,body:not(.luxury-dark) .backup-card,
+body:not(.luxury-dark) .day-panel,body:not(.luxury-dark) .rel-detail-section,
+body:not(.luxury-dark) .pricing-card,body:not(.luxury-dark) .pricing-basis,
+body:not(.luxury-dark) .pricing-simulator,body:not(.luxury-dark) .pricing-review,
+body:not(.luxury-dark) .avisos-group,body:not(.luxury-dark) .grade-agenda-card,
+body:not(.luxury-dark) .finance-card,body:not(.luxury-dark) .finance-metric,
+body:not(.luxury-dark) .finance-table-wrap,body:not(.luxury-dark) .finance-record,
+body:not(.luxury-dark) .stat,body:not(.luxury-dark) .rel-stat,
+body:not(.luxury-dark) .board-column,body:not(.luxury-dark) .source-tab,
+body:not(.luxury-dark) .campaign-column,body:not(.luxury-dark) .rel-club-card,
+body:not(.luxury-dark) .grade-modal,body:not(.luxury-dark) .metrics-personalize{border-radius:22px;box-shadow:0 2px 8px rgba(16,30,54,.06)}
+body:not(.luxury-dark) .board-card,body:not(.luxury-dark) .grade-event{border-radius:14px}
+body:not(.luxury-dark) .field input,body:not(.luxury-dark) .field textarea,
+body:not(.luxury-dark) .field select,body:not(.luxury-dark) .search-box,
+body:not(.luxury-dark) select{border-radius:12px}
+
+/* ---- Contadores do Início: faixa colorida no topo (azul, verde-água, coral, verde) ---- */
+body:not(.luxury-dark) .stats .stat{background:#fff;border-top:4px solid #273454}
+body:not(.luxury-dark) .stats .stat:nth-child(2){border-top-color:#0ea5a4}
+body:not(.luxury-dark) .stats .stat:nth-child(3){border-top-color:#ff6b5e}
+body:not(.luxury-dark) .stats .stat:nth-child(4){border-top-color:#22c55e}
+body:not(.luxury-dark) .stats .stat .stat-top{font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+body:not(.luxury-dark) .stats .stat .stat-value{font-weight:800}
+
+/* ---- Selos em pílula, cores vivas ---- */
+body:not(.luxury-dark) .status-badge{border-radius:999px;font-weight:700;padding:4px 10px}
+body:not(.luxury-dark) .status-badge.done{background:#dcfce7;color:#15803d}
+body:not(.luxury-dark) .status-badge.progress{background:#ffedd5;color:#c2410c}
+body:not(.luxury-dark) .status-badge.pending{background:#e8eef3;color:#475569}
+body:not(.luxury-dark) .avisos-item[data-severity="alta"] .avisos-severity{background:#ffe4e1;color:#b91c1c}
+body:not(.luxury-dark) .avisos-item[data-severity="media"] .avisos-severity{background:#ffedd5;color:#c2410c}
+body:not(.luxury-dark) .avisos-item[data-severity="info"] .avisos-severity{background:#e6f7f5;color:#0b7c7b}
+body:not(.luxury-dark) .grade-today-seal{background:#273454}
+body:not(.luxury-dark) .grade-notif-seal{background:#e6f7f5;color:#0b7c7b}
+
+/* ---- Herói do Início: gradiente azul-marinho → verde-água ---- */
+body:not(.luxury-dark) .grade-hero{border-radius:22px;background:linear-gradient(120deg,#273454 0%,#0f5e5b 55%,#0ea5a4 100%)}
+
+/* ---- Progresso, funil e gráficos: gradiente azul → verde-água ---- */
+body:not(.luxury-dark) .goal-progress>span{background:linear-gradient(90deg,#273454,#0ea5a4)}
+body:not(.luxury-dark) .lux-funnel-bar>span{background:linear-gradient(90deg,#0ea5a4,#273454)}
+body:not(.luxury-dark) .lux-chart-month svg .lux-sales{fill:#0ea5a4}
+body:not(.luxury-dark) .finance-chart-legend .lux-sales-legend::before{background:#0ea5a4}
+body:not(.luxury-dark) .rel-session-progress::-webkit-progress-value{background:#0ea5a4}
+body:not(.luxury-dark) .rel-session-progress::-moz-progress-bar{background:#0ea5a4}
+body:not(.luxury-dark) .drill-card:hover,body:not(.luxury-dark) .day-counter:hover{outline-color:#0ea5a4}
+body:not(.luxury-dark) .drill-panel{border-color:#0ea5a4}
+body:not(.luxury-dark) .drill-list button:hover{border-color:#0ea5a4}
+body:not(.luxury-dark) .analytics-answer{border-left-color:#0ea5a4;background:#e6f7f5}
+body:not(.luxury-dark) .pricing-badge{background:#e6f7f5;color:#0b7c7b}
+body:not(.luxury-dark) .text-button{color:#0b7c7b}
+body:not(.luxury-dark) .text-button:hover{color:#273454}
+body:not(.luxury-dark) .page-heading .eyebrow,body:not(.luxury-dark) .grade-agenda-eyebrow,
+body:not(.luxury-dark) .grade-modal-eyebrow,body:not(.luxury-dark) .grade-drawer-head .eyebrow{color:#0ea5a4}
+body:not(.luxury-dark) .grade-month-count{color:#0ea5a4}
+body:not(.luxury-dark) #alerts-bell:hover{border-color:#0ea5a4}
+body:not(.luxury-dark) .dashboard-env button[aria-pressed="true"]{background:#273454}
+body:not(.luxury-dark) .grade-agenda-card .routine-segments button[aria-pressed="true"],
+body:not(.luxury-dark) .gestao-tabs button[aria-pressed="true"]{color:#273454}
+body:not(.luxury-dark) .grade-patient-avatar{background:#e6f7f5;color:#0b7c7b}
+
+/* ---- Tema escuro: só o acento champagne vira verde-água ---- */
+body.luxury-dark{
+ --champagne:#2dd4bf; --champagne-deep:#5eead4; --champagne-light:#134e4a;
+ --rose:#2dd4bf; --rose-deep:#5eead4; --rose-light:#134e4a;
+}
+body.luxury-dark .brand .brand-mark{background:#2dd4bf;color:#0b2e2a}
+body.luxury-dark .sidebar .nav-item.active{box-shadow:inset 3px 0 0 #2dd4bf}
+body.luxury-dark .grade-today-seal{background:#2dd4bf;color:#0b2e2a}
+body.luxury-dark .btn.primary{background:#2dd4bf;border-color:#2dd4bf;color:#0b2e2a}
+body.luxury-dark .btn.primary:hover{background:#5eead4}
+
+/* Ficha em abas: o selo "Pago — a executar" salta aos olhos. */
+.chart-execution-paid p>strong{background:#ff6b5e;color:#fff;border-radius:999px;padding:3px 10px}
+.chart-contract-chip.contratado,.chart-status.contracted{background:#0ea5a4;color:#fff;border-color:#0ea5a4}

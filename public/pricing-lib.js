@@ -114,18 +114,53 @@ export function suppliesCostCents(supplies) {
 // Cadência por procedimento (definição da Geane): quando mandar as mensagens
 // pós-procedimento, quando avisar que venceu, qual a data de retorno e quando
 // marcar a nova sessão. Tudo opcional; ausente significa "vale o padrão da régua".
+// Cada etapa pós-procedimento pode ter detalhe próprio em `passos`: o dia, a
+// finalidade e o texto da mensagem. Quando há passos, os dias deles passam a
+// ser os dias das mensagens (fonte única — `posDias` é derivado dos passos).
+export const CADENCE_PURPOSES = ['assistencial', 'acompanhamento', 'manutencao', 'comercial', 'relacionamento'];
+export function normalizeCadenceSteps(value) {
+  if (value == null) return null;
+  if (!Array.isArray(value) || value.length === 0 || value.length > 12) fail('Informe de 1 a 12 etapas para as mensagens pós-procedimento.');
+  const steps = value.map(item => {
+    if (!own(item)) fail('Confira as etapas da cadência.');
+    const dias = Number(item.dias ?? item.offset_days ?? item.days);
+    if (!Number.isInteger(dias) || dias < 0 || dias > 365) fail('Confira os dias das etapas da cadência (0 a 365).');
+    const finalidade = item.finalidade ?? item.purpose ?? null;
+    if (finalidade != null && !CADENCE_PURPOSES.includes(finalidade)) fail('Confira a finalidade da etapa da cadência.');
+    const mensagem = typeof item.mensagem === 'string' ? item.mensagem.trim() : typeof item.message === 'string' ? item.message.trim() : '';
+    if (mensagem.length > 2000) fail('A mensagem da etapa pode ter no máximo 2000 caracteres.');
+    return { dias, finalidade: finalidade ?? null, mensagem: mensagem || null };
+  });
+  const seen = new Set();
+  for (const step of steps) {
+    if (seen.has(step.dias)) fail('Não repita o mesmo dia em duas etapas da cadência.');
+    seen.add(step.dias);
+  }
+  return steps.sort((a, b) => a.dias - b.dias);
+}
+export function cadenceStepFor(cadence, offset) {
+  const days = Number(offset);
+  if (!Number.isInteger(days) || !Array.isArray(cadence?.passos)) return null;
+  return cadence.passos.find(step => step.dias === days) ?? null;
+}
 export function normalizeProcedureCadence(value) {
   if (value == null) return null;
   if (!own(value)) fail('Confira a cadência do procedimento.');
   let posDias = null;
-  const days = value.posDias ?? value.postDays ?? null;
-  if (days != null) {
-    if (!Array.isArray(days) || days.length === 0 || days.length > 12) fail('Informe de 1 a 12 dias para as mensagens pós-procedimento.');
-    posDias = [...new Set(days.map(item => {
-      const number = Number(item);
-      if (!Number.isInteger(number) || number < 0 || number > 365) fail('Confira os dias das mensagens pós-procedimento (0 a 365).');
-      return number;
-    }))].sort((a, b) => a - b);
+  const passos = normalizeCadenceSteps(value.passos ?? value.steps ?? null);
+  if (passos) {
+    // Fonte única: os dias das mensagens são os dias dos passos.
+    posDias = passos.map(step => step.dias);
+  } else {
+    const days = value.posDias ?? value.postDays ?? null;
+    if (days != null) {
+      if (!Array.isArray(days) || days.length === 0 || days.length > 12) fail('Informe de 1 a 12 dias para as mensagens pós-procedimento.');
+      posDias = [...new Set(days.map(item => {
+        const number = Number(item);
+        if (!Number.isInteger(number) || number < 0 || number > 365) fail('Confira os dias das mensagens pós-procedimento (0 a 365).');
+        return number;
+      }))].sort((a, b) => a - b);
+    }
   }
   const optionalDays = key => {
     const raw = value[key];
@@ -138,7 +173,7 @@ export function normalizeProcedureCadence(value) {
   const retornoDias = optionalDays('retornoDias');
   const novaSessaoDias = optionalDays('novaSessaoDias');
   if (posDias === null && avisoVencimentoDias === null && retornoDias === null && novaSessaoDias === null) return null;
-  return { posDias, avisoVencimentoDias, retornoDias, novaSessaoDias };
+  return { posDias, avisoVencimentoDias, retornoDias, novaSessaoDias, passos };
 }
 
 export function cadenceOverrideForCatalog(items, procedureKey) {

@@ -76,7 +76,7 @@ async function procedureSetup(t){
 test('new procedure shows the payment questions at once, reuses the last method, and sends installments with the first due date',async t=>{
  const x=await procedureSetup(t);
  x.click('[data-rel-patient="'+ids.ana+'"]');await x.settle();
- x.click('[data-rel-detail-tab="care"]');
+ x.click('[data-rel-detail-tab="execucao"]');
  x.click('[data-rel-procedure]');
  const form=x.d.querySelector('#rel-procedure-form');assert(form);
  assert.equal(x.d.querySelector('#rel-procedure-receipt').hidden,false);

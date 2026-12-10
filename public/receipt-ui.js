@@ -33,20 +33,20 @@
   const configured=(settings.methods||[]).filter(method=>method.active&&(allowRecurring||method.type!=='credit'||method.collection!=='recurring')),legacy=Boolean(options.legacy&&!plan),gross=data.gross??options.defaultGross??'',net=data.net??(gross===''?'':gross),methods=[...new Set(['Pix','Dinheiro','Cartão de débito','Cartão de crédito','Transferência','Boleto','Outro',...(options.paymentMethods||[]),...configured.map(method=>method.name),...(data.paymentMethod?[data.paymentMethod]:[])])];
   const confirmed=Object.keys(plan?.confirmations||{}).length>0;
   const correction=confirmed&&options.allowCorrection===true&&plan.mode==='immediate';
-  return `<fieldset class="receipt-form wide" data-receipt-form data-payment-settings="${esc(JSON.stringify(settings))}" data-payment-snapshot="${esc(JSON.stringify(data.paymentSnapshot||null))}" data-legacy="${legacy}" data-new-receipt="${!plan}" data-confirmed="${Object.keys(plan?.confirmations||{}).length>0}"><legend>Forma e calendário de recebimento</legend>${legacy?'<label class="finance-check receipt-configure"><input type="checkbox" name="configureReceipt"> Atualizar forma e calendário deste lançamento</label><p data-receipt-legacy-note class="finance-help">Lançamento histórico preservado. Ative a opção para alterar valores ou a forma de recebimento.</p>':''}${correction?'<label class="finance-check receipt-configure"><input type="checkbox" name="correctReceipt"> Corrigir dados deste recebimento</label><p class="finance-help">Ao salvar a correção, o caixa usa os dados atualizados. A versão anterior fica no histórico.</p>':confirmed?'<p class="finance-help">Consulte o registro de origem para corrigir os recebimentos confirmados.</p>':''}<div class="receipt-fields" data-receipt-fields ${legacy?'hidden':''}>
+  return `<fieldset class="receipt-form wide" data-receipt-form data-payment-settings="${esc(JSON.stringify(settings))}" data-payment-snapshot="${esc(JSON.stringify(data.paymentSnapshot||null))}" data-legacy="${legacy}" data-new-receipt="${!plan}" data-confirmed="${Object.keys(plan?.confirmations||{}).length>0}"><legend>Forma e calendário de recebimento</legend>${legacy?'<label class="finance-check receipt-configure"><input type="checkbox" name="configureReceipt"> Atualizar forma e calendário deste lançamento</label>':''}${correction?'<label class="finance-check receipt-configure"><input type="checkbox" name="correctReceipt"> Corrigir dados deste recebimento</label>':''}<div class="receipt-fields" data-receipt-fields ${legacy?'hidden':''}>
    ${configured.length?field('Opção cadastrada com banco e taxa',`<select name="configuredPaymentMethod"><option value="">Informar condições manualmente</option>${configured.map(method=>`<option value="${esc(method.id)}" ${data.paymentSnapshot?.methodId===method.id?'selected':''}>${esc(method.name)}</option>`).join('')}</select>`):''}
    ${field('Forma de recebimento *',`<select name="paymentMethod" required><option value="">Escolha a forma de recebimento</option>${methods.map(method=>`<option value="${esc(method)}" ${method===data.paymentMethod?'selected':''}>${esc(method)}</option>`).join('')}</select>`)}
    ${field('Data da compra ou pagamento *',dayInput('date',data.date||today(),'required'))}
    <div class="receipt-credit wide" data-receipt-credit>${field('Recebimento do crédito *',`<select name="receiptMode" required><option value="">Escolha uma opção</option><option value="advance" ${plan?.mode==='advance'?'selected':''}>Antecipado · total líquido em uma entrada</option><option value="monthly" ${plan?.mode==='monthly'?'selected':''}>Sem antecipar · parcelas mensais</option>${allowRecurring?`<option value="recurring" ${plan?.mode==='recurring'?'selected':''}>Cartão recorrente · aprovação mensal</option>`:''}</select>`)}${field('Número de parcelas ou cobranças *',`<input name="receiptInstallments" type="number" min="1" max="1200" step="1" inputmode="numeric" value="${esc(plan?.installments??1)}" required>`)}</div>
    <div class="receipt-card wide" data-receipt-card>${field('Bandeira do cartão',`<select name="cardBrand"><option value="">Não informada</option>${['Visa','Mastercard','Elo','American Express','Hipercard','Outra'].map(brand=>`<option value="${esc(brand)}" ${data.cardBrand===brand?'selected':''}>${esc(brand)}</option>`).join('')}</select>`,'Opcional. A bandeira aparece no recebimento e no relatório.')}${field('Código de autorização',`<input name="cardAuthorization" type="text" maxlength="40" value="${esc(data.cardAuthorization||'')}" placeholder="Ex.: 123456">`,'Opcional. O código da maquininha, para conferir com a operadora.')}</div>
-   ${allowPatientInstallments?`<div class="receipt-installments wide" data-receipt-installments>${field('Quantidade de parcelas',`<input name="patientInstallments" type="number" min="1" max="120" step="1" inputmode="numeric" value="${esc(data.installmentCount??1)}" required>`,'Para Pix, boleto ou dinheiro parcelado. Deixe 1 para pagamento à vista.')}${field('Primeiro vencimento',dayInput('patientFirstDueOn',data.installmentFirstDueOn||data.date||today()),'Data da primeira parcela. As demais vencem mensalmente.')}</div>`:''}
+   ${allowPatientInstallments?`<div class="receipt-installments wide" data-receipt-installments>${field('Quantidade de parcelas',`<input name="patientInstallments" type="number" min="1" max="120" step="1" inputmode="numeric" value="${esc(data.installmentCount??1)}" required>`)}${field('Primeiro vencimento',dayInput('patientFirstDueOn',data.installmentFirstDueOn||data.date||today()))}</div>`:''}
    <div data-receipt-forecast>${field('Primeira previsão de repasse',dayInput('receiptFirstDueOn',plan?.firstDueOn),'Opcional. Informe a data da operadora para substituir a previsão padrão.')}</div>
    <div data-receipt-first-charge hidden>${field('Primeira cobrança recorrente',dayInput('receiptFirstChargeOn',plan?.calendar?.[0]?.chargeOn,'disabled'),'Opcional. Se vazio, usa a data da compra.')}</div>
    ${field('Valor bruto da transação (R$) *',number('gross',gross,'required'))}
    ${field('Valor líquido total (R$) *',number('net',net,'required'),'Total que a clínica recebe após os descontos.')}
    <label class="finance-check wide"><input name="manualFee" type="checkbox" ${data.feeOverride!==null&&data.feeOverride!==undefined?'checked':''}> Informar o desconto/taxa em reais</label>
-   <div data-receipt-fee-field>${field('Desconto/taxa total (R$)',number('feeOverride',data.feeOverride),'O líquido será calculado pelo bruto menos essa taxa.')}</div>
-   ${field('Taxa descontada',`<output data-receipt-fee>—</output>`,'Mesmo cálculo atual: bruto menos líquido.')}
+   <div data-receipt-fee-field>${field('Desconto/taxa total (R$)',number('feeOverride',data.feeOverride))}</div>
+   ${field('Taxa descontada',`<output data-receipt-fee>—</output>`)}
    <div class="receipt-immediate wide" data-receipt-immediate>${field('O dinheiro já entrou no caixa? *',`<select name="receiptReceived"><option value="pending" ${!plan?.confirmations?.['1']?'selected':''}>Ainda não · a receber</option><option value="received" ${plan?.confirmations?.['1']?'selected':''}>Sim · recebimento confirmado</option></select>`)}${field('Data real de entrada no caixa',dayInput('receiptReceivedOn',plan?.confirmations?.['1']||data.date||today(),`max="${today()}"`))}</div>
    <div class="receipt-preview wide" data-receipt-preview aria-live="polite"></div>
    ${allowSplit?`<label class="finance-check wide"><input type="checkbox" name="splitPayment"> Pagamento combinado · dividir em duas formas</label><div class="receipt-split wide" data-receipt-split hidden>${splitPart('1. Primeira forma',data.paymentMethod||'Pix')}${splitPart('2. Segunda forma','Cartão de crédito')}<output data-receipt-split-total aria-live="polite"></output></div>`:''}
@@ -204,7 +204,6 @@
    </div></form>`}`;
   }
   function renderSettlement(receipt){
-   if(recurring&&receipt.chargeStatus!=='approved')return '<p class="finance-help">O repasse fica disponível após a aprovação da cobrança.</p>';
    const expectedNet=receipt.expectedNet!==undefined?receipt.expectedNet:receipt.net,receivedNet=receipt.receivedNet??(receipt.receivedOn?receipt.net:null);
    const expectedFee=receipt.expectedFee!==undefined?receipt.expectedFee:receipt.fee,actualFee=receipt.actualFee??(receipt.receivedOn?receipt.fee:null);
    const difference=expectedNet!=null&&receivedNet!=null?Math.round((receivedNet-expectedNet)*100)/100:null;
@@ -219,7 +218,6 @@
     </div></form>${bankCorrections&&receipt.receivedOn?`<button type="button" class="finance-link" data-fin-bank-unconfirm="${esc(row.id)}" data-number="${receipt.number}">Desmarcar recebimento bancário</button>`:''}`;
   }
   return `<p><strong>${esc(data.patient||'')}</strong>${data.patient?' · ':''}${esc(data.procedure||'Compra no cartão')} · ${money(data.gross)} em ${row.receipts.length} ${recurring?'cobranças':'repasses'}</p>${data.cardBrand||data.cardAuthorization?`<p>${[data.cardBrand,data.cardAuthorization?'aut. '+data.cardAuthorization:''].filter(Boolean).join(' · ')}</p>`:''}
-   <p class="finance-help">${recurring?'Atualize a situação de cada cobrança conforme a operadora. Uma cobrança aprovada libera seu valor bruto para a paciente. ':''}Confirme cada depósito após conferir o extrato. Repasse pendente é da operadora do cartão.</p>
    ${cancelled?'<p>Venda cancelada. Os repasses já aprovados ficam disponíveis para conferência.</p>':`<form data-card-purchase><div class="finance-form-grid">${field('Data da compra',dayInput('purchaseOn',data.date,`required max="${today()}"`))}<button type="submit" class="btn secondary">Salvar data da compra</button></div></form>`}
    <div class="receipt-schedule">${row.receipts.map(receipt=>`<details ${Number(focusNumber)===receipt.number?'open':''}><summary><strong>${receipt.number}ª ${recurring?'cobrança':'parcela'} · ${money(receipt.gross)}</strong> · ${recurring?chargeLabels[receipt.chargeStatus]+' · ':''}${receipt.advance?'Antecipada · ':''}${receipt.receivedOn?'Depósito confirmado':!recurring||receipt.chargeStatus==='approved'?'Repasse pendente':'Aguardando aprovação'}</summary>
     ${renderCharge(receipt)}${renderSettlement(receipt)}</details>`).join('')}</div>`;
@@ -254,5 +252,82 @@
    });
   }
  }
- window.GeaneReceiptUI={render,bind,read,isCredit,today,money,escape:esc,setPaymentSettings,renderCardSettlements,bindCardSettlements};
+ function installmentValueChanges(data){
+  if(!Array.isArray(data?.installmentValueChanges))return [];
+  return [...data.installmentValueChanges].filter(change=>change&&typeof change==='object'&&Number.isInteger(change.fromNumber)&&change.fromNumber>=1&&typeof change.value==='number'&&change.value>0).sort((a,b)=>a.fromNumber-b.fromNumber);
+ }
+ function installmentValueAt(data,number){
+  if(data?.schedule==='monthly'&&Array.isArray(data.installmentAmounts)&&data.installmentAmounts[number-1]!==undefined)return data.installmentAmounts[number-1];
+  const changes=installmentValueChanges(data);
+  let value=null;
+  for(const change of changes)if(change.fromNumber<=number)value=change.value;
+  if(value!==null)return value;
+  const count=Number(data?.installments),total=Number(data?.total),down=Number(data?.downPayment||0);
+  if(!Number.isInteger(count)||count<1||!Number.isFinite(total))return null;
+  if(changes.length){
+   const first=changes[0].fromNumber,baseCount=first-1;
+   if(baseCount<=0)return null;
+   let changedSum=0;
+   for(let n=first;n<=count;n++){let changed=null;for(const change of changes)if(change.fromNumber<=n)changed=change.value;changedSum+=changed||0;}
+   const basePrincipal=Math.round((total-down-changedSum)*100)/100;
+   if(basePrincipal<=0)return null;
+   const cents=Math.round(basePrincipal*100);
+   return (Math.floor(cents/baseCount)+(number-1<cents%baseCount?1:0))/100;
+  }
+  if(data?.installmentValueOverride!==null&&data?.installmentValueOverride!==undefined&&data.installmentValueOverride!=='')return Number(data.installmentValueOverride);
+  const cents=Math.round((total-down)*100);
+  return (Math.floor(cents/count)+(number-1<cents%count?1:0))/100;
+ }
+ function installmentBaseValue(data){
+  const changes=installmentValueChanges(data);
+  if(changes.length)return installmentValueAt(data,1);
+  const count=Number(data?.installments),total=Number(data?.total),down=Number(data?.downPayment||0);
+  if(!Number.isInteger(count)||count<1||!Number.isFinite(total))return null;
+  const cents=Math.round((total-down)*100);
+  return (Math.floor(cents/count)+(0<cents%count?1:0))/100;
+ }
+ function installmentScheduleTotalsWithBase(data,baseValue){
+  const count=Number(data?.installments),paid=Number(data?.paidCount||0),down=Number(data?.downPayment||0);
+  if(!Number.isInteger(count)||count<1||baseValue===null||baseValue===undefined)return null;
+  const changes=installmentValueChanges(data);
+  const valueAt=number=>{let value=null;for(const change of changes)if(change.fromNumber<=number)value=change.value;return value!==null?value:baseValue;};
+  let paidSum=down,total=down;
+  for(let n=1;n<=count;n++){const value=valueAt(n);if(value===null||value===undefined)return null;total+=value;if(n<=paid)paidSum+=value;}
+  const round=value=>Math.round(value*100)/100;
+  return {total:round(total),paid:round(paidSum),balance:round(total-paidSum),nextAmount:paid>=count?null:valueAt(paid+1),nextNumber:paid>=count?null:paid+1};
+ }
+ function installmentScheduleTotals(data){
+  const count=Number(data?.installments),paid=Number(data?.paidCount||0),down=Number(data?.downPayment||0);
+  if(!Number.isInteger(count)||count<1)return null;
+  let paidSum=down,total=down;
+  for(let n=1;n<=count;n++){const value=installmentValueAt(data,n);if(value===null)return null;total+=value;if(n<=paid)paidSum+=value;}
+  const round=value=>Math.round(value*100)/100;
+  return {total:round(total),paid:round(paidSum),balance:round(total-paidSum),nextAmount:paid>=count?null:installmentValueAt(data,paid+1),nextNumber:paid>=count?null:paid+1};
+ }
+ /** Aviso de confirmação antes de aplicar uma mudança de alto impacto:
+  * resumo antes → depois, só aplicando depois que ela confirmar. */
+ let confirmDialog=null;
+ function confirmImpact({title='Confirmar alteração',intro='Tem certeza que deseja aplicar esta alteração?',lines=[],okLabel='Confirmar alteração'}){
+  return new Promise(resolve=>{
+   if(!confirmDialog){confirmDialog=document.createElement('dialog');confirmDialog.className='confirm-dialog';document.body.append(confirmDialog);}
+   let settled=false;
+   const previous=document.activeElement;
+   const finish=value=>{if(settled)return;settled=true;confirmDialog.removeEventListener('close',onClose);if(confirmDialog.open)confirmDialog.close();if(previous&&previous.focus)previous.focus({preventScroll:true});resolve(value);};
+   const onClose=()=>finish(false);
+   confirmDialog.addEventListener('close',onClose);
+   confirmDialog.innerHTML=`<p><strong>${esc(title)}</strong></p><p>${esc(intro)}</p>${lines.length?`<dl class="confirm-impact-lines">${lines.map(line=>`<div><dt>${esc(line.label)}</dt><dd>${esc(line.from)} → ${esc(line.to)}</dd></div>`).join('')}</dl>`:''}<div class="confirm-dialog-actions"><button type="button" class="btn secondary" data-confirm-cancel>Voltar</button><button type="button" class="btn primary" data-confirm-ok>${esc(okLabel)}</button></div>`;
+   confirmDialog.querySelector('[data-confirm-ok]').addEventListener('click',()=>finish(true));
+   confirmDialog.querySelector('[data-confirm-cancel]').addEventListener('click',()=>finish(false));
+   if(!confirmDialog.open)confirmDialog.showModal();
+   confirmDialog.querySelector('[data-confirm-ok]').focus();
+  });
+ }
+ function termHistoryMarkup(entries){
+  if(!Array.isArray(entries)||!entries.length)return '<p>Nenhuma alteração registrada neste parcelamento.</p>';
+  const fmtDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):value||'—';
+  const fmtWhen=entry=>{const at=typeof entry.at==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(entry.at)?entry.at:null;return at?fmtDay(at.slice(0,10))+' às '+at.slice(11,16):fmtDay(entry.on);};
+  return '<ol class="term-history-list">'+[...entries].reverse().map(entry=>`<li><p><strong>${esc(entry.byName||'Equipe')}</strong> · ${esc(fmtWhen(entry))}</p><ul>${(entry.changes||[]).map(change=>`<li>${esc(change.label)}: ${esc(change.from)} → ${esc(change.to)}</li>`).join('')}</ul></li>`).join('')+'</ol>';
+ }
+
+ window.GeaneReceiptUI={render,bind,read,isCredit,today,money,escape:esc,setPaymentSettings,renderCardSettlements,bindCardSettlements,installmentValueAt,installmentBaseValue,installmentScheduleTotals,installmentScheduleTotalsWithBase,confirmImpact,termHistoryMarkup};
 })();

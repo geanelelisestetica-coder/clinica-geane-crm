@@ -9,6 +9,33 @@ let sharedDataStale=false,syncRequested=false,syncBusy=false,syncTimer=null,load
 const controllers=()=>[dashboardUI,recoveryUI,relationshipUI,financeUI,campaignUI,settingsUI,pricingUI,avisosUI];
 const can=permission=>Boolean(workspaceState?.permissions?.[permission]);
 const relationshipViews=['relationship-patients','relationship-week','relationship-board','relationship-settings','relationship-clubs'];
+/* Gestão em abas (Métricas / Financeiro / Precificação): a última aba
+   escolhida fica salva e a Métricas abre por padrão. A visibilidade por
+   aba é CSS (grade-clinica.css, body[data-gestao-tab]) porque os módulos
+   voltam a mostrar suas seções ao repintar. */
+const GESTAO_TAB_KEY='geane-gestao-tab';
+const GESTAO_TABS=[['metricas','Métricas'],['financeiro','Financeiro'],['precificacao','Precificação']];
+function gestaoTab(){
+ try{const saved=localStorage.getItem(GESTAO_TAB_KEY);if(GESTAO_TABS.some(([value])=>value===saved))return saved;}catch{}
+ return 'metricas';
+}
+function applyGestaoTab(tab){
+ const value=GESTAO_TABS.some(([item])=>item===tab)?tab:'metricas';
+ try{localStorage.setItem(GESTAO_TAB_KEY,value);}catch{}
+ document.body.dataset.gestaoTab=value;
+ document.querySelectorAll('#gestao-tabs [data-gestao-tab]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.gestaoTab===value));});
+}
+function ensureGestaoTabs(){
+ let bar=$('gestao-tabs');
+ if(!bar){
+  bar=document.createElement('div');
+  bar.id='gestao-tabs';bar.className='gestao-tabs hidden';bar.setAttribute('role','group');bar.setAttribute('aria-label','Abas da Gestão');
+  bar.innerHTML=GESTAO_TABS.map(([value,label])=>`<button type="button" data-gestao-tab="${value}" aria-pressed="false">${label}</button>`).join('');
+  bar.addEventListener('click',event=>{const button=event.target.closest('[data-gestao-tab]');if(button)applyGestaoTab(button.dataset.gestaoTab);});
+  document.querySelector('.page-heading')?.after(bar);
+ }
+ return bar;
+}
 const routes=new Set(['dashboard','agenda','metrics','gestao','avisos',...relationshipViews,'finance','campaigns','settings','backup']);
 const oldRoutes={contacts:'relationship-patients',board:'relationship-board',archive:'relationship-patients',actions:'relationship-week',daily:'relationship-week',operations:'relationship-week',routine:'settings'};
 const routeFor=value=>routes.has(value)?value:oldRoutes[value]||'dashboard';
@@ -91,6 +118,8 @@ async function load(options={}){
 function render(){
  if(!workspaceState)return;if(view==='backup'&&!can('manage'))view='settings';for(const id of ['priority-dashboard','recovery-section','relationship-section','finance-section','campaign-section','clinic-settings-section','pricing-section','avisos-section'])$(id)?.classList.add('hidden');
  document.querySelector('.main')?.classList.remove('showing-priority-dashboard');document.querySelector('.page-heading')?.classList.toggle('hidden',['settings','agenda','metrics'].includes(view));for(const ui of controllers())ui?.render?.(view);
+ const gestaoBar=ensureGestaoTabs();gestaoBar.classList.toggle('hidden',view!=='gestao');
+ if(view==='gestao')applyGestaoTab(gestaoTab());else delete document.body.dataset.gestaoTab;
  if(view==='gestao'){$('page-title').textContent=$('breadcrumb').textContent='Gestão';$('page-subtitle').textContent='Financeiro, métricas e precificação da clínica.';}
  if(view==='avisos'){$('page-title').textContent=$('breadcrumb').textContent='Avisos';$('page-subtitle').textContent='Tarefas vencidas, confirmações de hoje, renovações e recebíveis.';}
  premiumUI?.afterRender?.(view);

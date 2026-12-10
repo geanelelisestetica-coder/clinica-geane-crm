@@ -49,6 +49,24 @@ test('partial and renegotiated installments unlock Botox only when the original 
  data=pay(data,480);assert.equal(botoxLinkedPaid({id:installmentId,kind:'installment',data}),4);assert.equal(botoxClubSummary([row(club)],[{id:installmentId,kind:'installment',data}]).unlocked,1);
 });
 
+test('mensalidade em aberto: a sessão do clube só é registrada com confirmação',()=>{
+ const entries=[row(plan(4))];
+ const locked=validateChartData('appointment',{title:'Botox do clube',scheduledOn:'2026-12-09',scheduledTime:'10:00',status:'completed',botoxClubId:clubId,botoxClubCycle:2});
+ assert.throws(()=>validateBotoxClubReferences(locked,{entries,personId}),/liberado quando completar/);
+ assert(validateBotoxClubReferences({...locked,confirmOpenInstallment:true},{entries,personId}));
+ // A confirmação não vale para ciclo inexistente nem sem vínculo do parcelamento.
+ assert.throws(()=>validateBotoxClubReferences({botoxClubId:clubId,botoxClubCycle:4,confirmOpenInstallment:true},{entries,personId}));
+ const linked={...plan(4),installmentId,linkedPaidBaseline:0};
+ assert.throws(()=>validateBotoxClubReferences({...locked,confirmOpenInstallment:true},{entries:[row(linked)],installments:[],personId}));
+ // A confirmação não marca pagamento: o resumo continua com 4 pagas.
+ assert.equal(botoxClubSummary([row(plan(4))]).paidCount,4);
+ // O sinal passa pela validação do agendamento e só vale como booleano.
+ const confirmed=validateChartData('appointment',{title:'Botox do clube',scheduledOn:'2026-12-09',scheduledTime:'10:00',status:'completed',botoxClubId:clubId,botoxClubCycle:2,confirmOpenInstallment:true});
+ assert.equal(confirmed.confirmOpenInstallment,true);
+ assert.equal(validateChartData('appointment',{title:'Botox do clube',scheduledOn:'2026-12-09',scheduledTime:'10:00',status:'completed',botoxClubId:clubId,botoxClubCycle:2}).confirmOpenInstallment,undefined);
+ assert.equal(validateChartData('appointment',{title:'Botox do clube',scheduledOn:'2026-12-09',scheduledTime:'10:00',status:'completed',botoxClubId:clubId,botoxClubCycle:2,confirmOpenInstallment:'sim'}).confirmOpenInstallment,undefined);
+});
+
 test('M6: o teto de 12 é o horizonte anual do clube, mesmo com parcelamento maior',()=>{
  const installmentId=randomUUID(),personId=randomUUID();
  const data={...plan(0),installmentId,linkedPaidBaseline:0};

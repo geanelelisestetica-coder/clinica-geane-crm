@@ -207,3 +207,36 @@ test('expense and monthly report CSV include recurring duration and the correct 
  assert.deepEqual(expense[0].slice(-3),['Recorrência','Duração','Ocorrência']);assert.deepEqual(expense[1].slice(-3),['Mensal','3 meses','2']);assert.equal(expense[1][0],'2026-11-30');assert.equal(expense[1][4],'A pagar');assert.deepEqual(report[1].slice(-3),['Mensal','3 meses','2']);
  const infinite=buildFinanceState([recurringExpense({recurrence:{mode:'infinite'}})],settings,{year:2027,month:1,today:'2026-10-31'});assert.deepEqual(parseCsv(financeCsv(infinite,'expense'))[1].slice(-3),['Mensal','Infinita','4']);
 });
+
+test('ajuste de condições registra no histórico quem alterou, quando e o que mudou',async()=>{
+ const plan={version:1,ownerAdjusted:true,baselineReceived:1450,paidCountAtPlanStart:11,allocationStart:1,entitlementPaymentStart:1,
+  payments:[{id:'pay-nov',receiptId:'rec-nov',amount:155,paidOn:'2026-11-17',allocations:[{entryId:'e11',amount:155}]}],
+  entries:[{id:'e12',number:12,dueOn:'2026-12-16',amount:135}],
+  closedSchedules:[{allocationStart:0,allocationEnd:1,entries:[{id:'e11',number:11,dueOn:'2026-11-16',amount:155}]}],
+  entitlementAmounts:[135],entitlementPaidBaseline:11,entitlementPaidCount:11,
+  originalTerms:{installments:12,paidCount:10,downPayment:0,firstDueOn:'2026-01-16',installmentValue:145,installmentNumberOffset:0}};
+ const original={saleDate:'2026-01-16',description:'Plano',total:1740,downPayment:0,installments:12,paidCount:11,firstDueOn:'2026-01-16',installmentValueOverride:155,collectionPlan:plan};
+ const root={id,kind:'installment',version:3,data:original,archived:false};
+ let saved;
+ const db=async(parts,...values)=>{const sql=parts.join('?');
+  if(sql.includes('finance_requests'))return [];
+  if(sql.includes('finance_items'))return [structuredClone(root)];
+  if(sql.includes('apply_finance_correction')){saved=JSON.parse(values[0]);return [{result:{id,version:4}}];}
+  throw Error('Consulta inesperada '+sql);};
+ const body={requestId:randomUUID(),id,version:3,kind:'installment',adjustTerms:true,
+  data:{...original,total:1800,installmentValueOverride:null,installmentValueChanges:[{fromNumber:7,value:155,on:'2026-07-01'}]}};
+ const result=await mutateFinance(db,'finance-save',body,{actorName:'Geane',actorId:'user-geane'});
+ assert.equal(result.result.version,4);
+ assert.equal(saved.main.data.total,1800);
+ assert.equal(saved.main.data.collectionPlan.baselineReceived,1490);
+ const history=saved.main.data.termHistory;
+ assert.equal(history.length,1);
+ assert.equal(history[0].byName,'Geane');
+ assert.equal(history[0].by,'user-geane');
+ assert.match(history[0].on,/^\d{4}-\d{2}-\d{2}$/);
+ assert.match(history[0].at,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+ const byField=field=>history[0].changes.find(change=>change.field===field);
+ assert.deepEqual(byField('total'),{field:'total',label:'Valor total',from:'R$ 1.740,00',to:'R$ 1.800,00'});
+ assert.deepEqual(byField('installmentValueChanges'),{field:'installmentValueChanges',label:'Mensalidade a partir da 7ª parcela',from:'R$ 145,00',to:'R$ 155,00'});
+ assert.deepEqual(byField('installmentValueOverride'),{field:'installmentValueOverride',label:'Valor por parcela',from:'R$ 155,00',to:'Dividido igualmente'});
+});

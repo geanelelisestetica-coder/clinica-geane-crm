@@ -23,6 +23,15 @@ table{font-size:12px}th{font-size:12px}.phone,.procedure-text{font-size:12px}.st
 .confirm-dialog{border:1px solid var(--line);border-radius:10px;padding:22px;max-width:440px;width:calc(100vw - 32px);color:var(--ink);font-size:14px;line-height:1.6}
 .confirm-dialog::backdrop{background:#27345455}
 .confirm-dialog-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
+.confirm-impact-lines{display:grid;gap:8px;margin:14px 0 0}
+.confirm-impact-lines div{display:grid;grid-template-columns:1fr auto;gap:4px 12px;border-top:1px solid var(--line);padding-top:8px}
+.confirm-impact-lines dt{color:var(--muted);font-size:13px}
+.confirm-impact-lines dd{margin:0;font-weight:600;text-align:right}
+.term-history-list{display:grid;gap:14px;margin:0;padding:0;list-style:none}
+.term-history-list>li{border-top:1px solid var(--line);padding-top:10px}
+.term-history-list>li:first-child{border-top:0;padding-top:0}
+.term-history-list p{margin:0 0 6px}
+.term-history-list ul{display:grid;gap:4px;margin:0;padding-left:18px}
 .toast{display:flex;align-items:center;gap:12px}
 .toast-dismiss{border:0;background:transparent;color:#fff;font-size:14px;line-height:1;padding:6px 8px;min-width:32px;min-height:32px;border-radius:6px}
 .toast-dismiss:focus-visible{outline:3px solid #fff;outline-offset:2px}

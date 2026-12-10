@@ -33,7 +33,7 @@
     for (const task of (input.tasks || []).filter(task => task.status === 'pending' && task.scheduled_on && task.scheduled_on < today)) {
       push({
         id: 'tarefa-vencida:' + task.id, kind: 'tarefa-vencida', severity: 'alta',
-        title: 'Tarefa vencida: ' + (task.step_label || task.step_key || 'contato'),
+        title: 'Tarefa vencida: ' + (task.display_name || task.step_label || task.step_key || 'contato'),
         detail: (task.patient_name ? task.patient_name + ' · ' : '') + 'prevista para ' + dateLabel(task.scheduled_on),
         personId: task.person_id, personName: task.patient_name || '', date: task.scheduled_on,
       });

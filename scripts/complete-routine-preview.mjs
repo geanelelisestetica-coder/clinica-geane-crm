@@ -51,7 +51,7 @@ const relation=()=>{
 const finances=(url=null)=>{
  const patients=relation().patients,projected=projectFinancialItems(items,{patients,procedures:db.procedures,contracts:entries.filter(row=>row.kind==='contract'),contextEntries:entries});
  const commercialRows=financeCommercialRows(projected,{entries,contracts:entries.filter(row=>row.kind==='contract'),quotes:db.quotes,patients,today});
- const state=buildFinanceState(projected,settings,{today,year:Number(url?.searchParams.get('year')||2026),month:Number(url?.searchParams.get('month')||11),reportFrom:url?.searchParams.get('reportFrom')??undefined,reportTo:url?.searchParams.get('reportTo')??undefined,commercialRows});
+ const state=buildFinanceState(projected,settings,{today,year:Number(url?.searchParams.get('year')||2026),month:Number(url?.searchParams.get('month')||11),commercialRows});
  return {...state,receivables:buildFinanceReceivables(state),patients,settingsVersion:paymentSettingsVersion};
 };
 const chart=(id=personId)=>{

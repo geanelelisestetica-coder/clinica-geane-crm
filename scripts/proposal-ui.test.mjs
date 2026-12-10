@@ -42,6 +42,13 @@ test('contracting uses the exact source item and allocated discount instead of c
  const entry={id:entryId,kind:'budget',version:2,data:{mode:'proposal',title:'Proposta de dois itens',status:'approved',presentedOn:'2026-11-01',discountType:'percent',discountValue:10,items:[oldLine({quantity:2,unitPrice:100}),oldLine({id:contractId,quantity:1,unitPrice:500})]}};const x=await setup(t,{entries:[entry]});assert.match(x.ui.render(),/Contratar/);assert.doesNotMatch(x.ui.render(),/Marcar como realizado/);x.ui.contract(entryId,itemId);assert.equal(x.contracts.length,1);assert.equal(x.contracts[0].proposal.id,entryId);assert.equal(x.contracts[0].item.id,itemId);assert.equal(x.contracts[0].quotedAmount,180);assert.equal(x.writes.length,0);
 });
 
+test('a contracted item is marked Contratado in the plan',async t=>{
+ const entry={id:entryId,kind:'budget',version:2,data:{mode:'proposal',title:'Proposta com item contratado',status:'approved',presentedOn:'2026-11-01',items:[oldLine({contractId}),oldLine({id:'61000000-0000-4000-8000-000000000005'})]}};
+ const x=await setup(t,{entries:[entry]});
+ assert.match(x.ui.render(),/Contratado/);
+ assert.match(x.ui.render(),/Abrir contratação/);
+});
+
 test('exact decimal totals stay stable and a stale submission retains the draft and request identity',async t=>{
  const x=await setup(t);x.ui.edit();const form=x.d.querySelector('#chart-proposal-form');await form._offerReady;x.change(form.querySelector('[data-offer-line] select'),'care');x.input(form.querySelector('[name="quantity"]'),'0.003');x.input(form.querySelector('[name="unitPrice"]'),'335');x.input(form.elements.discountValue,'10');assert.equal(form.querySelector('[data-proposal-subtotal]').textContent,'1.01');assert.equal(form.querySelector('[data-proposal-discount]').textContent,'0.10');assert.equal(form.querySelector('[data-proposal-total]').textContent,'0.91');x.input(form.elements.proposalNotes,'Rascunho a preservar');x.rejectSave(true);x.submit(form);x.submit(form);assert.equal(form.elements.proposalNotes.value,'Rascunho a preservar');assert.equal(x.writes[0].body.requestId,x.writes[1].body.requestId);assert.match(x.d.querySelector('#rel-editor-error').textContent,/outra janela/);
 });

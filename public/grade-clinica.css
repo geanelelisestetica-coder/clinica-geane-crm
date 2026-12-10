@@ -123,6 +123,19 @@ body:not([data-screen="dashboard"]) .page-heading h1{font:700 40px/1.1 var(--ser
 .grade-agenda-card .routine-segments button{border:0;background:transparent;padding:8px 16px;border-radius:99px;font-size:13px;color:var(--muted);cursor:pointer;min-height:36px}
 .grade-agenda-card .routine-segments button[aria-pressed="true"]{background:#fff;color:#152740;font-weight:700;box-shadow:0 1px 3px rgba(21,39,64,.15)}
 
+/* ---- Gestão: abas Métricas / Financeiro / Precificação ---- */
+.gestao-tabs{display:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:99px;background:#eef2f6;margin:0 0 16px;width:max-content;max-width:100%;position:sticky;top:70px;z-index:10}
+.gestao-tabs:not(.hidden){display:inline-flex}
+.gestao-tabs button{border:0;background:transparent;padding:8px 16px;border-radius:99px;font-size:13px;color:var(--muted);cursor:pointer;min-height:36px}
+.gestao-tabs button[aria-pressed="true"]{background:#fff;color:#152740;font-weight:700;box-shadow:0 1px 3px rgba(21,39,64,.15)}
+/* Cada aba mostra só a sua seção. Os módulos voltam a mostrar suas
+   seções ao repintar (tiram .hidden), então a visibilidade por aba é
+   controlada aqui por CSS. O atributo só existe na tela Gestão; ao sair
+   dela ele é removido e as telas avulsas voltam ao normal. */
+body[data-gestao-tab="metricas"] #finance-section,body[data-gestao-tab="metricas"] #pricing-section{display:none!important}
+body[data-gestao-tab="financeiro"] #priority-dashboard,body[data-gestao-tab="financeiro"] #pricing-section{display:none!important}
+body[data-gestao-tab="precificacao"] #priority-dashboard,body[data-gestao-tab="precificacao"] #finance-section{display:none!important}
+
 /* ---- Grade de horários: coluna de horários ~73px, linhas ~56px ----
    Posicionamento SEM estilos inline: a CSP de produção (style-src
    'self') bloqueia style="...", e sem ele os 7 dias empilhavam numa
@@ -312,6 +325,24 @@ body.grade-drawer-open{overflow:hidden}
 .pricing-calc-empty{font-size:13px;color:var(--muted);margin:10px 0 0}
 .pricing-review-flag{font-size:13px;font-weight:700;color:#8a2d47;margin:10px 0 0}
 .pricing-card>footer{margin-top:14px}
+/* Resumo da lista de procedimentos: o cartão inteiro é um botão que
+   abre o detalhe do procedimento. */
+.pricing-summary-open{display:block;width:100%;text-align:left;background:none;border:0;padding:0;cursor:pointer;font:inherit;color:inherit}
+.pricing-summary-title{display:block;font-size:16px;font-weight:700;color:var(--ink);margin-bottom:6px}
+.pricing-summary-title .pricing-badge{margin-left:6px;vertical-align:2px}
+.pricing-summary-meta{display:block;font-size:12px;color:var(--muted);margin-bottom:10px}
+.pricing-summary-values{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.pricing-summary-values strong{color:var(--ink)}
+.pricing-summary-cta{margin-left:auto;font-weight:700;color:var(--navy)}
+/* Painel geral de insumos: todos os insumos do catálogo, com custo
+   unitário e os procedimentos onde cada um é usado. */
+.pricing-supplies-panel{margin-top:8px}
+.pricing-supplies-panel>h2{font-size:18px;margin:0 0 6px;color:var(--ink)}
+.pricing-supplies-panel>p{font-size:12px;line-height:1.7;color:var(--muted);margin:0 0 12px}
+.pricing-supplies-table{width:100%;border-collapse:collapse;font-size:13px;background:var(--paper)}
+.pricing-supplies-table th,.pricing-supplies-table td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--ink)}
+.pricing-supplies-table th{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.pricing-supplies-table td:last-child{font-size:12px;line-height:1.7;color:var(--muted)}
 
 /* ---- Avisos ---- */
 .avisos-group{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:18px;margin-bottom:14px}
@@ -354,6 +385,10 @@ body.luxury-dark .routine-agenda-controls{background:#1b2340;border-bottom-color
 body.luxury-dark .grade-agenda-card .routine-segments{background:#10162a;border-color:#2c3a5e}
 body.luxury-dark .grade-agenda-card .routine-segments button{color:#b9b3a4}
 body.luxury-dark .grade-agenda-card .routine-segments button[aria-pressed="true"]{background:#2a3352;color:#f2ede3}
+body.luxury-dark .gestao-tabs{background:#10162a;border-color:#2c3a5e}
+body.luxury-dark .gestao-tabs button{color:#b9b3a4}
+body.luxury-dark .gestao-tabs button[aria-pressed="true"]{background:#2a3352;color:#f2ede3}
+body.luxury-dark .pricing-summary-cta{color:#e3c98f}
 body.luxury-dark .grade-day-head,body.luxury-dark .grade-day-col{border-left-color:#2c3a5e}
 body.luxury-dark .grade-slot{border-top-color:#2c3a5e}
 body.luxury-dark .grade-today-col{background:#22304f}
@@ -417,4 +452,7 @@ body.luxury-dark .avisos-item[data-severity="info"] .avisos-severity{background:
   .grade-hero-actions .btn{width:100%}
   .grade-agenda-interval{font-size:14px}
   .grade-agenda-card .routine-segments button{padding:8px 12px}
+  .gestao-tabs{top:59px}
+  .gestao-tabs button{padding:8px 12px}
+  .pricing-supplies-table th:nth-child(2),.pricing-supplies-table td:nth-child(2){display:none}
 }

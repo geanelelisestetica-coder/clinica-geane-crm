@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
-const scripts=Object.fromEntries(await Promise.all(['settings-ui','payment-simulator-ui','receipt-ui','procedure-pricing-ui','offer-editor-ui','proposal-ui','patient-chart-ui','patient-chart-financial'].map(async name=>[name,await readFile('public/'+name+'.js','utf8')]))),personId='30000000-0000-4000-8000-000000000001',contractId='30000000-0000-4000-8000-000000000002',ledgerId='30000000-0000-4000-8000-000000000003',settings={version:1,banks:[],methods:[{id:'pix',name:'Pix da clínica',type:'pix',collection:'once',mode:'immediate',active:true,bankId:null,maxInstallments:1,feeRules:[{from:1,to:1,percent:0,fixed:0,settlementDays:0}]},{id:'credit',name:'Crédito mensal',type:'credit',collection:'installments',mode:'monthly',active:true,bankId:null,maxInstallments:12,feeRules:[{from:1,to:12,percent:4,fixed:0,settlementDays:30}]}]},item={id:'programa',version:1,name:'Programa personalizado',type:'combo',price:450,sessions:8,procedureKey:'hair',clubKind:null,active:true,isCombo:true,description:'',source:'clinic-catalog'};
+import {botoxClubSummary,validateBotoxClub} from '../lib/botox-club.js';
+const scripts=Object.fromEntries(await Promise.all(['settings-ui','payment-simulator-ui','receipt-ui','procedure-pricing-ui','offer-editor-ui','proposal-ui','botox-club-ui','patient-chart-ui','patient-chart-financial'].map(async name=>[name,await readFile('public/'+name+'.js','utf8')]))),personId='30000000-0000-4000-8000-000000000001',contractId='30000000-0000-4000-8000-000000000002',ledgerId='30000000-0000-4000-8000-000000000003',settings={version:1,banks:[],methods:[{id:'pix',name:'Pix da clínica',type:'pix',collection:'once',mode:'immediate',active:true,bankId:null,maxInstallments:1,feeRules:[{from:1,to:1,percent:0,fixed:0,settlementDays:0}]},{id:'credit',name:'Crédito mensal',type:'credit',collection:'installments',mode:'monthly',active:true,bankId:null,maxInstallments:12,feeRules:[{from:1,to:12,percent:4,fixed:0,settlementDays:30}]}]},item={id:'programa',version:1,name:'Programa personalizado',type:'combo',price:450,sessions:8,procedureKey:'hair',clubKind:null,active:true,isCombo:true,description:'',source:'clinic-catalog'};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),field=(name,control,help='')=>`<label class="rel-field"><span>${name}</span>${control}<small>${help}</small></label>`,settle=()=>new Promise(resolve=>setTimeout(resolve,0));
 function browser(t){const dom=new JSDOM('<!doctype html><body><aside class="sidebar"><nav></nav></aside><h1 id="page-title"></h1><p id="page-subtitle"></p><span id="breadcrumb"></span><button id="new-record"></button><button id="export"></button><div id="records-section"></div><div id="editor"></div><p id="rel-editor-error"></p></body>',{runScripts:'outside-only'}),w=dom.window;w.structuredClone=structuredClone;w.confirm=()=>true;w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};t.after(()=>w.close());return {w,d:w.document};}
 test('shared catalogue edits exact IDs and retains the unsaved draft after a stale save',async t=>{
@@ -17,7 +18,7 @@ test('opening the simulator is read-only and user changes remain intact through 
 test('payment configuration saves the shared version and explicit rows while keeping a stale edit intact',async t=>{
  const {w,d}=browser(t);w.eval(scripts['settings-ui']);w.eval(scripts['payment-simulator-ui']);const writes=[];let stale=true;const ui=w.GeaneSettingsUI.install({esc,icon:()=>'',toast:()=>{},api:async(action,body)=>{if(!body)return action==='payment-settings'?{version:7,settings}:{items:[]};writes.push({action,body:structuredClone(body)});if(stale)throw Error('As condições mudaram em outra janela.');return {result:{version:8}};}});ui.render('settings');await ui.refresh();d.querySelector('[data-settings-tab="payments"]').click();await settle();const form=d.querySelector('#settings-payment-form'),method=form.querySelector('[data-payment-method="pix"] [name="name"]');method.value='Pix personalizado';method.dispatchEvent(new w.Event('input',{bubbles:true}));form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();assert.equal(writes[0].action,'finance-payment-settings');assert.equal(writes[0].body.version,7);assert.equal(writes[0].body.settings.methods[0].name,'Pix personalizado');assert.equal(method.value,'Pix personalizado');assert.match(d.querySelector('#settings-payment-error').textContent,/outra janela/);assert(ui.hasUnsavedChanges());stale=false;form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();assert.equal(writes[0].body.requestId,writes[1].body.requestId);assert.equal(ui.hasUnsavedChanges(),false);ui.clear();
 });
-async function chartSetup(t,{entries=[],finance={installments:[]},catalog=[item],contexts=[]}={}){const x=browser(t),{w,d}=x;for(const name of ['receipt-ui','payment-simulator-ui','procedure-pricing-ui','offer-editor-ui','proposal-ui','patient-chart-financial','patient-chart-ui'])w.eval(scripts[name]);const editor=d.querySelector('#editor'),writes=[],detail={patient:{id:personId,name:'Paciente fictícia',profile_version:1},procedures:[],financial:{items:[],receipts:[]}},chart=w.GeanePatientChartUI.install({esc,field,money:value=>String(value),fmt:value=>value||'',today:()=> '2026-11-07',icon:()=>'',editor,dialog:d.body,detail:()=>detail,data:()=>({procedure_catalog:[]}),api:async action=>action.startsWith('patient-chart')?{entries,history:[]}:action==='payment-settings'?{version:2,settings}:action==='procedure-pricing'?{items:catalog,source:'clinic-catalog'}:action.startsWith('finance-contexts')?{contexts}:finance,modal:(title,html)=>{editor.innerHTML=html;return true;},submit:(form,action,body)=>writes.push({action,body}),toast:()=>{},setTab:()=>{}});await chart.load(personId);return {...x,chart,writes,editor};}
+async function chartSetup(t,{entries=[],finance={installments:[]},catalog=[item],contexts=[],chartState={}}={}){const x=browser(t),{w,d}=x;for(const name of ['receipt-ui','payment-simulator-ui','procedure-pricing-ui','offer-editor-ui','proposal-ui','botox-club-ui','patient-chart-financial','patient-chart-ui'])w.eval(scripts[name]);const editor=d.querySelector('#editor'),writes=[],detail={patient:{id:personId,name:'Paciente fictícia',profile_version:1},procedures:[],financial:{items:[],receipts:[]}},chart=w.GeanePatientChartUI.install({esc,field,money:value=>String(value),fmt:value=>value||'',today:()=> '2026-11-07',icon:()=>'',editor,dialog:d.body,detail:()=>detail,data:()=>({procedure_catalog:[]}),api:async action=>action.startsWith('patient-chart')?{entries,history:[],...chartState}:action==='payment-settings'?{version:2,settings}:action==='procedure-pricing'?{items:catalog,source:'clinic-catalog'}:action.startsWith('finance-contexts')?{contexts}:finance,modal:(title,html)=>{editor.innerHTML=html;return true;},submit:(form,action,body)=>writes.push({action,body}),toast:()=>{},setTab:()=>{}});await chart.load(personId);return {...x,chart,writes,editor};}
 function chooseAgreedPayment(w,form,value='pix'){
  form.elements.agreedPaymentMethod.value=value;
  form.elements.agreedPaymentMethod.dispatchEvent(new w.Event('change',{bubbles:true}));
@@ -134,6 +135,37 @@ test('editar parcelamento permite corrigir a forma combinada sem registrar entra
 });
 
 
+test('editar parcelamento com mudança de valor pede confirmação e envia o novo cronograma',async t=>{
+ const finance={installments:[{id:ledgerId,version:4,balance:135,totalReceived:1605,data:{personId,description:'Plano fictício',saleDate:'2026-01-16',firstDueOn:'2026-01-16',downPayment:0,total:1740,installments:12,paidCount:11,installmentValueOverride:155,context:{type:'contract',id:contractId}}}]};
+ const {w,d,chart,writes}=await chartSetup(t,{finance,contexts:[{type:'contract',id:contractId,personId,label:'Plano fictício'}]});
+ d.body.insertAdjacentHTML('beforeend',chart.payments());
+ d.querySelector('[data-chart-installment="'+ledgerId+'"]').click();
+ await settle();
+ const form=d.querySelector('#chart-installment-form');
+ assert(form);
+ form.elements.newInstallmentValue.value='155';
+ form.elements.newInstallmentValue.dispatchEvent(new w.Event('input',{bubbles:true}));
+ form.elements.newInstallmentFrom.value='7';
+ form.elements.newInstallmentFrom.dispatchEvent(new w.Event('input',{bubbles:true}));
+ assert.equal(form.elements.total.value,'1800');
+ assert.match(form.querySelector('[data-value-change-preview]').textContent,/Novo total 1800 · pago 1645 · saldo 155 \(antes: total 1740 · saldo 135\)/);
+ form.dispatchEvent(new w.Event('submit',{cancelable:true,bubbles:true}));
+ await settle();
+ assert.equal(writes.length,0);
+ const dialog=d.querySelector('.confirm-dialog');
+ assert(dialog);
+ assert.match(dialog.textContent,/Mensalidade a partir da 7ª parcela/);
+ assert.match(dialog.textContent,/145 → 155/);
+ assert.match(dialog.textContent,/Valor total/);
+ dialog.querySelector('[data-confirm-ok]').click();
+ await settle();
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].action,'finance-save');
+ assert.equal(writes[0].body.adjustTerms,true);
+ assert.equal(writes[0].body.data.total,1800);
+ assert.deepEqual(structuredClone(writes[0].body.data.installmentValueChanges),[{fromNumber:7,value:155,on:'2026-11-07'}]);
+ assert.equal(writes[0].body.data.installmentValueOverride,null);
+});
 test('editar parcelamento exibe antecipacao e taxa, calcula e envia somente a condicao prevista',async t=>{
  const finance={installments:[{id:ledgerId,version:4,balance:2640,data:{personId,description:'Clube ficticio',saleDate:'2026-11-07',firstDueOn:'2026-12-07',downPayment:0,total:2640,installments:12,paidCount:0,context:{type:'contract',id:contractId}}}]};
  const {w,d,chart,writes}=await chartSetup(t,{finance,contexts:[{type:'contract',id:contractId,personId,label:'Clube ficticio'}]});
@@ -145,4 +177,57 @@ test('editar parcelamento exibe antecipacao e taxa, calcula e envia somente a co
  f.dispatchEvent(new w.Event('submit',{cancelable:true,bubbles:true}));assert.equal(writes.length,1);const body=structuredClone(writes[0].body);assert.deepEqual(body.data.plannedCard,{mode:'advance',percent:5,fixed:2});assert.equal(body.receiptData,undefined);assert.equal(body.data.paidCount,0);assert.equal(body.data.total,2640);
  finance.installments[0].data={...finance.installments[0].data,...body.data};await chart.load(personId);d.querySelector('[data-chart-installment="'+ledgerId+'"]').click();await settle();
  const reopened=d.querySelector('#chart-installment-form');assert.equal(reopened.elements.plannedCardMode.value,'advance');assert.equal(reopened.elements.plannedCardPercent.value,'5');assert.equal(reopened.elements.plannedCardFixed.value,'2');
+});
+
+test('ciclo travado do clube mostra o aviso e registra com confirmação sem confirmar pagamento',async t=>{
+ const clubId='30000000-0000-4000-8000-000000000010';
+ const plan=validateBotoxClub({mode:'botox-club',plan:'4-month',startOn:'2026-01-10',paidBaseline:4,linkedPaidBaseline:0});
+ const entries=[{id:clubId,kind:'planning',version:1,data:plan}];
+ const {w,d,chart,writes}=await chartSetup(t,{entries,chartState:{botoxClub:botoxClubSummary(entries)}});
+ d.body.insertAdjacentHTML('beforeend',chart.contracts());
+ const locked=d.querySelector('[data-chart-botox-register="2"]');
+ assert(locked);
+ assert.match(locked.textContent,/Registrar atendimento/);
+ assert.match(d.body.textContent,/Faltam 4 parcelas/);
+ locked.click();await settle();
+ const form=d.querySelector('#chart-appointment-form');
+ assert(form);
+ form.elements.scheduledOn.value='2026-12-09';
+ form.elements.scheduledTime.value='10:00';
+ form.elements.status.value='completed';
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].action,'patient-chart-save');
+ assert.equal(writes[0].body.data.botoxClubId,clubId);
+ assert.equal(writes[0].body.data.botoxClubCycle,2);
+ assert.equal(writes[0].body.data.status,'completed');
+ assert.equal(writes[0].body.data.confirmOpenInstallment,true);
+});
+
+test('contrato com mensalidade em aberto mostra Registrar mesmo assim e pede confirmação sem criar pagamento',async t=>{
+ const ledgerId='30000000-0000-4000-8000-000000000011';
+ const row={targetType:'ledger',targetId:ledgerId,targetVersion:1,controlVersion:0,controlId:null,title:'Clube do Botox',club:'botox',contractType:'continuity',total:1740,paid:0,balance:1740,cash:0,paidInstallments:0,release:'installments',every:6,count:2,used:0,unlocked:0,available:0,next:6,paidInFullByCard:false,receipts:[],items:[{id:'botox',name:'Botox',quantity:2,used:0,unlocked:0,available:0}],uses:[],procedureIds:[],historyReviewed:true,checks:[],startOn:'2026-01-15',endOn:'2027-01-15',purchaseOn:'2026-01-15',ledgerId:null};
+ const {w,d,chart,writes}=await chartSetup(t,{chartState:{contractControl:{contracts:[row],unlinkedVisits:[]}}});
+ d.body.insertAdjacentHTML('beforeend',chart.contracts());
+ const open=d.querySelector('[data-chart-control-use-open="0"]');
+ assert(open);
+ assert.match(open.textContent,/Registrar mesmo assim/);
+ assert.equal(d.querySelector('[data-chart-control-use="0"]'),null);
+ open.click();await settle();
+ const form=d.querySelector('#chart-contract-session-form');
+ assert(form);
+ // Limpeza das observações (dez/2026): o aviso explicativo saiu do
+ // formulário; a confirmação ("Tem certeza que deseja registrar?")
+ // continua no modal.
+ assert.doesNotMatch(form.textContent,/O registro vai pedir confirmação/);
+ form.elements.performedOn.value='2026-11-07';
+ form.elements.notes.value='Sessão fictícia com mensalidade em aberto';
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].action,'patient-chart-contract-session');
+ assert.equal(writes[0].body.mode,'record');
+ assert.equal(writes[0].body.itemId,'botox');
+ assert.equal(writes[0].body.amount,undefined);
+ assert.equal(writes[0].body.receiptData,undefined);
+ assert.equal(writes[0].body.payment,undefined);
 });

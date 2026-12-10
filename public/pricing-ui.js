@@ -15,7 +15,7 @@ globalThis.GeanePricingUI = { install(B) {
   section.setAttribute('aria-label', 'Procedimentos e precificação');
   $('records-section').before(section);
   let active = false, settings = null, loading = null, stale = true, saving = false;
-  let basisDraft = null, drafts = new Map(), simulatorId = '', simulatorQty = 1;
+  let basisDraft = null, drafts = new Map(), simulatorId = '', simulatorQty = 1, openId = null, newSupplies = [];
   const L = () => globalThis.GeanePricingLib;
   const money = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((cents ?? 0) / 100);
   const moneyText = cents => cents == null ? '' : (cents / 100).toFixed(2).replace('.', ',');
@@ -54,8 +54,8 @@ globalThis.GeanePricingUI = { install(B) {
   }
   function calcHtml(draft) {
     const pricing = pricingOf(draft);
-    if (!pricing) return '<p class="pricing-calc-empty">Informe o tempo do procedimento para calcular.</p>';
-    if (!pricing.ready) return '<p class="pricing-calc-empty">' + esc(pricing.reason || 'Complete a base da hora clínica.') + '</p>';
+    if (!pricing) return '';
+    if (!pricing.ready) return pricing.reason ? '<p class="pricing-calc-empty">' + esc(pricing.reason) + '</p>' : '';
     const line = (label, value, strong = false) => `<li${strong ? ' class="strong"' : ''}><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`;
     return `<ul class="pricing-calc">
       ${line('Hora clínica', money(pricing.clinicalHourCents))}
@@ -96,7 +96,6 @@ globalThis.GeanePricingUI = { install(B) {
           <button type="button" class="btn secondary" data-supply-remove="${esc(draft.id)}:${index}" aria-label="Remover insumo">✕</button>
         </div>`).join('')}
         <button type="button" class="btn secondary" data-supply-add="${esc(draft.id)}">Adicionar insumo</button>
-        <p class="pricing-help">O custo unitário aceita centavos fracionados (ex.: 0,064). O total da linha é quantidade × custo unitário.</p>
       </section>`;
   }
   // O catálogo do painel chama os planos de "Clube 2x" e "Clube 3x"; a
@@ -108,7 +107,7 @@ globalThis.GeanePricingUI = { install(B) {
     const badge = !isProcedure ? (draft.type === 'annual-club' ? 'Clube · não precificado' : 'Combo · preço de tabela') : (pricing?.needsReview ? 'Revisar preço' : pricing?.ready ? 'Precificado' : 'Sem cálculo');
     return `<article class="pricing-card" data-pricing-card="${esc(draft.id)}">
       <header><div><h3>${esc(clubPlanDisplayName(draft.name))}</h3><p>${esc(keyLabel(draft.procedureKey))}${draft.type === 'annual-club' ? ' · Clube anual' : draft.type === 'combo' ? ' · Combo' : ''}</p></div><span class="pricing-badge${pricing?.needsReview ? ' review' : ''}">${esc(badge)}</span></header>
-      ${!isProcedure ? `<p class="pricing-note">Este item não usa a fórmula de precificação. ${draft.type === 'annual-club' ? 'Clubes têm preço de tabela e renovação — veja na tela Planos de Recorrência.' : 'Combos usam o preço de tabela do catálogo.'}</p><p><label class="pricing-field"><span>Preço de tabela (R$)</span><input type="text" inputmode="decimal" data-item="${esc(draft.id)}" data-field="price" value="${esc(draft.price == null ? '' : moneyText(Math.round(Number(draft.price) * 100)))}" placeholder="0,00"></label></p>${draft.type === 'annual-club' ? `${suppliesHtml(draft)}<p class="pricing-note">Composição do clube: custo total dos insumos ${esc(money(suppliesTotalCents(draft)))}. O clube não é precificado pela fórmula — o valor é só o custo da composição.</p>` : ''}` : `
+      ${!isProcedure ? `<p><label class="pricing-field"><span>Preço de tabela (R$)</span><input type="text" inputmode="decimal" data-item="${esc(draft.id)}" data-field="price" value="${esc(draft.price == null ? '' : moneyText(Math.round(Number(draft.price) * 100)))}" placeholder="0,00"></label></p>${draft.type === 'annual-club' ? `${suppliesHtml(draft)}` : ''}` : `
       <div class="pricing-grid">
         <label class="pricing-field"><span>Tempo (min)</span><input type="number" min="1" max="1440" step="1" data-item="${esc(draft.id)}" data-field="minutes" value="${esc(draft.minutes ?? '')}" placeholder="Ex.: 60"></label>
         <label class="pricing-field"><span>Preço atual (R$)</span><input type="text" inputmode="decimal" data-item="${esc(draft.id)}" data-field="price" value="${esc(draft.price == null ? '' : moneyText(Math.round(Number(draft.price) * 100)))}" placeholder="0,00"></label>
@@ -123,9 +122,8 @@ globalThis.GeanePricingUI = { install(B) {
           <label class="pricing-field"><span>Retorno (dias)</span><input type="number" min="0" max="730" step="1" data-item="${esc(draft.id)}" data-field="cadenceReturn" value="${esc(draft.cadencia?.retornoDias ?? '')}" placeholder="Ex.: 15"></label>
           <label class="pricing-field"><span>Nova sessão (dias)</span><input type="number" min="0" max="730" step="1" data-item="${esc(draft.id)}" data-field="cadenceSession" value="${esc(draft.cadencia?.novaSessaoDias ?? '')}" placeholder="Ex.: 150"></label>
         </div>
-        <p class="pricing-help">Em branco, vale a régua padrão do procedimento (veja em Relacionamento · Regras). A cadência vale para todos os procedimentos desta categoria e muda as datas das tarefas de acompanhamento.</p>
       </section>
-      <details class="pricing-details"><summary>Ver cálculo</summary><div data-pricing-calc="${esc(draft.id)}">${calcHtml(draft)}</div></details>`}
+      <details class="pricing-details" open><summary>Ver cálculo</summary><div data-pricing-calc="${esc(draft.id)}">${calcHtml(draft)}</div></details>`}
       <footer><button type="button" class="btn primary" data-pricing-save="${esc(draft.id)}">Salvar procedimento</button></footer>
     </article>`;
   }
@@ -135,9 +133,46 @@ globalThis.GeanePricingUI = { install(B) {
     if (!flagged.length) return '';
     return `<section class="pricing-review" role="alert"><h2>Preços para revisar · ${flagged.length}</h2><p>O preço sugerido está acima do preço atual nestes procedimentos:</p><ul>${flagged.map(({ draft, pricing }) => `<li><strong>${esc(draft.name)}</strong><span>atual ${esc(money(pricing.currentPriceCents))} → sugerido ${esc(money(pricing.suggestedPriceCents))} (${esc(money(pricing.suggestedPriceCents - pricing.currentPriceCents))} acima)</span></li>`).join('')}</ul></section>`;
   }
+  /* Resumo da lista: cartão compacto que abre o detalhe do procedimento
+     ao clicar. O detalhe (cardHtml) mostra tudo: tempo, margem, preço
+     atual, preço sugerido, custo e cadência. */
+  function summaryHtml(draft) {
+    const pricing = pricingOf(draft);
+    const suggested = pricing?.ready && Number.isFinite(pricing.suggestedPriceCents) ? money(pricing.suggestedPriceCents) : null;
+    const isProcedure = draft.type === 'procedure';
+    const badge = !isProcedure ? (draft.type === 'annual-club' ? 'Clube · não precificado' : 'Combo · preço de tabela') : (pricing?.needsReview ? 'Revisar preço' : pricing?.ready ? 'Precificado' : 'Sem cálculo');
+    const current = draft.price != null ? money(Math.round(Number(draft.price) * 100)) : '—';
+    return `<article class="pricing-card pricing-summary"><button type="button" class="pricing-summary-open" data-pricing-open="${draft.id}"><span class="pricing-summary-title">${esc(clubPlanDisplayName(draft.name))}${isProcedure ? '' : ` <span class="pricing-badge">${esc(badge)}</span>`}</span><span class="pricing-summary-meta">${esc(keyLabel(draft.procedureKey))}${draft.type === 'annual-club' ? ' · Clube anual' : draft.type === 'combo' ? ' · Combo' : ''} · ${draft.minutes != null ? esc(draft.minutes + ' min') : 'Sem tempo informado'}</span><span class="pricing-summary-values"><span>Atual <strong>${esc(current)}</strong></span><span>Sugerido <strong>${suggested ? esc(suggested) : '—'}</strong></span><span class="pricing-summary-cta">Ver detalhe →</span></span></button></article>`;
+  }
+  /* Painel geral de insumos: agrega os insumos de todos os procedimentos
+     e clubes — custo unitário e em quais procedimentos cada um é usado. */
+  function costLabel(costs) {
+    const values = [...costs].filter(value => value > 0).sort((a, b) => a - b);
+    if (!values.length) return '—';
+    if (values.length === 1) return money(values[0]);
+    return `${money(values[0])} a ${money(values[values.length - 1])}`;
+  }
+  function suppliesPanelHtml() {
+    const byKey = new Map();
+    for (const draft of drafts.values()) {
+      for (const supply of draft.insumos || []) {
+        const name = String(supply.name || '').trim();
+        if (!name) continue;
+        const key = `${name.toLowerCase()}|${supply.unit || ''}`;
+        const entry = byKey.get(key) || { name, unit: supply.unit || '', costs: new Set(), usages: [] };
+        entry.costs.add(Number(supply.unitCostCents) || 0);
+        const usage = entry.usages.find(item => item.procedure === draft.name);
+        if (usage) usage.quantity += Number(supply.quantity) || 0;
+        else entry.usages.push({ procedure: draft.name, quantity: Number(supply.quantity) || 0 });
+        byKey.set(key, entry);
+      }
+    }
+    const entries = [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    return `<section class="pricing-supplies-panel"><h2>Painel geral de insumos</h2><p>${entries.length} ${entries.length === 1 ? 'insumo' : 'insumos'} no catálogo — custo unitário e onde cada um é usado.</p>${entries.length ? `<table class="pricing-supplies-table"><thead><tr><th>Insumo</th><th>Un.</th><th>Custo unit.</th><th>Usado em</th></tr></thead><tbody>${entries.map(entry => `<tr><td>${esc(entry.name)}</td><td>${esc(entry.unit || '—')}</td><td>${esc(costLabel(entry.costs))}</td><td>${entry.usages.map(usage => `${esc(usage.procedure)} (${esc(String(usage.quantity))} ${esc(entry.unit || 'un.')})`).join('<br>')}</td></tr>`).join('')}</tbody></table>` : '<p>Nenhum insumo cadastrado nos procedimentos.</p>'}</section>`;
+  }
   function simulatorHtml() {
     const priced = [...drafts.values()].filter(d => { const p = pricingOf(d); return p?.ready && p.currentPriceCents != null && p.currentProfitCents != null; });
-    if (!priced.length) return '<p class="pricing-note">Preencha tempo, margem, insumos e preço atual de ao menos um procedimento para simular.</p>';
+    if (!priced.length) return '';
     if (!simulatorId || !priced.some(d => d.id === simulatorId)) simulatorId = priced[0].id;
     const selected = priced.find(d => d.id === simulatorId);
     const pricing = pricingOf(selected);
@@ -152,7 +187,7 @@ globalThis.GeanePricingUI = { install(B) {
     const lib = L();
     const totals = basisDraft && lib ? lib.pricingBasisTotals(basisDraft) : null;
     const hour = totals ? lib.clinicalHourCents(basisDraft) : null;
-    return `<section class="pricing-basis" aria-label="Base da hora clínica"><header><h2>Base da hora clínica</h2><p>Os valores abaixo vieram do painel de precificação — confira e corrija se preciso.</p></header>
+    return `<section class="pricing-basis" aria-label="Base da hora clínica"><header><h2>Base da hora clínica</h2></header>
       <div class="pricing-basis-grid">
         <div><h3>Custos fixos do mês</h3>
           ${(basisDraft?.fixedCosts || []).map((row, index) => `<div class="pricing-cost-row">
@@ -196,15 +231,16 @@ globalThis.GeanePricingUI = { install(B) {
   function paint() {
     if (!settings) { section.innerHTML = '<p class="day-empty" role="status">Carregando procedimentos…</p>'; return; }
     const items = [...drafts.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    const detail = openId ? drafts.get(openId) : null;
     section.innerHTML = `<header class="grade-screen-head"><div><h1>Procedimentos e precificação</h1><p>Tempo, insumos, cadência e preço sugerido por procedimento — com a fórmula do painel da clínica.</p></div></header>
     <div id="pricing-notice" class="pricing-notice" hidden></div>
     ${basisHtml()}
     <div data-pricing-review>${reviewBanner()}</div>
     <section class="pricing-simulator" aria-label="Simulador"><header><h2>Simulador</h2><p>Quanto fatura e lucra com a quantidade projetada.</p></header><div data-pricing-simulator>${simulatorHtml()}</div></section>
-    <section aria-label="Procedimentos"><header class="pricing-list-head"><h2>Procedimentos</h2><button type="button" class="btn secondary" data-pricing-new>Adicionar procedimento</button></header>
-    <div class="pricing-new hidden" data-pricing-new-form><label class="pricing-field"><span>Nome do procedimento</span><input type="text" data-pricing-new-name maxlength="120" placeholder="Ex.: Botox terço superior"></label><label class="pricing-field"><span>Categoria</span><select data-pricing-new-key>${PROCEDURE_KEYS.map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join('')}</select></label><button type="button" class="btn primary" data-pricing-new-save>Criar procedimento</button></div>
-    <p class="pricing-note">Valores do painel de precificação, confirmados pela Geane em 08/12/2026 (21 procedimentos + Clube da pele, com insumos). Edite qualquer campo e salve. A taxa de cartão segue em 12% — valor máximo, conservador. O Glow 365 · Clube do Botox tem três planos — 2 aplicações, 3 aplicações e Full face (no painel, "Clube 2x", "Clube 3x" e o plano Full face, que pode corresponder ao procedimento "Botox full face e bruxismo"): as composições só existem no navegador do computador dela, então as listas começam vazias e editáveis — para preenchê-las, exporte o JSON do painel (Dados e backup → exportar JSON) ou informe os insumos.</p>
-    ${items.length ? items.map(cardHtml).join('') : '<p class="day-empty">Nenhum procedimento no catálogo.</p>'}</section>`;
+    <section aria-label="Procedimentos"><header class="pricing-list-head"><h2>Procedimentos</h2>${detail ? '' : '<button type="button" class="btn secondary" data-pricing-new>Adicionar procedimento</button>'}</header>
+    ${detail ? `<button type="button" class="btn secondary" data-pricing-back>← Voltar aos procedimentos</button>${cardHtml(detail)}` : `<div class="pricing-new hidden" data-pricing-new-form><label class="pricing-field"><span>Nome do procedimento</span><input type="text" data-pricing-new-name maxlength="120" placeholder="Ex.: Botox terço superior"></label><label class="pricing-field"><span>Categoria</span><select data-pricing-new-key>${PROCEDURE_KEYS.map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join('')}</select></label><label class="pricing-field"><span>Tempo (min)</span><input type="number" min="0" step="1" inputmode="numeric" data-pricing-new-minutes placeholder="Ex.: 60"></label><label class="pricing-field"><span>Margem (%)</span><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-pricing-new-margin placeholder="Ex.: 30"></label><label class="pricing-field"><span>Preço atual (R$)</span><input type="number" min="0" step="0.01" inputmode="decimal" data-pricing-new-price placeholder="Ex.: 450,00"></label><fieldset class="pricing-supplies"><legend class="pricing-field"><span>Composição de insumos</span></legend><div class="pricing-supply-head"><span>Insumo</span><span>Qtd.</span><span>Un.</span><span>Custo unit. (R$)</span><span></span></div>${newSupplies.map((supply, index) => `<div class="pricing-supply-row"><input type="text" data-new-supply="name" data-new-supply-index="${index}" value="${esc(supply.name)}" placeholder="Ex.: Toxina botulínica" maxlength="120"><input type="number" min="0" step="any" inputmode="decimal" data-new-supply="quantity" data-new-supply-index="${index}" value="${esc(String(supply.quantity ?? ''))}"><input type="text" data-new-supply="unit" data-new-supply-index="${index}" value="${esc(supply.unit)}" maxlength="12"><input type="number" min="0" step="0.01" inputmode="decimal" data-new-supply="unitCost" data-new-supply-index="${index}" value="${esc(String(supply.unitCost ?? ''))}"><button type="button" class="btn danger" data-new-supply-remove="${index}" aria-label="Remover insumo">×</button></div>`).join('')}<button type="button" class="btn secondary" data-new-supply-add>Adicionar insumo</button></fieldset><div class="pricing-new-actions"><button type="button" class="btn secondary" data-pricing-new-cancel>← Voltar</button><button type="button" class="btn primary" data-pricing-new-save>Criar procedimento</button></div></div>
+    ${items.length ? items.map(summaryHtml).join('') : '<p class="day-empty">Nenhum procedimento no catálogo.</p>'}`}</section>
+    ${suppliesPanelHtml()}`;
   }
   function refreshCalc(id) {
     const draft = drafts.get(id);
@@ -277,6 +313,10 @@ globalThis.GeanePricingUI = { install(B) {
     if (field === 'cadencePos') {
       const days = String(raw || '').split(',').map(part => Number(part.trim())).filter(number => Number.isInteger(number) && number >= 0 && number <= 365);
       cadence.posDias = days.length ? [...new Set(days)].sort((a, b) => a - b) : null;
+      // Os passos (finalidade e mensagem de cada etapa) acompanham os dias:
+      // preserva o que já estava escrito para o mesmo dia, descarta o resto.
+      const previous = draft.cadencia?.passos || [];
+      cadence.passos = cadence.posDias ? cadence.posDias.map(dias => previous.find(step => step.dias === dias) || { dias, finalidade: null, mensagem: null }) : null;
     } else if (field === 'cadenceWarning') cadence.avisoVencimentoDias = value;
     else if (field === 'cadenceReturn') cadence.retornoDias = value;
     else if (field === 'cadenceSession') cadence.novaSessaoDias = value;
@@ -284,6 +324,14 @@ globalThis.GeanePricingUI = { install(B) {
   }
   section.addEventListener('input', event => {
     const target = event.target;
+    /* Linhas de insumos do formulário de novo procedimento: guardam o
+       valor digitado sem repintar (o repinte perderia o foco). */
+    const newSupplyField = target.dataset.newSupply;
+    if (newSupplyField !== undefined) {
+      const row = newSupplies[Number(target.dataset.newSupplyIndex)];
+      if (row) row[newSupplyField] = target.value;
+      return;
+    }
     if (target.matches('[data-basis]')) {
       const field = target.dataset.basis;
       if (field === 'desiredProfit') basisDraft.desiredProfitCents = parseMoney(target.value) ?? 0;
@@ -356,21 +404,43 @@ globalThis.GeanePricingUI = { install(B) {
       paint();
       return;
     }
+    const open = event.target.closest('[data-pricing-open]');
+    if (open) { openId = open.dataset.pricingOpen; paint(); section.querySelector('[data-pricing-back]')?.focus(); return; }
+    if (event.target.closest('[data-pricing-back]')) { openId = null; paint(); return; }
+    if (event.target.closest('[data-new-supply-add]')) {
+      newSupplies.push({ name: '', quantity: 1, unit: 'un.', unitCost: '' });
+      paint();
+      const rows = section.querySelectorAll('[data-new-supply="name"]');
+      rows[rows.length - 1]?.focus();
+      return;
+    }
+    const removeNewSupply = event.target.closest('[data-new-supply-remove]');
+    if (removeNewSupply) { newSupplies.splice(Number(removeNewSupply.dataset.newSupplyRemove), 1); paint(); return; }
     if (event.target.closest('[data-pricing-new]')) {
       section.querySelector('[data-pricing-new-form]')?.classList.toggle('hidden');
+      return;
+    }
+    if (event.target.closest('[data-pricing-new-cancel]')) {
+      section.querySelector('[data-pricing-new-form]')?.classList.add('hidden');
       return;
     }
     if (event.target.closest('[data-pricing-new-save]')) {
       const name = section.querySelector('[data-pricing-new-name]')?.value.trim();
       const key = section.querySelector('[data-pricing-new-key]')?.value || 'other';
       if (!name) { notice('Informe o nome do procedimento.', true); return; }
+      const minutes = Number(section.querySelector('[data-pricing-new-minutes]')?.value) || null;
+      const marginPercent = Number(section.querySelector('[data-pricing-new-margin]')?.value) || null;
+      const priceValue = Number(section.querySelector('[data-pricing-new-price]')?.value);
+      const price = Number.isFinite(priceValue) && priceValue > 0 ? Math.round(priceValue * 100) : null;
+      const insumos = newSupplies.filter(supply => String(supply.name || '').trim()).map(supply => ({ name: String(supply.name).trim(), quantity: Number(supply.quantity) || 0, unit: String(supply.unit || '').trim() || 'un.', unitCostCents: Math.round((Number(supply.unitCost) || 0) * 100) }));
       const id = 'proc-' + name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + Date.now().toString(36);
       saving = true; notice('Criando procedimento…');
       try {
-        const result = await B.api('clinic-catalog-save', { id, version: 0, requestId: crypto.randomUUID(), data: { name, type: 'procedure', procedureKey: key, price: null, sessions: null, clubKind: null, description: '', active: true, minutes: null, marginPercent: null, otherCostsCents: null, insumos: [], cadencia: null } });
+        const result = await B.api('clinic-catalog-save', { id, version: 0, requestId: crypto.randomUUID(), data: { name, type: 'procedure', procedureKey: key, price, sessions: null, clubKind: null, description: '', active: true, minutes, marginPercent, otherCostsCents: null, insumos, cadencia: null } });
         settings = result.state || settings;
         basisDraft = clone(settings.pricingBasis || basisDraft);
         drafts = new Map((settings.items || []).map(item => [item.id, clone({ ...item, insumos: item.insumos || [], cadencia: item.cadencia || null })]));
+        newSupplies = []; openId = id;
         paint(); notice('Procedimento criado. Preencha tempo, margem e insumos.');
       } catch (error) { notice(error.message || 'Não foi possível criar o procedimento.', true); }
       finally { saving = false; }

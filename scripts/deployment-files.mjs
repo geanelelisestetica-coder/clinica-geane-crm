@@ -20,6 +20,9 @@ names.push('lib/contract-settlements.js');
 names.push('lib/recurring-payments.js');
 names.push('public/routine.css');
 for(const unused of ['public/workflow-ui.js','public/workflow.css','public/kanban-ui.js','public/kanban.css','public/operations-ui.js','public/operations.css']){const index=names.indexOf(unused);if(index>=0)names.splice(index,1);}
-names.push('lib/database.js','public/patient-notes-ui.js');
+names.push('lib/indicator-dictionary.js','lib/analytics-route.js');
+names.push('public/luxury.css');
+names.push('lib/procedure-costing.js','public/pricing-lib.js','public/avisos-lib.js','public/avisos-ui.js','public/pricing-ui.js','public/grade-clinica.css','public/agenda-grade-lib.js','public/session-progress-lib.js','public/moderno-vivo.css');
+names.push('public/login-ui.js','public/login.css');
 const files = await Promise.all(names.map(async file => file.endsWith('.woff2')?({file,data:(await readFile(file)).toString('base64'),encoding:'base64'}):({file, data:await readFile(file,'utf8')})));
 console.log(JSON.stringify(files));

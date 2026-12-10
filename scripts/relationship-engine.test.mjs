@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RELATIONSHIP_CATEGORIES,PROCEDURE_CATALOG,addRelationshipDays,addRelationshipMonths,relationshipToday,classifyPatient,procedurePlan,nextCadenceTask,patientBadges,canMessagePatient,personalizeMessage,buildRelationshipState,relationshipScheduleAnchor,scheduleRelationshipTask} from '../lib/relationship-engine.js';
+import {RELATIONSHIP_CATEGORIES,PROCEDURE_CATALOG,addRelationshipDays,addRelationshipMonths,relationshipToday,classifyPatient,procedurePlan,nextCadenceTask,patientBadges,canMessagePatient,personalizeMessage,buildRelationshipState,relationshipScheduleAnchor,scheduleRelationshipTask,relationshipTaskDisplayName} from '../lib/relationship-engine.js';
 
 const today='2026-10-26';
 const procedure=(key='botox',extra={})=>({id:'procedure-'+key,person_id:'p',procedure_key:key,performed_on:'2026-10-01',status:'active',amount:1000,...extra});
@@ -113,7 +113,7 @@ test('Botox has D1 D15 D30 D90 and four-month maintenance, D15 window remains ed
   assert.equal(edited.steps.filter(item=>item.step_key==='D15').length,1);
 });
 test('each procedure table exactly matches the requested follow-up days',()=>{
-  const expected={filler:[1,2,3,20,60,180,270],biostimulator:[1,3,7,90,180,270],cleansing:[1,45],peeling:[1,4,20,30,90],microneedling:[1,4,20,30,90],hair:[],other:[]};
+  const expected={filler:[1,2,3,20,60,180,270,365],biostimulator:[1,3,7,90,180,270,365],cleansing:[1,45],peeling:[1,4,20,30,90],microneedling:[1,4,20,30,90],hair:[],other:[]};
   for(const [key,days]of Object.entries(expected))assert.deepEqual(procedurePlan(procedure(key)).steps.filter(step=>step.step_key!=='maintenance').map(step=>step.offset_days),days,key);
   assert.equal(PROCEDURE_CATALOG.length,8);
 });
@@ -405,4 +405,85 @@ test('repeated unanswered outreach has a distinct lost reason and permits only d
  for(const kind of ['manual','reactivation','interested','procedure'])assert.equal(canMessagePatient(profile,{kind}).allowed,false);
  assert.equal(canMessagePatient(profile,{kind:'manual',campaign_specific:true}).allowed,true);
  assert.equal(canMessagePatient({...profile,lost:true},{kind:'manual',campaign_specific:true}).allowed,false);
+});
+
+// --- Nomes humanos das tarefas (09/12/2026): o que aparece na tela é
+// procedimento + dias + o que fazer; a chave interna (step_key) não muda. ---
+
+test('nome da tarefa: pós-procedimento carrega procedimento, dias e ação', () => {
+  const proc = (step_key, procedure_name, extra = {}) => ({ kind: 'procedure', step_key, procedure_name, ...extra });
+  assert.equal(relationshipTaskDisplayName(proc('D0', 'Botox')), 'Pós-botox · no dia — ver como está a recuperação');
+  assert.equal(relationshipTaskDisplayName(proc('D1', 'Botox')), 'Pós-botox · 1 dia — ver como está a recuperação');
+  assert.equal(relationshipTaskDisplayName(proc('D15', 'Botox')), 'Pós-botox · 15 dias — ver como ficou o resultado');
+  assert.equal(relationshipTaskDisplayName(proc('D30', 'Botox')), 'Pós-botox · 30 dias — ver como ficou o resultado');
+  assert.equal(relationshipTaskDisplayName(proc('D90', 'Botox')), 'Pós-botox · 90 dias — ver como ficou o resultado');
+  assert.equal(relationshipTaskDisplayName(proc('D180', 'Preenchimento')), 'Pós-preenchimento · 180 dias — ver se está na hora de uma nova sessão');
+  assert.equal(relationshipTaskDisplayName(proc('D1', 'Limpeza de pele')), 'Pós-limpeza de pele · 1 dia — ver como está a recuperação');
+});
+
+test('nome da tarefa: manutenção, retorno e aviso de vencimento têm nome próprio', () => {
+  assert.equal(relationshipTaskDisplayName({ kind: 'procedure', step_key: 'maintenance', procedure_name: 'Botox' }), 'Manutenção · Botox — agendar nova sessão');
+  assert.equal(relationshipTaskDisplayName({ kind: 'procedure', step_key: 'return', procedure_name: 'Botox', scheduled_on: '2026-10-31' }, { performed_on: '2026-10-01' }), 'Retorno de Botox · 30 dias — avaliar o resultado');
+  assert.equal(relationshipTaskDisplayName({ kind: 'procedure', step_key: 'expired-warning', procedure_name: 'Botox' }), 'Botox venceu — avisar que está na hora de renovar');
+});
+
+test('nome da tarefa: orçamento, contato inicial e reativação sem código', () => {
+  assert.equal(relationshipTaskDisplayName({ kind: 'quote', step_key: 'D1', procedure_name: 'Botox' }), 'Orçamento de Botox · 1 dia — ver se ela decidiu');
+  assert.equal(relationshipTaskDisplayName({ kind: 'quote', step_key: 'D3' }), 'Orçamento · 3 dias — ver se ela decidiu');
+  assert.equal(relationshipTaskDisplayName({ kind: 'interested', step_key: 'D0' }), 'Primeiro contato — falar com ela');
+  assert.equal(relationshipTaskDisplayName({ kind: 'interested', step_key: 'D3' }), 'Contato inicial · 3 dias — retomar a conversa');
+  assert.equal(relationshipTaskDisplayName({ kind: 'reactivation', step_key: 'reactivation_2' }), 'Reativação 2 — retomar o contato');
+  assert.equal(relationshipTaskDisplayName({ kind: 'manual', step_key: 'manual', reason: 'Ligar para confirmar o horário.' }), 'Ligar para confirmar o horário.');
+});
+
+test('nome da tarefa: chave interna e motivo registrado não mudam', () => {
+  const plan = procedurePlan(procedure('botox'));
+  const d15 = plan.steps.find(item => item.step_key === 'D15');
+  assert.equal(d15.step_key, 'D15');
+  assert.equal(d15.reason, 'Acompanhamento de Botox · D15');
+  assert.equal(relationshipTaskDisplayName({ ...d15, procedure_name: 'Botox' }), 'Pós-botox · 15 dias — ver como ficou o resultado');
+});
+
+test('nome da tarefa: a visão decorada traz display_name e o rascunho usa ele', () => {
+  const p = procedure('botox', { performed_on: '2026-10-01' });
+  const result = state({
+    procedures: [p],
+    cadences: [cadence('procedure', { procedure_id: p.id })],
+    tasks: [pending('D15', '2026-10-16', { kind: 'procedure', procedure_id: p.id, procedure_name: 'Botox' })],
+  });
+  assert.equal(result.tasks[0].step_key, 'D15');
+  assert.equal(result.tasks[0].display_name, 'Pós-botox · 15 dias — ver como ficou o resultado');
+  assert.equal(result.tasks[0].draft.context, 'Pós-botox · 15 dias — ver como ficou o resultado');
+  assert.equal(result.patients[0].next_task.display_name, 'Pós-botox · 15 dias — ver como ficou o resultado');
+});
+
+test('mensagem escrita na cadência prevalece sobre o texto gerado, com {nome}, {procedimento} e {data}',()=>{
+  const patient={name:'Ana Silva',procedures:[{id:'procedure-botox',procedure_key:'botox',performed_on:'2026-10-01'}]};
+  const task={kind:'procedure',step_key:'D15',procedure_id:'procedure-botox'};
+  const custom={botox:{posDias:[15],avisoVencimentoDias:null,retornoDias:null,novaSessaoDias:null,passos:[{dias:15,finalidade:'assistencial',mensagem:'Como está o {procedimento} que fez em {data}?'}]}};
+  const result=personalizeMessage(patient,task,{cadenceByKey:custom});
+  assert.equal(result.body,'Como está o Botox que fez em 01/10/2026?');
+  assert.equal(result.greeting,'Oi, Ana!');
+  // Sem mensagem personalizada, o texto gerado continua valendo.
+  const standard=personalizeMessage(patient,task,{cadenceByKey:{botox:{...custom.botox,passos:[{dias:15,finalidade:'assistencial',mensagem:null}]}}});
+  assert.match(standard.body,/Botox/);
+  assert.notEqual(standard.body,result.body);
+});
+
+test('catálogo expõe mensagem padrão e personalizada por etapa; nome humano segue a finalidade editada',()=>{
+  const catalog=[{id:'c1',version:3,data:{procedureKey:'botox',name:'Botox',cadencia:{passos:[{dias:15,finalidade:'assistencial',mensagem:'Mensagem da Geane'}]}}}];
+  const result=state({clinicCatalog:catalog,procedures:[procedure('botox')],tasks:[pending('D15','2026-10-16',{procedure_id:'procedure-botox',kind:'procedure'})]});
+  const botox=result.procedure_catalog.find(item=>item.id==='botox');
+  const d15=botox.step_purposes.find(step=>step.offset_days===15);
+  assert.equal(d15.mensagem,'Mensagem da Geane');
+  assert.equal(d15.custom,true);
+  assert.equal(d15.purpose,'assistencial');
+  assert.match(d15.mensagem_padrao,/Botox/);
+  assert.equal(result.clinic_catalog[0].id,'c1');
+  assert.equal(result.clinic_catalog[0].version,3);
+  assert.equal(result.clinic_catalog[0].data.procedureKey,'botox');
+  const task=result.tasks.find(item=>item.step_key==='D15');
+  assert.equal(task.purpose.id,'assistencial');
+  assert.equal(task.display_name,'Pós-botox · 15 dias — ver como está a recuperação');
+  assert.equal(task.draft.body,'Mensagem da Geane');
 });

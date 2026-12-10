@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildFinanceState,calculateFinanceInstallment,validateFinanceData,validateFinanceSettings,validFinanceDay,addFinanceDays,addFinanceMonths,financeExpenseOccurrence,financeToday,adjustFinanceInstallment,replanFinanceInstallment,recordFinancePayment} from '../lib/finance-engine.js';
+import {buildFinanceState,calculateFinanceInstallment,validateFinanceData,validateFinanceSettings,validFinanceDay,addFinanceDays,addFinanceMonths,financeExpenseOccurrence,financeToday,adjustFinanceInstallment,replanFinanceInstallment,recordFinancePayment,installmentValueAt,installmentValueChanges,installmentScheduleTotal} from '../lib/finance-engine.js';
 import {randomUUID} from 'node:crypto';
 const row=(kind,data,id=kind)=>({id,kind,version:1,data});
 const settings={year:2026,selectedMonth:11,reportMonth:12,months:{'2026-11':{goal:1000,workdays:20}},catalogs:{procedures:['Botox'],categories:['Materiais']}};
@@ -254,4 +254,84 @@ test('I6: a entrada não pode superar o valor da venda mesmo após ajuste do don
 test('M2: validação do plano de parcelamento aponta a causa, não uma mensagem única',()=>{
  const invalid={total:1000,downPayment:0,installments:3,paidCount:0,firstDueOn:'2026-11-07',collectionPlan:{version:1,baselineReceived:0,paidCountAtPlanStart:0,allocationStart:0,payments:[],entries:[{id:'a',dueOn:'2026-11-07',amount:100}],entitlementAmounts:[1000],entitlementPaidBaseline:0,entitlementPaidCount:0}};
  assert.throws(()=>validateFinanceData('installment',invalid),/somar exatamente o saldo/);
+});
+
+test('mudança de valor no meio do contrato: 6x145 + 6x155 soma 1800, com 11 pagas soma 1645 e saldo 155',()=>{
+ const data={saleDate:'2026-01-16',total:1800,downPayment:0,installments:12,paidCount:11,firstDueOn:'2026-01-16',installmentValueChanges:[{fromNumber:7,value:155,on:'2026-07-01'}]};
+ const p=calculateFinanceInstallment(data,'2026-12-09');
+ assert.equal(p.installmentValue,145);
+ assert.equal(p.totalReceived,1645);
+ assert.equal(p.balance,155);
+ assert.equal(p.nextAmount,155);
+ assert.equal(p.nextLabel,'12ª de 12');
+ assert.deepEqual(p.installmentAmounts,[145,145,145,145,145,145,155,155,155,155,155,155]);
+ assert.equal(installmentScheduleTotal(data),1800);
+ assert.equal(installmentValueAt(data,6),145);
+ assert.equal(installmentValueAt(data,7),155);
+ assert.equal(installmentValueAt(data,12),155);
+ assert.deepEqual(installmentValueChanges(data),[{fromNumber:7,value:155,on:'2026-07-01'}]);
+});
+
+test('mudança de valor com plano de cobrança corrige o saldo jogado na última parcela (caso Gisele)',()=>{
+ const plan={version:1,ownerAdjusted:true,baselineReceived:1450,paidCountAtPlanStart:11,allocationStart:1,entitlementPaymentStart:1,
+  payments:[{id:'pay-nov',receiptId:'rec-nov',amount:155,paidOn:'2026-11-17',allocations:[{entryId:'e11',amount:155}]}],
+  entries:[{id:'e12',number:12,dueOn:'2026-12-16',amount:135}],
+  closedSchedules:[{allocationStart:0,allocationEnd:1,entries:[{id:'e11',number:11,dueOn:'2026-11-16',amount:155}]}],
+  entitlementAmounts:[135],entitlementPaidBaseline:11,entitlementPaidCount:11,
+  originalTerms:{installments:12,paidCount:10,downPayment:0,firstDueOn:'2026-01-16',installmentValue:145,installmentNumberOffset:0}};
+ const before={saleDate:'2026-01-16',total:1740,downPayment:0,installments:12,paidCount:11,firstDueOn:'2026-01-16',installmentValueOverride:155,collectionPlan:plan};
+ const beforeProgress=calculateFinanceInstallment(before,'2026-12-09');
+ assert.equal(beforeProgress.totalReceived,1605);
+ assert.equal(beforeProgress.balance,135);
+ const result=adjustFinanceInstallment(before,{...before,total:1800,installmentValueOverride:null,installmentValueChanges:[{fromNumber:7,value:155,on:'2026-07-01'}]},'2026-12-09');
+ assert.equal(result.collectionPlan.baselineReceived,1490);
+ assert.deepEqual(result.collectionPlan.entries.map(entry=>entry.amount),[155]);
+ assert.equal(result.collectionPlan.entries[0].number,12);
+ assert.deepEqual(result.collectionPlan.historicalPayments.map(row=>row.amount),[145,145,145,145,145,145,155,155,155,155]);
+ assert.equal(result.collectionPlan.historicalPayments.reduce((sum,row)=>sum+row.amount,0),1490);
+ assert.deepEqual(result.collectionPlan.entitlementAmounts,[155]);
+ const after=calculateFinanceInstallment(result,'2026-12-09');
+ assert.equal(after.totalReceived,1645);
+ assert.equal(after.balance,155);
+ assert.equal(after.nextAmount,155);
+ assert.equal(after.nextLabel,'12ª de 12');
+ assert.equal(after.paidCount,11);
+});
+
+test('mudança de valor ignora o valor por parcela antigo e preserva a liberação por parcelas quitadas',()=>{
+ const plan={version:1,ownerAdjusted:true,baselineReceived:1450,paidCountAtPlanStart:11,allocationStart:1,entitlementPaymentStart:1,
+  payments:[{id:'pay-nov',receiptId:'rec-nov',amount:155,paidOn:'2026-11-17',allocations:[{entryId:'e11',amount:155}]}],
+  entries:[{id:'e12',number:12,dueOn:'2026-12-16',amount:135}],
+  closedSchedules:[{allocationStart:0,allocationEnd:1,entries:[{id:'e11',number:11,dueOn:'2026-11-16',amount:155}]}],
+  entitlementAmounts:[135],entitlementPaidBaseline:11,entitlementPaidCount:11,
+  originalTerms:{installments:12,paidCount:10,downPayment:0,firstDueOn:'2026-01-16',installmentValue:145,installmentNumberOffset:0}};
+ const before={saleDate:'2026-01-16',total:1740,downPayment:0,installments:12,paidCount:11,firstDueOn:'2026-01-16',installmentValueOverride:155,collectionPlan:plan};
+ const result=adjustFinanceInstallment(before,{...before,total:1800,installmentValueChanges:[{fromNumber:7,value:155,on:'2026-07-01'}]},'2026-12-09');
+ const after=calculateFinanceInstallment(result,'2026-12-09');
+ assert.equal(after.totalReceived,1645);
+ assert.equal(after.balance,155);
+ assert.equal(after.entitlementPaidCount,11);
+ assert.equal(result.collectionPlan.entitlementPaidBaseline,11);
+});
+
+test('contrato sem mudança de valor continua igual após o ajuste',()=>{
+ const data={saleDate:'2026-01-16',total:2520,downPayment:0,installments:12,paidCount:11,firstDueOn:'2026-01-16'};
+ const before=calculateFinanceInstallment(data,'2026-12-09');
+ const result=adjustFinanceInstallment(data,{...data,total:2520},'2026-12-09');
+ const after=calculateFinanceInstallment(result,'2026-12-09');
+ assert.equal(before.totalReceived,2310);
+ assert.equal(before.balance,210);
+ assert.equal(after.totalReceived,2310);
+ assert.equal(after.balance,210);
+ assert.equal(after.nextAmount,210);
+ assert.deepEqual(result.installmentValueChanges||[],[]);
+});
+
+test('mudança de valor rejeita parcela inicial inválida, valor que não cabe no total e combinação com parcelas mensais',()=>{
+ const base={saleDate:'2026-01-16',total:1800,downPayment:0,installments:12,paidCount:11,firstDueOn:'2026-01-16'};
+ assert.throws(()=>validateFinanceData('installment',{...base,installmentValueChanges:[{fromNumber:13,value:155}]}),/parcela inicial/);
+ assert.throws(()=>validateFinanceData('installment',{...base,installmentValueChanges:[{fromNumber:7,value:155},{fromNumber:7,value:160}]}),/única mudança/);
+ assert.throws(()=>validateFinanceData('installment',{...base,total:900,installmentValueChanges:[{fromNumber:7,value:155}]}),/não cabe no valor total/);
+ assert.throws(()=>validateFinanceData('installment',{...base,schedule:'monthly',installmentAmounts:Array(12).fill(150),installmentValueChanges:[{fromNumber:7,value:155}]}),/não combina/);
+ assert.equal(validateFinanceData('installment',{...base,installmentValueChanges:[{fromNumber:7,value:155,on:'2026-07-01'}]}).total,1800);
 });

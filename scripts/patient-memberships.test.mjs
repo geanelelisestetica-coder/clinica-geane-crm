@@ -4,6 +4,27 @@ import {patientClubMemberships,buildRelationshipState} from '../lib/relationship
 import {validateChartData} from '../lib/patient-chart.js';
 import {randomUUID} from 'node:crypto';
 const today='2026-11-07',protocol={type:'annual-club',clubKind:'botox',startOn:'2026-11-01',endOn:'2027-11-01'},entry=(kind,data,id=kind)=>({id,kind,data,person_id:'p'});
+test('progresso do clube: Botox 2/3 (3 aplicações) e contrato anual 1/3; sem plano, sem progresso inventado',()=>{
+ const botoxPlan=entry('planning',{mode:'botox-club',plan:'4-month',startOn:'2026-08-08',endOn:'2027-08-08',status:'in_progress'});
+ const appointments=[1,2].map(cycle=>entry('appointment',{botoxClubId:'botox-plan',botoxClubCycle:cycle,status:'completed',scheduledOn:'2026-09-0'+cycle},'appt-'+cycle));
+ const botox=patientClubMemberships({},[{...botoxPlan,id:'botox-plan'},...appointments],[],today);
+ assert.equal(botox.length,1);
+ assert.equal(botox[0].planLabel,'3 aplicações');
+ assert.equal(botox[0].sessionsDone,2);
+ assert.equal(botox[0].sessionsTotal,3);
+ const contractId='contract-skin',itemId='item-skin';
+ const contract=entry('contract',{title:'Clube da Pele em Dia',status:'active',contractedOn:'2026-06-01',chartData:{protocol:{type:'annual-club',clubKind:'skin',startOn:'2026-06-01',endOn:'2027-06-01'}},terms:{type:'package',items:[{id:itemId,name:'Sessão do Clube da Pele',quantity:3}],release:'immediate',paymentMethod:'Pix'}},contractId);
+ const link=entry('planning',{mode:'contract-use',targetType:'contract',targetId:contractId,itemId,procedureId:'procedure',quantity:1,linked:true},'link-1');
+ const skin=patientClubMemberships({},[contract,link],[{id:'procedure',status:'active'}],today);
+ assert.equal(skin.length,1);
+ assert.equal(skin[0].sessionsDone,1);
+ assert.equal(skin[0].sessionsTotal,3);
+ assert.equal(skin[0].planLabel,'Clube da Pele em Dia');
+ const flagOnly=patientClubMemberships({club_botox:true},[],[],today);
+ assert.equal(flagOnly[0].sessionsDone,null);
+ assert.equal(flagOnly[0].sessionsTotal,null);
+});
+
 test('club membership derives from agreements, clinical annual metadata and Botox plans without manual profile writes',()=>{
  const entries=[entry('contract',{title:'Clube do Botox',status:'active',contractedOn:'2026-11-01',chartData:{protocol}}),entry('procedure-detail',{procedureId:'procedure',name:'Clube do Botox',protocol}),entry('planning',{mode:'botox-club',startOn:'2026-11-01',status:'in_progress'})],copy=structuredClone(entries),memberships=patientClubMemberships({},entries,[{id:'procedure',status:'active'}],today);assert.equal(memberships.length,1);assert.equal(memberships[0].id,'botox');assert.equal(memberships[0].automatic,true);assert.deepEqual(entries,copy);
 });
@@ -15,4 +36,19 @@ test('a ledger with an exact annual catalogue context gains membership but never
 });
 test('an individual protocol accepts a blank draft and validates its own planned sessions and materials',()=>{
  const draft=validateChartData('planning',{mode:'custom-protocol',title:'Protocolo personalizado',status:'draft',items:[]});assert.deepEqual(draft.items,[]);assert.equal(draft.procedureKey,'other');const item={id:randomUUID(),name:'Etapa individual',procedureKey:'other',quantity:2,sessionCount:3,product:'Material planejado',scheduledOn:'2026-12-01',frequencyDays:15},saved=validateChartData('planning',{...draft,status:'planned',sessionCount:3,items:[item]});assert.equal(saved.items[0].product,item.product);assert.equal(saved.items[0].frequencyDays,15);assert.equal(saved.items[0].performedOn,undefined);for(const bad of [{quantity:0},{sessionCount:2.5},{frequencyDays:-1},{scheduledOn:'2026-02-30'}])assert.throws(()=>validateChartData('planning',{...draft,items:[{...item,...bad}]}));assert.throws(()=>validateChartData('planning',{...draft,status:'planned'}));
+});
+
+test('Glow 365 é o Clube do Botox: contrato anual vira membro botox com plano pelo total de itens',()=>{
+ const glow=entry('contract',{title:'Glow 365',status:'active',contractedOn:'2026-07-01',chartData:{protocol:{type:'annual-club',clubKind:'botox',startOn:'2026-07-01',endOn:'2027-07-01'}},terms:{type:'package',items:[{id:'item-glow',name:'Sessão Glow 365',quantity:3}],release:'immediate',paymentMethod:'Pix'}},'contract-glow');
+ const link=entry('planning',{mode:'contract-use',targetType:'contract',targetId:'contract-glow',itemId:'item-glow',procedureId:'procedure',quantity:1,linked:true},'link-glow');
+ const members=patientClubMemberships({},[glow,link],[{id:'procedure',status:'active'}],today);
+ assert.equal(members.length,1);
+ assert.equal(members[0].id,'botox');
+ assert.equal(members[0].kind,'botox');
+ assert.equal(members[0].sessionsDone,1);
+ assert.equal(members[0].sessionsTotal,3);
+ assert.equal(members[0].planLabel,'3 aplicações');
+ const two=entry('contract',{title:'Glow 365',status:'active',contractedOn:'2026-07-01',chartData:{protocol:{type:'annual-club',clubKind:'botox',startOn:'2026-07-01',endOn:'2027-07-01'}},terms:{type:'package',items:[{id:'item-2',name:'Sessão',quantity:2}],release:'immediate',paymentMethod:'Pix'}},'contract-2');
+ const members2=patientClubMemberships({},[two],[],today);
+ assert.equal(members2[0].planLabel,'2 aplicações');
 });
