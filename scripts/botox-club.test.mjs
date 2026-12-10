@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {validateChartData} from '../lib/patient-chart.js';
-import {validateBotoxClub,botoxLinkedPaid,botoxClubSummary,validateBotoxClubReferences} from '../lib/botox-club.js';
+import {validateBotoxClub,botoxLinkedPaid,botoxClubSummary,validateBotoxClubReferences,clubRenewal} from '../lib/botox-club.js';
 import {recordFinancePayment,replanFinanceInstallment} from '../lib/finance-engine.js';
 const personId=randomUUID(),clubId=randomUUID(),installmentId=randomUUID();
 const plan=(paid=0,period='4-month')=>validateBotoxClub({mode:'botox-club',plan:period,startOn:'2026-01-31',paidBaseline:paid,linkedPaidBaseline:0});
@@ -91,4 +91,18 @@ test('unlinking a botox-club plan from its ledger keeps the paid count and the a
  assert.deepEqual([after.paidCount,after.used,after.available],[12,2,1]);
  assert.equal(after.cycles.filter(c=>c.attended).length,2);
  assert.equal(after.cycles[2].status,'available');
+});
+
+test('fim da vigência explícito substitui o padrão de 12 meses; em branco, o cálculo continua',()=>{
+ const explicit=validateBotoxClub({mode:'botox-club',plan:'4-month',startOn:'2026-08-03',endOn:'2026-12-31',paidBaseline:12,linkedPaidBaseline:0});
+ assert.equal(explicit.endOn,'2026-12-31');
+ assert.equal(explicit.endOnExplicit,true);
+ assert.equal(botoxClubSummary([row(explicit)]).endOn,'2026-12-31');
+ assert.equal(clubRenewal({startOn:explicit.startOn,endOn:explicit.endOn},'2026-12-10').daysLeft,21);
+ const fallback=validateBotoxClub({mode:'botox-club',plan:'4-month',startOn:'2026-08-03',paidBaseline:0,linkedPaidBaseline:0});
+ assert.equal(fallback.endOn,'2027-08-03');
+ assert.equal(fallback.endOnExplicit,false);
+ assert.equal(validateBotoxClub({...fallback,endOn:''}).endOn,'2027-08-03');
+ assert.equal(validateBotoxClub({...fallback,endOn:'2026-08-03'}).endOn,'2026-08-03');
+ for(const badEndOn of ['2026-08-02','2026-02-30','31/12/2026'])assert.throws(()=>validateBotoxClub({mode:'botox-club',plan:'4-month',startOn:'2026-08-03',endOn:badEndOn,paidBaseline:0,linkedPaidBaseline:0}),/fim da vigência/i);
 });

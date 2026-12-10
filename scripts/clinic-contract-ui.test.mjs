@@ -204,6 +204,42 @@ test('ciclo travado do clube mostra o aviso e registra com confirmação sem con
  assert.equal(writes[0].body.data.confirmOpenInstallment,true);
 });
 
+test('fim da vigência do clube pode ser informado no formulário e é salvo no plano',async t=>{
+ const clubId='30000000-0000-4000-8000-000000000012';
+ const plan=validateBotoxClub({mode:'botox-club',plan:'4-month',startOn:'2026-08-03',paidBaseline:12,linkedPaidBaseline:0});
+ const entries=[{id:clubId,kind:'planning',version:1,data:plan}];
+ const {w,d,chart,writes}=await chartSetup(t,{entries,chartState:{botoxClub:botoxClubSummary(entries)}});
+ d.body.insertAdjacentHTML('beforeend',chart.contracts());
+ d.querySelector('[data-chart-botox-club]').click();await settle();
+ const form=d.querySelector('#chart-botox-club-form');
+ assert(form);
+ assert.equal(form.elements.clubEndOn.value,'');
+ assert.match(d.querySelector('[data-club-end-preview]').textContent,/2027-08-03/);
+ form.elements.clubEndOn.value='2026-12-31';
+ form.elements.clubEndOn.dispatchEvent(new w.Event('input',{bubbles:true}));
+ assert.match(d.querySelector('[data-club-end-preview]').textContent,/2026-12-31/);
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].action,'patient-chart-save');
+ assert.equal(writes[0].body.data.endOn,'2026-12-31');
+});
+
+test('plano com fim de vigência explícito abre o formulário com a data preenchida',async t=>{
+ const clubId='30000000-0000-4000-8000-000000000013';
+ const plan=validateBotoxClub({mode:'botox-club',plan:'4-month',startOn:'2026-08-03',endOn:'2026-12-31',paidBaseline:12,linkedPaidBaseline:0});
+ const entries=[{id:clubId,kind:'planning',version:1,data:plan}];
+ const {w,d,chart,writes}=await chartSetup(t,{entries,chartState:{botoxClub:botoxClubSummary(entries)}});
+ d.body.insertAdjacentHTML('beforeend',chart.contracts());
+ assert.match(d.body.textContent,/03\/08\/2026 a 31\/12\/2026|2026-08-03 a 2026-12-31/);
+ d.querySelector('[data-chart-botox-club]').click();await settle();
+ const form=d.querySelector('#chart-botox-club-form');
+ assert(form);
+ assert.equal(form.elements.clubEndOn.value,'2026-12-31');
+ assert.match(d.querySelector('[data-club-end-preview]').textContent,/2026-12-31/);
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();
+ assert.equal(writes[0].body.data.endOn,'2026-12-31');
+});
+
 test('contrato com mensalidade em aberto mostra Registrar mesmo assim e pede confirmação sem criar pagamento',async t=>{
  const ledgerId='30000000-0000-4000-8000-000000000011';
  const row={targetType:'ledger',targetId:ledgerId,targetVersion:1,controlVersion:0,controlId:null,title:'Clube do Botox',club:'botox',contractType:'continuity',total:1740,paid:0,balance:1740,cash:0,paidInstallments:0,release:'installments',every:6,count:2,used:0,unlocked:0,available:0,next:6,paidInFullByCard:false,receipts:[],items:[{id:'botox',name:'Botox',quantity:2,used:0,unlocked:0,available:0}],uses:[],procedureIds:[],historyReviewed:true,checks:[],startOn:'2026-01-15',endOn:'2027-01-15',purchaseOn:'2026-01-15',ledgerId:null};

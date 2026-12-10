@@ -52,3 +52,13 @@ test('Glow 365 é o Clube do Botox: contrato anual vira membro botox com plano p
  const members2=patientClubMemberships({},[two],[],today);
  assert.equal(members2[0].planLabel,'2 aplicações');
 });
+
+test('adesão do Clube do Botox usa o fim de vigência explícito do plano',()=>{
+ const explicit=entry('planning',{mode:'botox-club',plan:'4-month',startOn:'2026-08-03',endOn:'2026-12-31',status:'in_progress'});
+ const members=patientClubMemberships({},[explicit],[],'2026-12-10');
+ assert.equal(members.length,1);
+ assert.equal(members[0].startOn,'2026-08-03');
+ assert.equal(members[0].endOn,'2026-12-31');
+ const fallback=entry('planning',{mode:'botox-club',plan:'4-month',startOn:'2026-08-03',endOn:'2027-08-03',status:'in_progress'});
+ assert.equal(patientClubMemberships({},[fallback],[],'2026-12-10')[0].endOn,'2027-08-03');
+});
