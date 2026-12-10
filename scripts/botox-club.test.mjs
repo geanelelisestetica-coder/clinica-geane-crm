@@ -74,3 +74,21 @@ test('M6: o teto de 12 é o horizonte anual do clube, mesmo com parcelamento mai
  assert.equal(botoxClubSummary([row(data)],[source]).paidCount,12);
  assert.equal(botoxClubSummary([row(data)],[source]).unlocked,3);
 });
+
+test('unlinking a botox-club plan from its ledger keeps the paid count and the attended sessions',()=>{
+ // Caso Marcia: plano de 3 aplicações com 12 pagas informadas, vinculado ao
+ // parcelamento anual (4 pagas). Desvincular (installmentId nulo, 12 pagas
+ // informadas manualmente) não pode mudar o que já foi pago nem feito.
+ const annual={id:installmentId,kind:'installment',data:{personId,paidCount:4}};
+ const linked={...plan(12),installmentId,linkedPaidBaseline:4};
+ const appointments=[1,2].map(cycle=>({id:randomUUID(),kind:'appointment',data:{botoxClubId:clubId,botoxClubCycle:cycle,scheduledOn:cycle===1?'2026-11-10':'2026-12-09',status:'completed'}}));
+ const entries=[row(linked),...appointments];
+ const before=botoxClubSummary(entries,[annual]);
+ assert.deepEqual([before.paidCount,before.used,before.available],[12,2,1]);
+ assert.equal(before.startOn,'2026-01-31');
+ const unlinked={...plan(12),installmentId:null,linkedPaidBaseline:0};
+ const after=botoxClubSummary([row(unlinked),...appointments],[annual]);
+ assert.deepEqual([after.paidCount,after.used,after.available],[12,2,1]);
+ assert.equal(after.cycles.filter(c=>c.attended).length,2);
+ assert.equal(after.cycles[2].status,'available');
+});

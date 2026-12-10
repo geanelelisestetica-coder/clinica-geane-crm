@@ -176,3 +176,19 @@ test('liberação de sessões segue a forma de pagamento (Geane, 2026-12-07)',()
  const [cashReleased]=buildContractControl({entries:[cashPlan],installments:[{...cashLedger,data:cashPaid}],today}).contracts;
  assert.deepEqual([cashReleased.unlocked,cashReleased.releaseHold],[1,null]);
 });
+
+test('unlinking the botox-club plan stops its sessions from counting as uses of the annual ledger, and archiving the ledger removes its row',()=>{
+ // Caso Marcia: as 2 sessões do Glow contavam também no contrato anual
+ // (2/2, liberado 1) porque o plano estava vinculado ao parcelamento.
+ const annual=ledger('botox',1680,{paidCount:4,downPayment:840,installments:4});
+ const planId=randomUUID();
+ const plan={id:planId,kind:'planning',version:1,data:{mode:'botox-club',plan:'4-month',startOn:'2026-11-10',paidBaseline:12,installmentId:annual.id,linkedPaidBaseline:4}};
+ const appointments=[1,2].map(cycle=>({id:randomUUID(),kind:'appointment',data:{botoxClubId:planId,botoxClubCycle:cycle,scheduledOn:cycle===1?'2026-11-10':'2026-12-09',status:'completed'}}));
+ const linked=buildContractControl({entries:[plan,...appointments],installments:[annual],today});
+ assert.equal(linked.contracts.length,1);
+ assert.equal(linked.contracts[0].used,2);
+ const unlinked=buildContractControl({entries:[{...plan,data:{...plan.data,installmentId:null,linkedPaidBaseline:0}},...appointments],installments:[annual],today});
+ assert.equal(unlinked.contracts[0].used,0);
+ const archived=buildContractControl({entries:[{...plan,data:{...plan.data,installmentId:null,linkedPaidBaseline:0}},...appointments],installments:[{...annual,archived:true}],today});
+ assert.equal(archived.contracts.length,0);
+});

@@ -127,3 +127,15 @@ test('a legacy contract with an unknown quantity remains available for review',(
  assert.equal(contract.sessionProgress.pending,null);
  assert.equal(contract.sessionProgress.completed,false);
 });
+
+test('the down payment appears first in the installment calendar so the listed amounts add up to the contract total',()=>{
+ // Caso Marcia: anual de R$ 1.680 = entrada de R$ 840 + 4x R$ 210, 4/4 pagas.
+ // Antes da correção, o calendário mostrava só 4x210 (R$ 840) contra o total de R$ 1.680.
+ const [row]=view({installments:[ledger(1,{saleDate:'2026-08-03',total:1680,downPayment:840,installments:4,paidCount:4,firstDueOn:'2026-08-03',contextSnapshot:{catalogType:'annual-club',clubKind:'botox',label:'Clube do Botox'}})]}).contracts;
+ assert.equal(row.total,1680);
+ assert.equal(row.installmentTimeline.parcelled,true);
+ assert.deepEqual(row.installmentTimeline.schedule.map(item=>[item.number,item.amount,item.remaining]),[[0,840,0],[1,210,0],[2,210,0],[3,210,0],[4,210,0]]);
+ assert.equal(row.installmentTimeline.schedule[0].downPayment,true);
+ assert.equal(row.installmentTimeline.schedule[0].dueOn,'2026-08-03');
+ assert.equal(row.installmentTimeline.schedule.reduce((sum,item)=>sum+item.amount,0),1680);
+});
