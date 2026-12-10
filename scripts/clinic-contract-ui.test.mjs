@@ -227,7 +227,52 @@ test('contrato com mensalidade em aberto mostra Registrar mesmo assim e pede con
  assert.equal(writes[0].action,'patient-chart-contract-session');
  assert.equal(writes[0].body.mode,'record');
  assert.equal(writes[0].body.itemId,'botox');
+ assert.equal(writes[0].body.confirmOpenInstallment,true);
  assert.equal(writes[0].body.amount,undefined);
  assert.equal(writes[0].body.receiptData,undefined);
  assert.equal(writes[0].body.payment,undefined);
+});
+
+test('contrato com liberação não confirmada e saldo em aberto mostra Registrar mesmo assim e confirma no envio (caso Gisele)',async t=>{
+ // Gisele em 10/12/2026: liberação "não confirmada" (available nulo) e
+ // 12ª parcela de R$ 155 em aberto. O aviso não pode depender de
+ // available===0, senão nunca dispara neste caso.
+ const ledgerId='30000000-0000-4000-8000-000000000011';
+ const row={targetType:'contract',targetId:contractId,targetVersion:1,controlVersion:0,controlId:null,title:'Glow 365 · Clube do Botox',club:'botox',contractType:'continuity',total:1800,paid:1645,balance:155,cash:1645,paidInstallments:11,release:'unconfirmed',every:null,count:2,used:1,unlocked:null,available:null,next:null,paidInFullByCard:false,ledgerBalance:155,ledgerId,receipts:[],items:[{id:'botox',name:'Botox',quantity:2,used:1,unlocked:null,available:null}],uses:[],procedureIds:[],historyReviewed:true,checks:[],startOn:'2026-01-16',endOn:'2027-01-16',purchaseOn:'2026-01-16'};
+ const {w,d,chart,writes}=await chartSetup(t,{chartState:{contractControl:{contracts:[row],unlinkedVisits:[]}}});
+ d.body.insertAdjacentHTML('beforeend',chart.contracts());
+ const open=d.querySelector('[data-chart-control-use-open="0"]');
+ assert(open);
+ assert.match(open.textContent,/Registrar mesmo assim/);
+ assert.equal(d.querySelector('[data-chart-control-use="0"]'),null);
+ open.click();await settle();
+ const form=d.querySelector('#chart-contract-session-form');
+ assert(form);
+ form.elements.performedOn.value='2026-11-07';
+ form.elements.notes.value='Sessão fictícia com liberação não confirmada e mensalidade em aberto';
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].action,'patient-chart-contract-session');
+ assert.equal(writes[0].body.mode,'record');
+ assert.equal(writes[0].body.itemId,'botox');
+ assert.equal(writes[0].body.confirmOpenInstallment,true);
+ assert.equal(writes[0].body.amount,undefined);
+});
+
+test('registrar atendimento realizado com saldo em aberto pede confirmação sem criar pagamento',async t=>{
+ const contract={id:contractId,kind:'contract',version:1,data:{title:'Procedimento contratado',procedureKey:'botox',amount:1800,contractedOn:'2026-01-16',chartData:{name:'Procedimento contratado'},status:'active'}};
+ const finance={installments:[{id:ledgerId,version:4,balance:155,data:{personId,chartContractId:contractId,description:'Parcelamento fictício',total:1800,installments:12,paidCount:11,firstDueOn:'2026-01-16'}}]};
+ const {w,d,chart,writes}=await chartSetup(t,{entries:[contract],finance});
+ d.body.insertAdjacentHTML('beforeend',chart.contracts());
+ d.querySelector('[data-chart-contract-perform]').click();
+ const form=d.querySelector('#chart-contract-perform-form');
+ assert(form);
+ form.elements.notes.value='Realização fictícia com mensalidade em aberto';
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].action,'patient-chart-contract-perform');
+ assert.equal(writes[0].body.id,contractId);
+ assert.equal(writes[0].body.confirmOpenInstallment,true);
+ assert.equal(writes[0].body.receiptData,undefined);
+ assert.equal(writes[0].body.procedure.receiptData,undefined);
 });

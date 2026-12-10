@@ -298,6 +298,60 @@ test('mudança de valor com plano de cobrança corrige o saldo jogado na última
  assert.equal(after.paidCount,11);
 });
 
+test('mudança de valor ignora alocações antigas do pagamento individual (caso Gisele em produção)',()=>{
+ // Produção em 10/12/2026: o Pix de R$ 155 (17/11) estava alocado contra
+ // os valores antigos — 145 na 11ª + 10 na 12ª. Pelo valor novo a 11ª
+ // vale 155 e o Pix a cobre sozinha: nada sobra para a 12ª. Antes da
+ // correção, o salvamento somava os R$ 10 como sobra e exibia pago
+ // R$ 1.655 / saldo R$ 145 / 12ª R$ 145.
+ const entries11=Array.from({length:11},(_,index)=>({id:'e'+(index+1),number:index+1,dueOn:'2026-'+String(index+1).padStart(2,'0')+'-16',amount:145}));
+ const plan={version:1,ownerAdjusted:true,baselineReceived:1450,paidCountAtPlanStart:11,allocationStart:1,entitlementPaymentStart:1,
+  payments:[{id:'pay-nov',receiptId:'rec-nov',amount:155,paidOn:'2026-11-17',allocations:[{entryId:'e11',amount:145},{entryId:'e12',amount:10}]}],
+  entries:[{id:'e12',number:12,dueOn:'2026-12-16',amount:195}],
+  closedSchedules:[{allocationStart:0,allocationEnd:1,entries:entries11}],
+  entitlementAmounts:[195],entitlementPaidBaseline:11,entitlementPaidCount:11,
+  originalTerms:{installments:12,paidCount:10,downPayment:0,firstDueOn:'2026-01-16',installmentValue:145,installmentNumberOffset:0}};
+ const before={saleDate:'2026-01-16',total:1800,downPayment:0,installments:12,paidCount:11,firstDueOn:'2026-01-16',installmentValueOverride:155,collectionPlan:plan};
+ const beforeProgress=calculateFinanceInstallment(before,'2026-12-09');
+ assert.equal(beforeProgress.totalReceived,1605);
+ assert.equal(beforeProgress.balance,195);
+ const result=adjustFinanceInstallment(before,{...before,total:1800,installmentValueOverride:null,installmentValueChanges:[{fromNumber:7,value:155,on:'2026-07-01'}]},'2026-12-09');
+ assert.equal(result.collectionPlan.baselineReceived,1490);
+ assert.deepEqual(result.collectionPlan.entries.map(entry=>entry.amount),[155]);
+ assert.equal(result.collectionPlan.entries[0].number,12);
+ const after=calculateFinanceInstallment(result,'2026-12-09');
+ assert.equal(after.totalReceived,1645);
+ assert.equal(after.balance,155);
+ assert.equal(after.nextAmount,155);
+ assert.equal(after.nextLabel,'12ª de 12');
+ assert.equal(after.paidCount,11);
+ assert.equal(after.entitlementPaidCount,11);
+});
+
+test('mudança de valor mantém a sobra real do pagamento individual para a próxima parcela',()=>{
+ // Pagamento de R$ 200: cobre a 11ª a R$ 155 e, descontado o acréscimo de
+ // R$ 40 nas parcelas 7ª a 10ª, sobram R$ 5 para a 12ª — então a 12ª fica
+ // R$ 150. A sobra é calculada contra os valores novos, não contra a
+ // alocação antiga (que, pelos valores antigos, apontaria R$ 55 para a 12ª
+ // e deixaria a 12ª em R$ 100, com pago R$ 1.700).
+ const entries11=Array.from({length:11},(_,index)=>({id:'e'+(index+1),number:index+1,dueOn:'2026-'+String(index+1).padStart(2,'0')+'-16',amount:145}));
+ const plan={version:1,ownerAdjusted:true,baselineReceived:1450,paidCountAtPlanStart:11,allocationStart:1,entitlementPaymentStart:1,
+  payments:[{id:'pay-nov',receiptId:'rec-nov',amount:200,paidOn:'2026-11-17',allocations:[{entryId:'e11',amount:145},{entryId:'e12',amount:55}]}],
+  entries:[{id:'e12',number:12,dueOn:'2026-12-16',amount:195}],
+  closedSchedules:[{allocationStart:0,allocationEnd:1,entries:entries11}],
+  entitlementAmounts:[195],entitlementPaidBaseline:11,entitlementPaidCount:11,
+  originalTerms:{installments:12,paidCount:10,downPayment:0,firstDueOn:'2026-01-16',installmentValue:145,installmentNumberOffset:0}};
+ const before={saleDate:'2026-01-16',total:1800,downPayment:0,installments:12,paidCount:11,firstDueOn:'2026-01-16',installmentValueOverride:155,collectionPlan:plan};
+ const result=adjustFinanceInstallment(before,{...before,total:1800,installmentValueOverride:null,installmentValueChanges:[{fromNumber:7,value:155,on:'2026-07-01'}]},'2026-12-09');
+ assert.equal(result.collectionPlan.baselineReceived,1450);
+ assert.deepEqual(result.collectionPlan.entries.map(entry=>entry.amount),[150]);
+ const after=calculateFinanceInstallment(result,'2026-12-09');
+ assert.equal(after.totalReceived,1650);
+ assert.equal(after.balance,150);
+ assert.equal(after.nextAmount,150);
+ assert.equal(after.paidCount,11);
+});
+
 test('mudança de valor ignora o valor por parcela antigo e preserva a liberação por parcelas quitadas',()=>{
  const plan={version:1,ownerAdjusted:true,baselineReceived:1450,paidCountAtPlanStart:11,allocationStart:1,entitlementPaymentStart:1,
   payments:[{id:'pay-nov',receiptId:'rec-nov',amount:155,paidOn:'2026-11-17',allocations:[{entryId:'e11',amount:155}]}],

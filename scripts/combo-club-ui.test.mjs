@@ -7,11 +7,11 @@ const chartScript=await readFile('public/patient-chart-ui.js','utf8');
 const receiptScript=await readFile('public/receipt-ui.js','utf8');
 const offerScripts=await Promise.all(['offer-editor-ui','proposal-ui'].map(name=>readFile('public/'+name+'.js','utf8')));
 const personId='10000000-0000-4000-8000-000000000001',procedureId='10000000-0000-4000-8000-000000000002',groupId='10000000-0000-4000-8000-000000000003';
-async function setup({metadata={},procedures=[],records=[],financeData={installments:[]}}={}){
+async function setup({metadata={},procedures=[],records=[],financeData={installments:[]},chartState={}}={}){
  const dom=new JSDOM('<!doctype html><body><div id="editor"></div><div id="rel-editor-error"></div></body>',{runScripts:'outside-only'}),w=dom.window,d=w.document;w.structuredClone=structuredClone;w.eval(receiptScript);offerScripts.forEach(script=>w.eval(script));w.eval(chartScript);
  const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;'),field=(title,control,help='')=>`<label class="rel-field"><span>${title}</span>${control}<small>${help}</small></label>`;
  let saved=null,modalCount=0;const procedureEdits=[];const data={patient:{id:personId,name:'Paciente sintética'},procedures,financial:{items:[],receipts:[]}},entries=metadata.procedureId?[{id:procedureId,kind:'procedure-detail',version:1,data:metadata},...records]:records;
- const editor=d.querySelector('#editor'),chart=w.GeanePatientChartUI.install({esc,field,editor,dialog:d.body,detail:()=>data,data:()=>({procedure_catalog:[]}),api:async action=>action.startsWith('patient-chart')?{entries,history:[]}:action.startsWith('finance-contexts')?{personId,contexts:[{personId,type:'catalog',id:'saved-catalog',label:'Procedimento configurado',active:true}]}:financeData,money:value=>String(value),fmt:value=>value||'',today:()=> '2026-10-31',icon:()=>'',modal:(title,html)=>{modalCount++;editor.innerHTML=html;return true;},submit:(form,action,body)=>{saved={action,body};},toast:()=>{},setTab:()=>{},procedureEditor:id=>procedureEdits.push(id)});await chart.load(personId);
+ const editor=d.querySelector('#editor'),chart=w.GeanePatientChartUI.install({esc,field,editor,dialog:d.body,detail:()=>data,data:()=>({procedure_catalog:[]}),api:async action=>action.startsWith('patient-chart')?{entries,history:[],...chartState}:action.startsWith('finance-contexts')?{personId,contexts:[{personId,type:'catalog',id:'saved-catalog',label:'Procedimento configurado',active:true}]}:financeData,money:value=>String(value),fmt:value=>value||'',today:()=> '2026-10-31',icon:()=>'',modal:(title,html)=>{modalCount++;editor.innerHTML=html;return true;},submit:(form,action,body)=>{saved={action,body};},toast:()=>{},setTab:()=>{},procedureEditor:id=>procedureEdits.push(id)});await chart.load(personId);
  const form=d.createElement('form');form.id='rel-procedure-form';form.innerHTML='<input name="amount" value="1200"><input name="performedOn" value="2026-10-31">'+chart.procedureFields(metadata.procedureId?procedures[0]:undefined)+'<div id="rel-procedure-receipt-fields">'+w.GeaneReceiptUI.render({gross:1200,net:1200,date:'2026-10-31'})+'</div>';editor.append(form);const receipts=w.GeaneReceiptUI.bind(form);form._syncReceipt=()=>receipts.sync();chart.bindProcedure(form,metadata.procedureId?procedures[0]:undefined);
  const change=(name,value)=>{form.elements[name].value=value;form.elements[name].dispatchEvent(new w.Event('change',{bubbles:true}));},input=(name,value)=>{form.elements[name].value=value;form.elements[name].dispatchEvent(new w.Event('input',{bubbles:true}));};
  return {w,d,chart,form,change,input,saved:()=>saved,modalCount:()=>modalCount,procedureEdits};
@@ -103,4 +103,25 @@ test('the patient sees registered net on procedure cards and the financial summa
 });
 test('the patient summary keeps missing debt net explicit instead of presenting a known zero',async()=>{
  const row={id:'unconfirmed-net',kind:'installment',version:1,archived:false,data:{personId,total:3240,downPayment:0,installments:12,paidCount:1}},t=await setup({financeData:{installments:[row],revenue:[],receipts:[]}});t.w.eval(await readFile('public/patient-chart-financial.js','utf8'));const holder=t.d.createElement('div');holder.innerHTML=t.chart.financialSummary();assert.equal(holder.querySelector('[data-chart-financial-detail="net"] strong').textContent,'A confirmar');
+});
+
+test('sessão de combo com contrato vinculado e mensalidade em aberto pede confirmação sem criar pagamento',async()=>{
+ const contractId='10000000-0000-4000-8000-000000000010';
+ const proc={id:procedureId,procedure_key:'microneedling',performed_on:'2026-10-20',amount:1200,status:'active'};
+ const metadata={procedureId,contractId,groupId,name:'Combo contratado',sessionCount:3,quantity:1,protocol:{type:'combo',startOn:'2026-10-20'}};
+ const control={targetType:'contract',targetId:contractId,targetVersion:1,controlVersion:0,controlId:'10000000-0000-4000-8000-000000000011',title:'Combo contratado',total:1200,paid:700,balance:500,cash:700,paidInstallments:7,release:'unconfirmed',every:null,count:3,used:0,unlocked:null,available:null,next:null,paidInFullByCard:false,ledgerBalance:500,ledgerId:'10000000-0000-4000-8000-000000000012',receipts:[],items:[{id:'primary',name:'Microagulhamento',quantity:3,used:0,unlocked:null,available:null}],uses:[],procedureIds:[procedureId],historyReviewed:true,checks:[]};
+ const t=await setup({metadata,procedures:[proc],chartState:{contractControl:{contracts:[control],unlinkedVisits:[]}}});
+ t.w.confirm=()=>true;
+ const holder=t.d.createElement('div');holder.innerHTML=t.chart.procedures();t.d.body.append(holder);
+ holder.querySelector('[data-chart-session=""][data-session-number="2"]').click();
+ const form=t.d.querySelector('#chart-session-form');
+ assert(form);
+ form.querySelector('[name="itemNotes"]').value='Sessão fictícia com mensalidade em aberto';
+ form.dispatchEvent(new t.w.Event('submit',{bubbles:true,cancelable:true}));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const sent=t.saved();
+ assert(sent);
+ assert.equal(sent.action,'patient-chart-save');
+ assert.equal(sent.body.data.confirmOpenInstallment,true);
+ assert.equal(sent.body.data.items[0].quantity,1);
 });

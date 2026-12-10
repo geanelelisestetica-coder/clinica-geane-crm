@@ -84,6 +84,10 @@ test('a dated session separates applied volume from its count and rejects future
  for(const volumeMl of [-1,0,Infinity,'12'])assert.throws(()=>validateContractSession({...body,volumeMl},{today}),/volume/);
  assert.throws(()=>validateContractSession({...body,receiptData:{}},{today}),/venda ou recebimento/);
  assert.equal(validateContractSession({...body,mode:'link',procedureId:randomUUID()},{today}).mode,'link');
+ // A confirmação do aviso de mensalidade em aberto chega ao servidor.
+ assert.equal(validateContractSession({...body,confirmOpenInstallment:true},{today}).confirmOpenInstallment,true);
+ assert.equal(validateContractSession({...body,confirmOpenInstallment:false},{today}).confirmOpenInstallment,undefined);
+ assert.equal(validateContractSession({...body,mode:'link',procedureId:randomUUID(),confirmOpenInstallment:true},{today}).confirmOpenInstallment,true);
 });
 
 test('a performed visit linked both to its contract and its appointment counts only once',()=>{
