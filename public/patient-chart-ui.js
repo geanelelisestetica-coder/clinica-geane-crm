@@ -2,7 +2,7 @@
 globalThis.GeanePatientChartUI={install(B){
  'use strict';
  const $=id=>document.getElementById(id),esc=value=>B.esc(String(value??'')),R=globalThis.GeaneReceiptUI;
- let state=null,finance=null,loadedId=null,loadToken=0,loadError='',planningMode='landing';
+ let state=null,finance=null,loadedId=null,loadToken=0,loadError='',planningMode='landing',planningView={mode:'landing'};
  const detail=()=>B.detail(),person=()=>detail()?.patient,entries=(kind)=>state?.entries?.filter(row=>!row.archived&&row.kind===kind)||[],entry=id=>state?.entries?.find(row=>row.id===id),identity=()=>entries('identity')[0];
  const money=B.money,fmt=B.fmt,today=B.today,field=B.field,uuid=()=>crypto.randomUUID();
  const input=(name,value='',type='text',extra='')=>`<input name="${name}" type="${type}" value="${esc(value??'')}" ${extra}>`;
@@ -36,7 +36,7 @@ globalThis.GeanePatientChartUI={install(B){
  // arquivo funcionando sem ele.
  const sessionProgressText=(done,total)=>globalThis.GeaneSessionProgress?.formatSessionProgress?.(done,total)??(Number.isInteger(total)&&total>0&&Number.isInteger(done)&&done>=0?done+'/'+total+' '+(total===1?'sessão realizada':'sessões realizadas'):null);
  const sessionProgressLine=(done,total)=>{const text=sessionProgressText(done,total);return text?`<p class="chart-contract-progress"><strong>${esc(text)}</strong><progress class="rel-session-progress" value="${done}" max="${total}" aria-label="${esc(text)}"></progress></p>`:'';};
- const isSimplePlanning=row=>!['procedure-plan','botox-club','custom-protocol','contract-control','contract-use','contract-history'].includes(row.data.mode);
+ const isSimplePlanning=row=>!['procedure-plan','botox-club','custom-protocol','contract-control','contract-use','contract-history','contract-movement'].includes(row.data.mode);
  const availabilityChecks=row=>row.checks??(row.historyReviewed?[]:[{message:'Confirme as utilizações anteriores deste contrato.'}]);
  const knownAvailability=row=>availabilityChecks(row).length?null:row.confirmedAvailable??row.available;
  const contractTypeLabels={single:'Procedimento avulso',package:'Pacote / protocolo',continuity:'Plano de continuidade'};
@@ -661,7 +661,647 @@ globalThis.GeanePatientChartUI={install(B){
  function planInstallments(data){const total=planTotals(data).total,count=Math.max(1,Number(data.installments)||1),remaining=Math.max(0,chartMoneyCents(total)-chartMoneyCents(data.downPayment||0)),base=Math.floor(remaining/count),extra=remaining%count;return Array.from({length:count},(_,index)=>(base+(index<extra?1:0))/100);}
  function planInstallmentLabel(data){const counts=new Map();for(const value of planInstallments(data)){const cents=chartMoneyCents(value);counts.set(cents,(counts.get(cents)||0)+1);}return [...counts].map(([cents,count])=>count+' parcela'+(count===1?'':'s')+' de '+money(cents/100)).join(' + ');}
  function planPayment(data){return `${esc(data.paymentMethod||'Forma de pagamento a definir')}${Number(data.downPayment)>0?' · Entrada prevista: '+money(data.downPayment):''} · ${planInstallmentLabel(data)}`;}
- function planningPanel(){return planningMode==='combo'?comboPanel():proposalsPanel()+simplePlanningPanel();}
+ /** Novo Planejamento Clínico (§03, Geane 10/12/2026). Planejamento,
+  * proposta, contratação, pagamento, execução e saldo ficam independentes:
+  * a proposta nunca gera venda ou saldo; só a confirmação da contratação
+  * registra o comercial e o financeiro. Saldos nunca somam unidades
+  * incompatíveis (mL, sessões, aplicações, frascos, unidades). */
+ const planningRequest=(row,kind,data)=>({personId:person().id,id:row?.id,version:row?.version||0,kind,data,requestId:uuid()});
+ const savePlanningView=async(action,body,message)=>{if(typeof B.saved!=='function')throw Error('Atualize a ficha para salvar.');return B.saved(action,body,message);};
+ const planRows=()=>entries('planning').filter(row=>row.data?.mode==='procedure-plan');
+ const proposalRows=()=>entries('budget');
+ const movementRows=()=>entries('planning').filter(row=>row.data?.mode==='contract-movement');
+ const currentPlan=()=>[...planRows()].sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0]||null;
+ const viewPlan=()=>entry(planningView.planId)||currentPlan();
+ const planProposals=plan=>proposalRows().filter(row=>row.data?.planId===plan?.id);
+ const fmtQty=value=>{const n=Number(value)||0;return Number.isInteger(n)?String(n):n.toLocaleString('pt-BR',{maximumFractionDigits:2});};
+ const planItemUnit=item=>item.unit||(item.procedureKey==='filler'?'mL':item.procedureKey==='botox'?'aplicações':'sessões');
+ const qtyText=(value,unit)=>{const n=Number(value)||0;const label=unit==='mL'?'mL':unit==='sessões'?(n===1?'sessão':'sessões'):unit==='aplicações'?(n===1?'aplicação':'aplicações'):unit==='frascos'?(n===1?'frasco':'frascos'):'unidades';return fmtQty(n)+' '+label;};
+ const contractSuspended=targetId=>{const moves=movementRows().filter(row=>row.data?.targetId===targetId&&['suspend','reactivate'].includes(row.data.movementType)).sort((a,b)=>String(b.data.recordedOn||'').localeCompare(String(a.data.recordedOn||'')));return moves[0]?.data.movementType==='suspend'?moves[0]:null;};
+ const serviceCredits=()=>contractControls().flatMap(row=>(row.serviceCredits||[]).map(credit=>({...credit,contractTitle:row.title,targetId:row.targetId,ledgerId:row.ledgerId,ledgerVersion:row.ledgerVersion})));
+ const availableCredits=()=>serviceCredits().filter(credit=>!credit.reversedOn&&Number(credit.available)>0);
+ const proposalTotals=row=>{try{return planTotals(row.data);}catch{return {subtotal:0,discount:0,total:0,lines:[]};}};
+ const proposalLineTotal=(proposal,itemId)=>{const t=proposalTotals(proposal),index=(proposal.data.items||[]).findIndex(item=>item.id===itemId);return t.lines?.[index]?.total??chartLineAmount(Number(proposal.data.items?.[index]?.quantity||0),Number(proposal.data.items?.[index]?.unitPrice||0));};
+ const proposalStatusLabel=row=>({draft:'Rascunho',presented:'Apresentado',approved:'Aprovado',cancelled:'Cancelado',planned:'Planejado',in_progress:'Em andamento',completed:'Concluído'}[row.data?.status||'']||row.data?.status||'—');
+ const PLAN_STAGES=[['avaliacao','Avaliação'],['proposta','Proposta'],['contratacao','Contratação'],['execucao','Execução'],['concluido','Concluído']];
+ const MOVEMENT_LABELS={transfer:'Transferência','convert-credit':'Conversão em crédito',replace:'Substituição','cancel-balance':'Cancelamento de saldo','cancel-refund':'Cancelamento e estorno',suspend:'Suspensão',reactivate:'Reativação'};
+ function planSummary(plan){
+  const items=(plan?.data.items||[]).map(item=>({...item,unit:planItemUnit(item)}));
+  const proposals=planProposals(plan),controls=contractControls(),movements=movementRows();
+  const proposalItems=new Map();
+  for(const proposal of proposals)for(const item of proposal.data.items||[])proposalItems.set(item.id,{proposal,item});
+  const controlByTarget=new Map(controls.map(row=>[row.targetId,row]));
+  const contractEntryById=new Map(entries('contract').map(row=>[row.id,row]));
+  const rows=items.map(planItem=>{
+   let contracted=0,performed=0;const contractIds=new Set(),proposalItemIds=[];
+   for(const [proposalItemId,{item}] of proposalItems){
+    if(item.planItemId!==planItem.id||!item.contractId)continue;
+    proposalItemIds.push(proposalItemId);contractIds.add(item.contractId);
+    contracted+=Number(item.quantity)||0;
+    const control=controlByTarget.get(item.contractId);
+    if(control){
+     const isSingle=contractEntryById.get(item.contractId)?.data?.terms?.type==='single';
+     const controlItem=isSingle?control.items[0]:control.items.find(row=>row.id===proposalItemId);
+     performed+=Number(controlItem?.used)||0;
+    }
+   }
+   let movedOut=0,movedLabel='';
+   for(const movement of movements){
+    if(!proposalItemIds.includes(movement.data.itemId))continue;
+    if(!['convert-credit','cancel-balance','cancel-refund','replace','transfer'].includes(movement.data.movementType))continue;
+    movedOut+=Number(movement.data.quantity)||0;
+    movedLabel={ 'convert-credit':'Convertido em crédito','cancel-balance':'Saldo cancelado','cancel-refund':'Cancelado e estornado',replace:'Substituído',transfer:'Transferido'}[movement.data.movementType]||'Movimentado';
+   }
+   const planned=Number(planItem.quantity)||0,toPerform=Math.max(0,contracted-performed-movedOut),toContract=Math.max(0,planned-contracted);
+   const suspended=[...contractIds].some(id=>contractSuspended(id));
+   let status='planejado';
+   if(contracted===0)status='planejado';
+   else if(suspended)status='suspenso';
+   else if(toPerform===0&&performed>0)status=movedOut>0?'movido':'concluido';
+   else if(toPerform===0&&movedOut>0)status='movido';
+   else if(performed>0)status='parcial';
+   else status='contratado';
+   return {id:planItem.id,name:planItem.name,region:planItem.region||'',unit:planItem.unit,procedureKey:planItem.procedureKey,planned,contracted,performed,movedOut,toPerform,toContract,contractIds:[...contractIds],proposalItemIds,status,movedLabel};
+  });
+  const totalsByUnit=new Map();
+  for(const row of rows){const t=totalsByUnit.get(row.unit)||{unit:row.unit,planned:0,contracted:0,performed:0,toPerform:0,toContract:0};for(const key of ['planned','contracted','performed','toPerform','toContract'])t[key]+=row[key];totalsByUnit.set(row.unit,t);}
+  return {rows,totals:[...totalsByUnit.values()],proposals,controls};
+ }
+ function planStage(plan,summary){
+  if(plan?.data.draft)return {id:'rascunho',label:'Rascunho',index:0};
+  const anyContracted=summary.rows.some(row=>row.contracted>0),anyPerformed=summary.rows.some(row=>row.performed>0);
+  const allDone=summary.rows.length>0&&summary.rows.every(row=>row.toPerform===0&&row.toContract===0);
+  if(allDone)return {id:'concluido',label:'Concluído',index:4};
+  if(anyPerformed)return {id:'execucao',label:'Em execução',index:3};
+  if(anyContracted)return {id:'contratacao',label:'Contratação',index:2};
+  if(summary.proposals.length)return {id:'proposta',label:'Proposta',index:1};
+  return {id:'avaliacao',label:'Avaliação',index:0};
+ }
+ const stageStepper=stage=>`<ol class="planning-stages">${PLAN_STAGES.map(([,label],index)=>`<li class="${index<stage.index?'done':index===stage.index?'current':''}"><span>${index+1}</span>${label}</li>`).join('')}</ol>`;
+ const planItemStatusLabel=row=>({planejado:'Planejado não contratado',contratado:'Contratado a realizar',parcial:'Parcialmente executado',concluido:'Integralmente executado',movido:row.movedLabel||'Movimentado',suspenso:'Suspenso'}[row.status]||row.status);
+ const planningNav=active=>`<nav class="planning-subnav" aria-label="Áreas do planejamento">${[['landing','Planejamento Clínico'],['history','Histórico de Planejamentos'],['proposals','Propostas e Negociações']].map(([mode,label])=>`<button type="button" class="${active===mode?'active':''}" data-chart-planning-view="${mode}">${label}</button>`).join('')}</nav>`;
+ const planningBack=(label='Voltar ao planejamento')=>`<div class="chart-row-actions"><button type="button" class="btn secondary" data-chart-planning-view="landing">${B.icon('arrow')}${label}</button></div>`;
+ function planTable(summary){
+  return `<div class="planning-table-wrap"><table class="planning-table"><thead><tr><th>Procedimento e região</th><th>Planejado</th><th>Contratado</th><th>Realizado</th><th>Saldo contratado a realizar</th><th>Saldo planejado a contratar</th><th>Situação</th></tr></thead><tbody>${summary.rows.map(row=>`<tr><td><strong>${esc(row.name)}</strong>${row.region?`<br><span class="rel-muted">${esc(row.region)}</span>`:''}</td><td>${qtyText(row.planned,row.unit)}</td><td>${qtyText(row.contracted,row.unit)}</td><td>${qtyText(row.performed,row.unit)}</td><td>${qtyText(row.toPerform,row.unit)}</td><td>${qtyText(row.toContract,row.unit)}</td><td>${status(row.status==='concluido'?'completed':row.status==='planejado'?'pending':row.status==='suspenso'?'cancelled':'in_progress',planItemStatusLabel(row))}</td></tr>`).join('')||`<tr><td colspan="7">${empty('Nenhum procedimento indicado neste planejamento.')}</td></tr>`}</tbody>${summary.totals.length?`<tfoot>${summary.totals.map(t=>`<tr><td><strong>Total · ${esc(t.unit)}</strong></td><td>${qtyText(t.planned,t.unit)}</td><td>${qtyText(t.contracted,t.unit)}</td><td>${qtyText(t.performed,t.unit)}</td><td>${qtyText(t.toPerform,t.unit)}</td><td>${qtyText(t.toContract,t.unit)}</td><td></td></tr>`).join('')}</tfoot>`:''}</table></div>`;
+ }
+ function planningLanding(){
+  const plan=viewPlan(),credits=availableCredits(),contracts=contractControls().filter(row=>row.targetType==='contract');
+  const nav=planningNav('landing');
+  if(!plan)return nav+section('Planejamento Clínico',button('Novo planejamento','data-chart-planning-view="new"',true),empty('Nenhum planejamento clínico registrado. Crie o primeiro planejamento a partir da avaliação da paciente.'))+(entries('planning').some(isSimplePlanning)?simplePlanningPanel():'');
+  const summary=planSummary(plan),stage=planStage(plan,summary),d=plan.data;
+  const objectives=(d.objectives||[]).filter(Boolean);
+  return nav+section('Planejamento atual',`<div class="chart-row-actions">${button('Novo planejamento','data-chart-planning-view="new"',true)}${button('Editar planejamento',`data-chart-planning-view="new" data-plan-id="${esc(plan.id)}"`)}${button('Negociar proposta',`data-chart-planning-view="negotiate" data-plan-id="${esc(plan.id)}"`,true)}${button('Consultar histórico','data-chart-planning-view="history"')}${button('Consultar propostas salvas','data-chart-planning-view="proposals"')}</div>`,
+   `<article class="planning-current"><header class="chart-record-header"><div><h4>${esc(d.title)}</h4><p>${d.draft?'Rascunho · ':''}${d.scheduledOn?'Previsto para '+fmt(d.scheduledOn):'Sem data prevista'}${d.classification?' · '+esc(d.classification):''}${d.sourcePlanId?' · Nova versão de um planejamento anterior':''}</p></div>${status(stage.id==='concluido'?'completed':stage.id==='rascunho'?'pending':'in_progress',stage.label)}</header>${stageStepper(stage)}${d.complaint?`<p><strong>Queixa principal:</strong> ${esc(d.complaint)}</p>`:''}${objectives.length?`<p><strong>Objetivos terapêuticos:</strong></p><ul>${objectives.map(objective=>`<li>${esc(objective)}</li>`).join('')}</ul>`:''}${d.notes?`<p class="rel-preserved-notes">${esc(d.notes)}</p>`:''}${planTable(summary)}<p class="rel-muted">O planejamento contempla tudo que é clinicamente indicado, independentemente da capacidade financeira da paciente. A proposta nunca gera venda, cobrança ou saldo contratado.</p></article>`)
+  +section('Contratações vinculadas',credits.length?button('Ver carteira de créditos','data-chart-planning-view="credits"'):button('Carteira de créditos','data-chart-planning-view="credits"'),contracts.length?contracts.map(row=>{const suspended=contractSuspended(row.targetId);return `<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.title)}</h4><p>Contratado em ${row.purchaseOn?fmt(row.purchaseOn):'data a conferir'}${suspended?' · Suspenso em '+fmt(suspended.data.recordedOn):''}</p></div><div class="chart-record-actions">${button('Gerenciar contratação',`data-chart-planning-view="manage" data-contract-id="${esc(row.targetId)}"`,true)}</div></header><div class="chart-totals"><div><span>Valor contratado</span><strong>${controlMoney(row.total)}</strong></div><div><span>Pago pela paciente</span><strong>${controlMoney(row.paid)}</strong></div><div><span>Saldo da paciente</span><strong>${controlMoney(row.balance)}</strong></div><div><span>Sessões realizadas</span><strong>${row.used}${row.count==null?'':' de '+row.count}</strong></div></div></article>`;}).join(''):empty('Nenhuma contratação vinculada a este planejamento ainda. A contratação só é gerada após a confirmação na revisão da proposta.'))
+  +(credits.length?section('Carteira de créditos',button('Ver carteira','data-chart-planning-view="credits"'),`<p>Créditos disponíveis: <strong>${money(credits.reduce((sum,credit)=>sum+Number(credit.available||0),0))}</strong> em ${credits.length} ${credits.length===1?'crédito':'créditos'}. O uso de crédito não gera nova entrada de dinheiro.</p>`):'')
+  +(entries('planning').some(isSimplePlanning)?simplePlanningPanel():'');
+ }
+ function planningHistoryView(){
+  const plans=[...planRows()].sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  return planningNav('history')+planningBack()+section('Histórico de planejamentos',button('Novo planejamento','data-chart-planning-view="new"',true),plans.map(plan=>{const summary=planSummary(plan),stage=planStage(plan,summary),d=plan.data,previous=d.sourcePlanId?entry(d.sourcePlanId):null;return `<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(d.title)}</h4><p>${d.draft?'Rascunho · ':''}${plan.created_at?fmt(String(plan.created_at).slice(0,10)):'Sem data'}${previous?' · Nova versão de “'+esc(previous.data.title)+'”':''}${d.scheduledOn?' · Previsto para '+fmt(d.scheduledOn):''}</p></div><div class="chart-record-actions">${button('Abrir',`data-chart-planning-view="landing" data-plan-id="${esc(plan.id)}"`)}${button('Editar',`data-chart-planning-view="new" data-plan-id="${esc(plan.id)}"`)}${button('Negociar proposta',`data-chart-planning-view="negotiate" data-plan-id="${esc(plan.id)}"`,true)}${status(stage.id==='concluido'?'completed':stage.id==='rascunho'?'pending':'in_progress',stage.label)}</div></header>${planTable(summary)}${d.notes?`<p class="rel-preserved-notes">${esc(d.notes)}</p>`:''}</article>`;}).join('')||empty('Nenhum planejamento registrado.'))
+  +simplePlanningPanel();
+ }
+ function planningProposalsView(){
+  const rows=[...proposalRows()].sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  return planningNav('proposals')+planningBack()+section('Propostas e negociações',button('Nova proposta a partir do planejamento atual','data-chart-planning-view="negotiate"',true),rows.map(row=>{const d=row.data,t=proposalTotals(row),items=d.items||[],plan=d.planId?entry(d.planId):null,available=items.filter(item=>!item.contractId&&!item.procedureId&&!['performed','completed','cancelled'].includes(item.status));return `<article class="chart-budget chart-proposal-card" data-chart-proposal-record="${esc(row.id)}"><header class="chart-record-header"><div><h4>${esc(d.title||'Orçamento e plano')}</h4><p>${d.presentedOn?'Apresentado em '+fmt(d.presentedOn):'Sem data de apresentação'}${plan?' · Do planejamento “'+esc(plan.data.title)+'”':''} · ${items.length} ${items.length===1?'item':'itens'}${d.patientBudget!=null?' · Orçamento da paciente: '+money(d.patientBudget):''}</p></div><div class="chart-record-actions"><button type="button" class="rel-link chart-edit" data-chart-budget="${esc(row.id)}">Editar</button><button type="button" class="rel-link chart-danger" data-chart-delete-budget="${esc(row.id)}">Excluir</button><span class="chart-status ${esc(d.status||'draft')}">${esc(proposalStatusLabel(row))}</span></div></header><div class="chart-proposal-overview"><p>${items.slice(0,3).map(item=>esc(item.name)).join(' · ')}${items.length>3?' · +'+(items.length-3)+' itens':''}</p><strong>Total previsto ${money(t.total)}</strong></div><details class="chart-card-details"><summary>Itens, condições e próximos passos</summary><div>${items.map((item,index)=>{const line=t.lines?.[index],contracted=Boolean(item.contractId);return `<div class="chart-budget-line chart-proposal-item"><div><strong>${esc(item.name)}</strong><p>${qtyText(item.quantity,planItemUnit(item))} × ${money(item.unitPrice)}${line?.discount?' · Desconto '+money(line.discount):''}${item.planItemId?' · Do planejamento':''}</p></div><strong>${money(line?.total??chartLineAmount(Number(item.quantity),Number(item.unitPrice)))}</strong><div>${contracted?`<span class="chart-status contracted">Contratado</span> <button type="button" class="rel-link" data-chart-planning-view="manage" data-contract-id="${esc(item.contractId)}">Abrir contratação</button>`:item.status==='performed'?'<span class="chart-status completed">Realizado</span>':d.status==='cancelled'?'':`<button type="button" class="btn secondary" data-chart-proposal-contract="${esc(row.id)}" data-item-id="${esc(item.id)}">Contratar</button>`}</div></div>`;}).join('')}<p class="chart-proposal-condition">Subtotal ${money(t.subtotal)} · Desconto ${money(t.discount)}${d.paymentMethod?' · '+esc(d.paymentMethod):''}${Number(d.installments)>1?' · '+Number(d.installments)+' parcelas previstas':''}${Number(d.downPayment)>0?' · Entrada prevista '+money(d.downPayment):''}</p>${d.notes?`<p class="rel-preserved-notes">${esc(d.notes)}</p>`:''}</div></details><div class="chart-row-actions">${button('Negociar','data-chart-planning-view="negotiate" data-proposal-id="'+esc(row.id)+'"',true)}${button('Personalizar proposta','data-chart-planning-view="customize" data-proposal-id="'+esc(row.id)+'"')}${button('Revisar contratação','data-chart-planning-view="review" data-proposal-id="'+esc(row.id)+'"')}${button('Imprimir','data-chart-print-proposal="'+esc(row.id)+'"')}${available.length>1?button('Escolher procedimentos','data-chart-proposal-group="'+esc(row.id)+'"'):''}</div></article>`;}).join('')||empty('Nenhuma proposta registrada. Crie a proposta a partir do planejamento clínico.'));
+ }
+ function setPlanningView(dataset){
+  const mode=dataset.chartPlanningView;
+  if(mode==='landing'){planningView={mode:'landing'};}
+  else if(mode==='new'&&!dataset.planId){planningView={mode:'new',planId:null,proposalId:null,contractId:null,draft:null};}
+  else if(mode==='movement'&&dataset.movementType){
+    const contractId=dataset.contractId||planningView.contractId||null;
+    const keepDraft=planningView.draft&&planningView.draft.targetId===contractId&&planningView.draft.movementType===dataset.movementType?planningView.draft:null;
+    planningView={mode:'movement',contractId,movementType:dataset.movementType,planId:planningView.planId||null,proposalId:planningView.proposalId||null,draft:keepDraft};
+  }
+  else{planningView={mode,planId:dataset.planId||planningView.planId||null,proposalId:dataset.proposalId||planningView.proposalId||null,contractId:dataset.contractId||planningView.contractId||null,movementType:dataset.movementType||null,creditId:dataset.creditId||planningView.creditId||null,draft:planningView.draft||null};}
+  B.setTab('planejamento');
+ }
+ function readNewPlanItems(form,controllers){
+  const plan=entry(planningView.planId);
+  return [...form.querySelectorAll('.planning-new-line')].map(block=>{
+    const line=block.querySelector('[data-offer-line]');
+    const read=controllers.get(line)?.read()||{};
+    const old=(plan?.data.items||[]).find(item=>item.id===line.dataset.itemId)||{};
+    const unit=block.querySelector('[name="itemUnit"]').value;
+    const region=block.querySelector('[name="itemRegion"]').value.trim();
+    const priority=block.querySelector('[name="itemPriority"]').value;
+    return {...old,...read,id:line.dataset.itemId||read.id||uuid(),unit,region:region||undefined,priority,status:old.status||'planned'};
+  });
+ }
+ function bindNewPlanForm(form){
+  const O=globalThis.GeaneOfferEditorUI,box=form.querySelector('#chart-planning-new-items');
+  const controllers=new Map();
+  const sync=()=>{
+    try{
+      const items=readNewPlanItems(form,controllers);
+      const t=O.totals({items,discountType:form.elements.discountType.value,discountValue:Number(form.elements.discountValue.value||0)});
+      form.querySelector('[data-planning-new-subtotal]').textContent=money(t.subtotal);
+      form.querySelector('[data-planning-new-discount]').textContent=money(t.discount);
+      form.querySelector('[data-planning-new-total]').textContent=money(t.total);
+    }catch{for(const key of ['subtotal','discount','total'])form.querySelector('[data-planning-new-'+key+']').textContent='—';}
+  };
+  const bindLineBlock=block=>{
+    const line=block.querySelector('[data-offer-line]');
+    if(!line)return;
+    controllers.set(line,O.bindLine(line,{api:B.api,prices:true,onChange:sync}));
+  };
+  [...box.children].forEach(bindLineBlock);
+  form.querySelector('[data-planning-new-add]').addEventListener('click',()=>{
+    if(box.children.length>=60)return;
+    const holder=document.createElement('div');
+    holder.innerHTML=`<div class="planning-new-line" data-item-id="">${O.renderLine({},{prices:true})}<div class="chart-form-grid planning-new-extras">${field('Unidade *',`<select name="itemUnit" required>${PLAN_ITEM_UNITS.map(unit=>`<option value="${unit}">${unit}</option>`).join('')}</select>`)}${field('Região anatômica',input('itemRegion','','text','maxlength="240" placeholder="Ex.: Terço inferior"'))}${field('Prioridade clínica',`<select name="itemPriority">${PLAN_ITEM_PRIORITIES.map(([value,label])=>`<option value="${value}" ${value==='média'?'selected':''}>${label}</option>`).join('')}</select>`)}</div><button type="button" class="rel-link chart-danger" data-planning-new-remove>Remover procedimento</button></div>`;
+    const block=holder.firstElementChild;box.append(block);bindLineBlock(block);sync();
+  });
+  box.addEventListener('click',event=>{
+    const remove=event.target.closest('[data-planning-new-remove]');
+    if(remove&&box.children.length>1){const block=remove.closest('.planning-new-line');controllers.delete(block.querySelector('[data-offer-line]'));block.remove();sync();}
+  });
+  form.addEventListener('input',sync);form.addEventListener('change',sync);sync();
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(!form.reportValidity())return;
+    const error=form.querySelector('[data-planning-form-error]');error.textContent='';
+    try{
+      const submitMode=event.submitter?.value||'draft';
+      const items=readNewPlanItems(form,controllers);
+      if(!items.length)throw Error('Adicione pelo menos um procedimento ao planejamento.');
+      const f=new FormData(form);
+      const row=entry(planningView.planId);
+      const objectives=String(f.get('objectives')||'').split('\n').map(line=>line.trim()).filter(Boolean);
+      const data={mode:'procedure-plan',title:String(f.get('title')).trim(),complaint:String(f.get('complaint')||'').trim()||undefined,objectives:objectives.length?objectives:undefined,classification:String(f.get('classification')||'').trim()||undefined,scheduledOn:f.get('scheduledOn')||null,status:f.get('status'),notes:String(f.get('notes')||''),items,discountType:f.get('discountType'),discountValue:Number(f.get('discountValue')||0),downPayment:Number(f.get('downPayment')||0),installments:Number(f.get('installments')||1),paymentMethod:String(f.get('paymentMethod')||''),draft:submitMode==='draft',...(row?.data.sourcePlanId?{sourcePlanId:row.data.sourcePlanId}:!row&&currentPlan()?{sourcePlanId:currentPlan().id}:{})};
+      const result=await savePlanningView('patient-chart-save',planningRequest(row,'planning',data),submitMode==='draft'?'Rascunho do planejamento salvo.':'Planejamento salvo.');
+      const savedId=result?.result?.id||row?.id;
+      if(submitMode==='proposal'){planningView={mode:'negotiate',planId:savedId};B.setTab('planejamento');}
+      else{planningView={mode:'landing',planId:savedId};B.setTab('planejamento');}
+    }catch(err){error.textContent=err.message;}
+  };
+ }
+ function bindNegotiateForm(form){
+  const O=globalThis.GeaneOfferEditorUI;
+  const proposal=entry(planningView.proposalId),plan=proposal?entry(proposal.data.planId):(entry(planningView.planId)||currentPlan());
+  const frozen=Boolean(proposal&&(proposal.data.items||[]).some(item=>item.contractId||item.status==='performed'));
+  const readLines=()=>[...form.querySelectorAll('.planning-neg-line')].map(line=>{
+    const check=line.querySelector('[name="selected"]');
+    return {id:line.dataset.itemId,planItemId:line.dataset.planItemId,procedureKey:line.dataset.procedureKey,maxQuantity:Number(line.dataset.maxQuantity||0),quantity:Number(line.querySelector('[name="quantity"]').value||0),unitPrice:Number(line.querySelector('[name="unitPrice"]').value||0),selected:check.disabled||check.checked,locked:check.disabled,line};
+  });
+  const readCredits=()=>[...form.querySelectorAll('[name="credit"]')].filter(check=>check.checked).reduce((sum,check)=>{
+    const amountInput=form.querySelector(`[data-credit-for="${check.value}"]`);
+    return sum+Math.min(Number(amountInput?.value||0),Number(check.dataset.creditAvailable||0));
+  },0);
+  const sync=()=>{
+    try{
+      const lines=readLines().filter(row=>row.selected&&row.quantity>0&&row.unitPrice>=0);
+      const items=lines.map(row=>({id:row.id,quantity:row.quantity,unitPrice:row.unitPrice}));
+      const t=O.totals({items,discountType:form.elements.discountType.value,discountValue:Number(form.elements.discountValue.value||0)});
+      for(const row of readLines()){
+        const totalEl=row.line.querySelector('[data-line-total]');
+        if(totalEl)totalEl.textContent=money(row.selected?chartLineAmount(row.quantity,row.unitPrice):0);
+      }
+      const credits=readCredits(),down=Number(form.elements.downPayment.value||0),remaining=Math.max(0,t.total-down-credits),count=Math.max(1,Number(form.elements.installments.value||1));
+      form.querySelector('[data-neg-subtotal]').textContent=money(t.subtotal);
+      form.querySelector('[data-neg-discount]').textContent=money(t.discount);
+      form.querySelector('[data-neg-credits]').textContent=money(credits);
+      form.querySelector('[data-neg-down]').textContent=money(down);
+      form.querySelector('[data-neg-total]').textContent=money(t.total);
+      form.querySelector('[data-neg-installment]').textContent=money(remaining/count);
+    }catch{for(const key of ['subtotal','discount','credits','down','total','installment'])form.querySelector('[data-neg-'+key+']').textContent='—';}
+  };
+  form.addEventListener('input',sync);form.addEventListener('change',sync);sync();
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(!form.reportValidity())return;
+    const error=form.querySelector('[data-planning-form-error]');error.textContent='';
+    try{
+      const submitMode=event.submitter?.value||'draft';
+      const f=new FormData(form);
+      const lines=readLines();
+      let selected=lines.filter(row=>row.selected&&row.quantity>0);
+      if(proposal&&frozen)selected=selected.filter(row=>!row.locked);
+      if(!selected.length)throw Error('Selecione pelo menos um procedimento para a proposta.');
+      for(const row of selected)if(row.quantity>row.maxQuantity)throw Error('A quantidade de um procedimento ultrapassa o planejado.');
+      const items=selected.map(row=>{
+        const source=proposal?(proposal.data.items||[]).find(item=>item.id===row.id):(plan?.data.items||[]).find(item=>item.id===row.planItemId);
+        const isNew=!proposal||frozen;
+        return {...(source||{}),id:isNew?uuid():row.id,planItemId:row.planItemId,procedureKey:row.procedureKey,quantity:row.quantity,unitPrice:row.unitPrice,status:'pending'};
+      });
+      const creditsUsed=[...form.querySelectorAll('[name="credit"]')].filter(check=>check.checked).map(check=>{
+        const amountInput=form.querySelector(`[data-credit-for="${check.value}"]`);
+        const amount=Math.min(Number(amountInput?.value||0),Number(check.dataset.creditAvailable||0));
+        return amount>0?{creditId:check.value,amount}:null;
+      }).filter(Boolean);
+      const data={mode:'proposal',title:String(f.get('title')).trim(),planId:plan?.id||proposal?.data.planId||undefined,patientBudget:f.get('patientBudget')===''?undefined:Number(f.get('patientBudget')),items,discountType:f.get('discountType'),discountValue:Number(f.get('discountValue')||0),paymentMethod:String(f.get('paymentMethod')||''),installments:Number(f.get('installments')||1),downPayment:Number(f.get('downPayment')||0),notes:proposal?.data.notes||'',...(creditsUsed.length?{creditsUsed}:{}),...(proposal&&!frozen?{status:submitMode==='presented'?'presented':'draft',presentedOn:submitMode==='presented'?(proposal.data.presentedOn||today()):null,...(proposal.data.groups?{groups:proposal.data.groups}:{}),...(proposal.data.presentation?{presentation:proposal.data.presentation}:{}),...(proposal.data.partialClause?{partialClause:proposal.data.partialClause}:{}),...(proposal.data.partialMotive?{partialMotive:proposal.data.partialMotive}:{}),...(proposal.data.sentOn?{sentOn:proposal.data.sentOn}:{}),...(proposal.data.sentChannel?{sentChannel:proposal.data.sentChannel}:{}),...(proposal.data.scheduledOn?{scheduledOn:proposal.data.scheduledOn}:{}),}: {status:submitMode==='presented'?'presented':'draft',presentedOn:submitMode==='presented'?today():null})};
+      if(submitMode==='simulation')data.title=(proposal?.data.title||plan?.data.title||'Proposta')+' (simulação)';
+      const row=proposal&&!frozen?proposal:null;
+      await savePlanningView('patient-chart-save',planningRequest(row,'budget',data),submitMode==='presented'?'Proposta apresentada. Nenhuma venda ou cobrança foi gerada.':submitMode==='simulation'?'Simulação salva como nova proposta.':'Rascunho da proposta salvo.');
+      planningView={mode:'proposals'};
+      B.setTab('planejamento');
+    }catch(err){error.textContent=err.message;}
+  };
+ }
+ function bindCustomizeForm(form){
+  const proposal=entry(planningView.proposalId);if(!proposal)return;
+  const previewBox=document.querySelector('[data-planning-preview]');
+  const waLink=document.querySelector('[data-planning-whatsapp]');
+  const readGroups=()=>[...form.querySelectorAll('.planning-group')].map(block=>{
+    const itemIds=[...block.querySelectorAll('[name="groupItem"]')].filter(check=>check.checked).map(check=>check.value);
+    return {id:block.dataset.groupId||uuid(),name:block.querySelector('[name="groupName"]').value.trim(),description:block.querySelector('[name="groupDescription"]').value.trim(),itemIds};
+  });
+  const readPresentation=()=>({commercialTitle:form.elements.commercialTitle.value.trim()||proposal.data.title,description:form.elements.description.value.trim(),objectives:form.elements.objectives.value.trim(),closingMessage:form.elements.closingMessage.value.trim(),model:form.elements.model.value.trim(),hideMl:form.elements.hideMl.checked});
+  const sync=()=>{
+    const groups=readGroups().filter(group=>group.name),presentation=readPresentation();
+    if(previewBox)previewBox.innerHTML=proposalDocumentHTML(proposal,groups,presentation);
+    if(waLink){
+      const phone=String(person()?.phone||'').replace(/\D/g,'');
+      const t=proposalTotals(proposal);
+      const text=`Olá! Seu plano de tratamento está pronto: ${presentation.commercialTitle||proposal.data.title} — investimento total ${money(t.total)}. ${proposalPaymentText(proposal.data,t)}.`;
+      waLink.href=phone?`https://wa.me/55${phone}?text=${encodeURIComponent(text)}`:'#';
+    }
+  };
+  form.addEventListener('input',sync);form.addEventListener('change',event=>{
+    const check=event.target.closest('[name="groupItem"]');
+    if(check?.checked){for(const other of form.querySelectorAll(`[name="groupItem"][value="${check.value}"]`))if(other!==check)other.checked=false;}
+    sync();
+  });
+  form.querySelector('[data-planning-group-add]').addEventListener('click',()=>{
+    const holder=document.createElement('div');
+    const id=uuid();
+    holder.innerHTML=`<fieldset class="planning-group" data-group-id="${id}"><legend>Novo agrupamento</legend>${field('Nome comercial *',input('groupName','','text','required maxlength="240" placeholder="Ex.: Reestruturação facial"'))}${field('Descrição do tratamento',textarea('groupDescription','',2))}<div class="planning-group-items">${(proposal.data.items||[]).map(item=>`<label class="procedure-combo-check"><input type="checkbox" name="groupItem" value="${esc(item.id)}"> ${esc(item.name)} · ${qtyText(item.quantity,planItemUnit(item))}</label>`).join('')}</div><button type="button" class="rel-link chart-danger" data-planning-group-remove>Remover agrupamento</button></fieldset>`;
+    form.querySelector('#chart-planning-customize-groups').append(holder.firstElementChild);sync();
+  });
+  form.addEventListener('click',event=>{
+    const remove=event.target.closest('[data-planning-group-remove]');
+    if(remove){remove.closest('.planning-group').remove();sync();}
+  });
+  sync();
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(!form.reportValidity())return;
+    const error=form.querySelector('[data-planning-form-error]');error.textContent='';
+    try{
+      const groups=readGroups();
+      for(const group of groups){
+        if(!group.name)throw Error('Informe o nome comercial de cada agrupamento.');
+        if(!group.itemIds.length)throw Error('Escolha pelo menos um procedimento em cada agrupamento.');
+      }
+      const presentation=readPresentation();
+      const data={...proposal.data,groups,presentation};
+      await savePlanningView('patient-chart-save',planningRequest(proposal,'budget',data),'Personalização da proposta salva.');
+      planningView={mode:'proposals'};
+      B.setTab('planejamento');
+    }catch(err){error.textContent=err.message;}
+  };
+ }
+ function bindReviewForm(form){
+  const proposal=entry(planningView.proposalId);if(!proposal)return;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(!form.reportValidity())return;
+    const error=form.querySelector('[data-planning-form-error]');error.textContent='';
+    try{
+      const f=new FormData(form);
+      const d=proposal.data;
+      const clause=String(f.get('partialClause')||'').trim(),motive=String(f.get('partialMotive')||'').trim();
+      if(clause!==(d.partialClause||'')||motive!==(d.partialMotive||'')){
+        await savePlanningView('patient-chart-save',planningRequest(proposal,'budget',{...d,partialClause:clause||undefined,partialMotive:motive||undefined}),'Cláusula de contratação parcial salva na proposta.');
+      }
+      const updated=entry(proposal.id);
+      const available=(updated.data.items||[]).filter(item=>!item.contractId&&item.status!=='performed');
+      if(!available.length)throw Error('Nenhum item disponível para contratar.');
+      const firstDueOn=f.get('firstDueOn')||today();
+      const schedule=f.get('scheduleFirst')==='on';
+      const defaults={proposal:updated,paymentMethod:updated.data.paymentMethod,firstDueOn,...(schedule&&available.length===1?{appointment:{scheduledOn:f.get('scheduledOn'),scheduledTime:f.get('scheduledTime')}}:{})};
+      const t=proposalTotals(updated);
+      if(available.length===1){
+        const item=available[0],index=(updated.data.items||[]).indexOf(item);
+        const quotedAmount=t.lines?.[index]?.total??chartLineAmount(Number(item.quantity),Number(item.unitPrice));
+        contractEditor(null,{...defaults,item,quotedAmount});
+      }else{
+        const groupItems=available.map(item=>({...item,quotedAmount:t.lines?.[(updated.data.items||[]).indexOf(item)]?.total??chartLineAmount(Number(item.quantity),Number(item.unitPrice))}));
+        contractEditor(null,{...defaults,groupItems});
+      }
+    }catch(err){error.textContent=err.message;}
+  };
+ }
+ function bindMovementForm(form){
+  const control=contractControls().find(row=>row.targetId===planningView.contractId);
+  if(!control)return;
+  const type=planningView.movementType||'convert-credit';
+  const wholeContract=['suspend','reactivate'].includes(type);
+  const sync=()=>{
+    if(wholeContract)return;
+    const select=form.elements.itemId;
+    const item=control.items.find(row=>row.id===select.value);
+    const value=item?contractedItemValue(control,item):{unitValue:0,unit:'sessões'};
+    const qty=Math.max(0,Number(form.elements.quantity.value||0));
+    const amount=qty*value.unitValue;
+    const amountEl=form.querySelector('[data-movement-amount]');
+    if(amountEl)amountEl.textContent=money(amount);
+    const unitEl=form.querySelector('[data-movement-unit-value]');
+    if(unitEl)unitEl.textContent=money(value.unitValue);
+    const creditLabel=form.querySelector('[data-movement-credit-label]');
+    if(creditLabel)creditLabel.textContent=`Crédito — ${item?.name||''}`;
+    const diffEl=form.querySelector('[data-movement-difference]');
+    if(diffEl){const dest=Number(form.elements.destinationAmount?.value||0);diffEl.textContent=money(dest-amount);}
+    const qtyInput=form.elements.quantity;
+    if(item)qtyInput.max=String(item.available??Math.max(0,Number(item.quantity||0)-Number(item.used||0)));
+  };
+  form.addEventListener('input',sync);form.addEventListener('change',sync);
+  if(type==='transfer'){
+    B.api('relationship-state').then(state=>{
+      const list=form.querySelector('#planning-patients');
+      const patients=state?.patients||[];
+      if(list)list.innerHTML=patients.map(p=>`<option value="${esc(p.name)}" data-person-id="${esc(p.id)}"></option>`).join('');
+      form._planningPatients=patients;
+    }).catch(()=>{});
+    form.elements.destinationPersonName?.addEventListener('change',()=>{
+      const match=(form._planningPatients||[]).find(p=>p.name===form.elements.destinationPersonName.value);
+      if(form.elements.destinationPersonId)form.elements.destinationPersonId.value=match?.id||'';
+    });
+  }
+  sync();
+  form.onsubmit=event=>{
+    event.preventDefault();
+    if(!form.reportValidity())return;
+    const error=form.querySelector('[data-planning-form-error]');error.textContent='';
+    try{
+      const f=new FormData(form);
+      let draft={mode:'contract-movement',targetType:control.targetType,targetId:control.targetId,movementType:type,reason:String(f.get('reason')||'').trim(),notes:String(f.get('notes')||'').trim(),recordedOn:f.get('recordedOn')||today()};
+      if(!wholeContract){
+        const item=control.items.find(row=>row.id===f.get('itemId'));
+        if(!item)throw Error('Escolha o procedimento contratado.');
+        const value=contractedItemValue(control,item);
+        const quantity=Number(f.get('quantity'));
+        const available=Number(item.available??Math.max(0,Number(item.quantity||0)-Number(item.used||0)));
+        if(!Number.isInteger(quantity)||quantity<1||quantity>available)throw Error('Informe a quantidade movimentada, sem ultrapassar o saldo disponível ('+qtyText(available,value.unit)+').');
+        draft={...draft,itemId:item.id,quantity,amount:Math.round(quantity*value.unitValue*100)/100,itemName:item.name,unit:value.unit};
+      }else{
+        draft={...draft,amount:0};
+      }
+      if(type==='transfer'){
+        const destId=f.get('destinationPersonId');
+        if(!destId)throw Error('Escolha uma paciente da lista para a transferência.');
+        draft={...draft,destinationPersonId:destId,destinationPersonName:String(f.get('destinationPersonName')||'').trim()};
+      }
+      if(type==='replace'){
+        const destAmount=Number(f.get('destinationAmount'));
+        if(!String(f.get('destinationItemName')||'').trim()||!(destAmount>=0))throw Error('Informe o procedimento de destino e o valor do substituto.');
+        draft={...draft,destinationItemName:String(f.get('destinationItemName')).trim(),destinationAmount:destAmount};
+      }
+      if(type==='cancel-balance')draft={...draft,valueTreatment:f.get('valueTreatment')};
+      if(type==='cancel-refund')draft={...draft,refundStatus:f.get('refundStatus')};
+      planningView={mode:'review-movement',contractId:control.targetId,draft};
+      B.setTab('planejamento');
+    }catch(err){error.textContent=err.message;}
+  };
+ }
+ async function confirmMovement(){
+  const draft=planningView.draft,control=contractControls().find(row=>row.targetId===planningView.contractId);
+  if(!draft||!control)throw Error('Nenhuma movimentação em revisão.');
+  const {itemName,unit,...movement}=draft;
+  if(draft.movementType==='convert-credit'){
+    if(!control.ledgerId)throw Error('Esta contratação não tem parcelamento ativo para hospedar o crédito.');
+    await B.api('finance-contract-credit',{id:control.ledgerId,version:control.ledgerVersion,credit:{label:`Crédito — ${draft.itemName||'saldo convertido'}`,amount:draft.amount,recordedOn:draft.recordedOn},requestId:uuid()});
+  }
+  await savePlanningView('patient-chart-save',planningRequest(null,'planning',movement),'Movimentação confirmada e registrada no histórico.');
+  planningView={mode:'manage',contractId:control.targetId};
+  B.setTab('planejamento');
+ }
+ function creditReverseEditor(ledgerId,ledgerVersion,creditId){
+  if(!ledgerId||!ledgerVersion)return B.toast('Atualize a ficha para estornar este crédito.');
+  if(B.modal('Estornar crédito?',`<form id="chart-credit-reverse-form"><p>Esta ação estorna o crédito de serviço registrado no parcelamento. O crédito deixa de ficar disponível. O histórico é preservado.</p>${field('Motivo do estorno *',`<textarea name="reason" rows="3" maxlength="500" required></textarea>`)}<div class="rel-form-actions"><button class="btn primary">Confirmar estorno</button></div></form>`)===false)return;
+  const form=$('chart-credit-reverse-form');
+  form.onsubmit=event=>{event.preventDefault();if(!form.reportValidity())return;B.submit(form,'finance-contract-credit',{id:ledgerId,version:Number(ledgerVersion),cancelCreditId:creditId,reason:form.elements.reason.value.trim(),requestId:uuid()},'Crédito estornado.');};
+ }
+ function bindPlanning(){
+  const dialog=B.dialog;
+  const newForm=dialog.querySelector('#chart-planning-new-form');
+  if(newForm)bindNewPlanForm(newForm);
+  const negForm=dialog.querySelector('#chart-planning-negotiate-form');
+  if(negForm)bindNegotiateForm(negForm);
+  const customForm=dialog.querySelector('#chart-planning-customize-form');
+  if(customForm)bindCustomizeForm(customForm);
+  const reviewForm=dialog.querySelector('#chart-planning-review-form');
+  if(reviewForm)bindReviewForm(reviewForm);
+  const moveForm=dialog.querySelector('#chart-planning-movement-form');
+  if(moveForm)bindMovementForm(moveForm);
+  const printBtn=dialog.querySelector('[data-planning-print]');
+  if(printBtn)printBtn.addEventListener('click',()=>printProposalDocument(planningView.proposalId));
+  const sendBtn=dialog.querySelector('[data-planning-register-send]');
+  if(sendBtn)sendBtn.addEventListener('click',async()=>{
+    const proposal=entry(planningView.proposalId);if(!proposal)return;
+    const channel=document.querySelector('[name="sentChannel"]')?.value||'whatsapp';
+    try{
+      await savePlanningView('patient-chart-save',planningRequest(proposal,'budget',{...proposal.data,sentOn:today(),sentChannel:channel}),'Envio da proposta registrado.');
+      planningView={mode:'proposals'};
+      B.setTab('planejamento');
+    }catch(err){B.toast(err.message);}
+  });
+ }
+ function planningPanel(){if(planningMode==='combo')return comboPanel();switch(planningView.mode){case 'history':return planningHistoryView();case 'proposals':return planningProposalsView();case 'new':return planningNewView();case 'negotiate':return planningNegotiateView();case 'customize':return planningCustomizeView();case 'review':return planningReviewView();case 'manage':return planningManageView();case 'movement':return planningMovementView();case 'review-movement':return planningMovementReviewView();case 'credits':return planningCreditsView();default:return planningLanding();}}
+ function planningNewView(){
+  const row=entry(planningView.planId),d=row?.data||{},editing=Boolean(row);
+  const items=(d.items?.length?d.items:[{}]);
+  const lineBlock=item=>`<div class="planning-new-line" data-item-id="${esc(item.id||'')}">${globalThis.GeaneOfferEditorUI?globalThis.GeaneOfferEditorUI.renderLine(item,{prices:true}):''}<div class="chart-form-grid planning-new-extras">${field('Unidade *',`<select name="itemUnit" required>${['mL','sessões','aplicações','frascos','unidades'].map(unit=>`<option value="${unit}" ${planItemUnit(item)===unit?'selected':''}>${unit}</option>`).join('')}</select>`)}${field('Região anatômica',input('itemRegion',item.region||'','text','maxlength="240" placeholder="Ex.: Terço inferior"'))}${field('Prioridade clínica',`<select name="itemPriority">${[['alta','Alta'],['média','Média'],['baixa','Baixa']].map(([value,label])=>`<option value="${value}" ${item.priority||'média'===value?'selected':''}>${label}</option>`).join('')}</select>`)}</div><button type="button" class="rel-link chart-danger" data-planning-new-remove>Remover procedimento</button></div>`;
+  return planningNav('landing')+planningBack()+(globalThis.GeaneOfferEditorUI?'':`<p class="rel-notice error">Atualize a ficha para carregar o catálogo de procedimentos.</p>`)+section(editing?'Editar planejamento clínico':'Novo planejamento clínico',button('Consultar histórico','data-chart-planning-view="history"'),
+  `<form id="chart-planning-new-form" class="planning-form"><p class="rel-muted">O planejamento contempla tudo que é clinicamente indicado, independentemente da capacidade financeira da paciente. Salve como rascunho ou avance para a proposta — o planejamento original permanece preservado.</p>
+  <div class="chart-form-grid">${field('Título do planejamento *',input('title',d.title||'','text','required maxlength="200" placeholder="Ex.: Rejuvenescimento Global"'))}${field('Classificação',input('classification',d.classification||'','text','maxlength="240" placeholder="Ex.: Rejuvenescimento global"'))}</div>
+  ${field('Queixa principal',textarea('complaint',d.complaint||'',2))}
+  ${field('Objetivos terapêuticos (um por linha)',textarea('objectives',(d.objectives||[]).join('\n'),3))}
+  ${field('Observações clínicas',textarea('notes',d.notes||'',3))}
+  <div class="chart-form-grid">${field('Data prevista (opcional)',input('scheduledOn',d.scheduledOn||'','date'))}${field('Situação',`<select name="status">${options(PLANNING,d.status||'planned')}</select>`)}</div>
+  <div id="chart-planning-new-items">${items.map(lineBlock).join('')}</div>
+  <div class="chart-row-actions"><button type="button" class="btn secondary" data-planning-new-add>Adicionar procedimento</button></div>
+  <details class="chart-card-details"><summary>Condições previstas (opcional — não geram cobrança)</summary><div class="chart-form-grid">${field('Desconto',`<select name="discountType">${options([['percent','Percentual (%)'],['amount','Valor em reais (R$)']],d.discountType||'percent')}</select>`)}${field('Desconto aplicado',number('discountValue',d.discountValue??0))}${field('Forma de pagamento prevista',input('paymentMethod',d.paymentMethod||'','text','maxlength="240" placeholder="A definir"'))}${field('Parcelas previstas',input('installments',d.installments??1,'number','min="1" max="120" step="1"'))}${field('Entrada prevista (R$)',number('downPayment',d.downPayment??0))}</div></details>
+  <div class="chart-proposal-summary" aria-live="polite"><span>Subtotal <strong data-planning-new-subtotal>—</strong></span><span>Desconto <strong data-planning-new-discount>—</strong></span><span class="chart-proposal-final">Total previsto <strong data-planning-new-total>—</strong></span></div>
+  <p class="form-error" role="alert" data-planning-form-error></p>
+  <div class="rel-form-actions"><button type="submit" class="btn secondary" name="submitMode" value="draft">Salvar rascunho</button><button type="submit" class="btn primary" name="submitMode" value="proposal">Avançar para proposta</button></div></form>`);
+ }
+ function planningNegotiateView(){
+  const proposal=entry(planningView.proposalId),plan=proposal?entry(proposal.data.planId):(entry(planningView.planId)||currentPlan());
+  const frozen=Boolean(proposal&&(proposal.data.items||[]).some(item=>item.contractId||item.status==='performed'));
+  const sourceItems=proposal?(proposal.data.items||[]):(plan?.data.items||[]);
+  if(!proposal&&!plan)return planningNav('proposals')+planningBack()+section('Proposta e negociação','',empty('Escolha um planejamento ou uma proposta para negociar.'));
+  const title=proposal?proposal.data.title:(plan?plan.data.title:'Proposta');
+  const credits=availableCredits();
+  const lineRow=(item,index)=>{
+   const contracted=Boolean(item.contractId),performed=item.status==='performed';
+   const plannedQty=proposal?(plan?.data.items?.find(row=>row.id===item.planItemId)?.quantity??item.quantity):item.quantity;
+   const locked=contracted||performed;
+   return `<div class="planning-neg-line" data-item-id="${esc(item.id)}" data-plan-item-id="${esc(item.planItemId||item.id)}" data-procedure-key="${esc(item.procedureKey||'other')}" data-max-quantity="${esc(plannedQty)}"><label class="procedure-combo-check"><input type="checkbox" name="selected" checked ${locked?'disabled':''}> <strong>${esc(item.name)}</strong>${item.region?` · ${esc(item.region)}`:''}${contracted?' <span class="chart-status contracted">Contratado</span>':performed?' <span class="chart-status completed">Realizado</span>':''}</label><div class="chart-form-grid"><label class="rel-field"><span>Quantidade na proposta (${esc(planItemUnit(item))}) · planejado: ${qtyText(plannedQty,planItemUnit(item))}</span><input name="quantity" type="number" min="0.01" max="${esc(plannedQty)}" step="any" required value="${esc(item.quantity)}" ${locked?'readonly':''}></label><label class="rel-field"><span>Valor unitário interno (R$) *</span><input name="unitPrice" type="number" min="0" step="0.01" inputmode="decimal" required value="${esc(item.unitPrice)}" ${locked?'readonly':''}></label><span class="rel-field"><span>Total do item</span><strong data-line-total>—</strong></span></div>${item.notes?`<p class="rel-preserved-notes">${esc(item.notes)}</p>`:''}</div>`;
+  };
+  return planningNav('proposals')+planningBack()+(frozen?`<p class="rel-notice">Esta proposta já tem itens contratados. Os valores contratados ficam preservados: a negociação continua numa <strong>nova proposta</strong> com os itens ainda disponíveis.</p>`:'')+section('Proposta e negociação',proposal?button('Personalizar proposta',`data-chart-planning-view="customize" data-proposal-id="${esc(proposal.id)}"`):'',
+  `<form id="chart-planning-negotiate-form" class="planning-form"><p class="rel-muted">Selecione integral ou parcialmente os procedimentos do planejamento. Nenhuma simulação ou proposta salva gera venda, cobrança ou saldo contratado — o planejamento original permanece preservado.</p>
+  ${field('Título da proposta *',input('title',title,'text','required maxlength="200"'))}
+  <div id="chart-planning-negotiate-items">${sourceItems.map(lineRow).join('')||empty('Nenhum procedimento neste planejamento.')}</div>
+  <div class="chart-form-grid">${field('Orçamento informado pela paciente (R$)',number('patientBudget',proposal?.data.patientBudget??''))}${field('Desconto',`<select name="discountType">${options([['percent','Percentual (%)'],['amount','Valor em reais (R$)']],proposal?.data.discountType||'percent')}</select>`)}${field('Desconto aplicado',number('discountValue',proposal?.data.discountValue??0))}</div>
+  <details class="chart-card-details" open><summary>Condições de pagamento previstas</summary><div class="chart-form-grid">${field('Forma de pagamento *',`<select name="paymentMethod" required><option value="">Escolha a forma de pagamento</option>${['Pix','Dinheiro','Transferência','Boleto','Cartão de débito','Cartão de crédito','Cartão recorrente','Múltiplo'].map(method=>`<option value="${method}" ${proposal?.data.paymentMethod===method?'selected':''}>${method}</option>`).join('')}</select>`)}${field('Entrada (R$)',number('downPayment',proposal?.data.downPayment??0))}${field('Parcelas',input('installments',proposal?.data.installments??1,'number','min="1" max="120" step="1" required'))}</div></details>
+  ${credits.length?`<details class="chart-card-details" open><summary>Créditos disponíveis da paciente</summary><div>${credits.map(credit=>`<label class="procedure-combo-check"><input type="checkbox" name="credit" value="${esc(credit.id)}" data-credit-available="${esc(credit.available)}" ${planningView.creditId===credit.id?'checked':''}> ${esc(credit.label)} · ${esc(credit.contractTitle)} · disponível ${money(credit.available)}</label><label class="rel-field"><span>Valor a utilizar (R$)</span><input name="creditAmount" type="number" min="0" max="${esc(credit.available)}" step="0.01" inputmode="decimal" value="${esc(planningView.creditId===credit.id?credit.available:'')}" data-credit-for="${esc(credit.id)}"></label>`).join('')}</div><p class="rel-muted">O uso de crédito não gera nova entrada de dinheiro. O crédito é aplicado na contratação, pelo Financeiro.</p></details>`:'<p class="rel-muted">Nenhum crédito disponível para esta paciente.</p>'}
+  <div class="chart-proposal-summary" aria-live="polite"><span>Subtotal <strong data-neg-subtotal>—</strong></span><span>Desconto <strong data-neg-discount>—</strong></span><span>Créditos <strong data-neg-credits>—</strong></span><span>Entrada <strong data-neg-down>—</strong></span><span class="chart-proposal-final">Total previsto <strong data-neg-total>—</strong></span><span>Parcela <strong data-neg-installment>—</strong></span></div>
+  <p class="form-error" role="alert" data-planning-form-error></p>
+  <div class="rel-form-actions"><button type="submit" class="btn secondary" name="submitMode" value="draft">Salvar rascunho</button><button type="submit" class="btn primary" name="submitMode" value="presented">Apresentar proposta</button><button type="submit" class="btn secondary" name="submitMode" value="simulation">Salvar como nova simulação</button></div></form>`);
+ }
+ function proposalPaymentText(d,t){
+  const parts=[];
+  if(d.paymentMethod)parts.push(d.paymentMethod);
+  if(Number(d.downPayment)>0)parts.push('entrada de '+money(d.downPayment));
+  if(Number(d.installments)>1)parts.push(Number(d.installments)+' parcelas de '+money(d.installmentAmount??(Number(t.total)-Number(d.downPayment||0))/Number(d.installments)));
+  else if(Number(d.installments)===1&&Number(d.downPayment)===0)parts.push('pagamento à vista');
+  return parts.join(' · ')||'A definir com a paciente';
+ }
+ function proposalDocumentHTML(proposal,groups,presentation){
+  const d=proposal.data,t=proposalTotals(proposal),firstName=String(person()?.name||'').split(/\s+/)[0]||'Paciente';
+  const byId=new Map((d.items||[]).map(item=>[item.id,item]));
+  const hideMl=presentation.hideMl!==false,grouped=new Set(groups.flatMap(group=>group.itemIds));
+  const blocks=[];
+  for(const group of groups){
+   const total=group.itemIds.reduce((sum,id)=>sum+proposalLineTotal(proposal,id),0);
+   blocks.push(`<section class="planning-doc-group"><h3>${esc(group.name)}</h3>${group.description?`<p>${esc(group.description)}</p>`:''}${hideMl?'':`<ul>${group.itemIds.map(id=>{const item=byId.get(id);return item?`<li>${esc(item.name)} · ${qtyText(item.quantity,planItemUnit(item))}</li>`:'';}).join('')}</ul>`}<p class="planning-doc-price">${money(total)}</p></section>`);
+  }
+  for(const item of (d.items||[]).filter(item=>!grouped.has(item.id))){
+   blocks.push(`<section class="planning-doc-group"><h3>${esc(item.name)}</h3>${hideMl?'':`<p>${qtyText(item.quantity,planItemUnit(item))}</p>`}<p class="planning-doc-price">${money(proposalLineTotal(proposal,item.id))}</p></section>`);
+  }
+  return `<article class="planning-doc"><header class="planning-doc-head"><p class="planning-doc-brand">EstetikHub</p><p class="planning-doc-clinic">Dra. Geane Lelis · Estética Avançada</p><h2>${esc(presentation.commercialTitle||d.title)}</h2><p>Elaborado especialmente para ${esc(firstName)}</p></header>${presentation.description?`<p class="planning-doc-intro">${esc(presentation.description)}</p>`:''}${presentation.objectives?`<p class="planning-doc-intro"><strong>Objetivos:</strong> ${esc(presentation.objectives)}</p>`:''}${blocks.join('')||'<p>Nenhum tratamento incluído nesta proposta.</p>'}<p class="planning-doc-total">Investimento total <strong>${money(t.total)}</strong></p><p class="planning-doc-conditions">Condições: ${esc(proposalPaymentText(d,t))}</p><p class="planning-doc-closing">${esc(presentation.closingMessage||'Um planejamento pensado para valorizar a sua beleza, respeitando a sua individualidade.')}</p><p class="planning-doc-note">Esta proposta não substitui o contrato nem o consentimento informado. Os valores e as condições são confirmados na contratação.</p></article>`;
+ }
+ function planningCustomizeView(){
+  const proposal=entry(planningView.proposalId);
+  if(!proposal)return planningNav('proposals')+planningBack()+section('Personalizar proposta','',empty('Escolha uma proposta para personalizar.'));
+  const d=proposal.data,groups=d.groups||[],presentation=d.presentation||{};
+  const groupBlock=(group,index)=>`<fieldset class="planning-group" data-group-id="${esc(group.id)}"><legend>Agrupamento ${index+1}</legend>${field('Nome comercial *',input('groupName',group.name,'text','required maxlength="240" placeholder="Ex.: Reestruturação facial"'))}${field('Descrição do tratamento',textarea('groupDescription',group.description||'',2))}<div class="planning-group-items">${(d.items||[]).map(item=>`<label class="procedure-combo-check"><input type="checkbox" name="groupItem" value="${esc(item.id)}" ${group.itemIds?.includes(item.id)?'checked':''}> ${esc(item.name)} · ${qtyText(item.quantity,planItemUnit(item))}</label>`).join('')}</div><button type="button" class="rel-link chart-danger" data-planning-group-remove>Remover agrupamento</button></fieldset>`;
+  const phone=String(person()?.phone||'').replace(/\D/g,'');
+  return planningNav('proposals')+planningBack()+section('Personalizar proposta comercial',button('Revisar contratação',`data-chart-planning-view="review" data-proposal-id="${esc(proposal.id)}"`,true),
+  `<form id="chart-planning-customize-form" class="planning-form"><p class="rel-muted">Agrupe os procedimentos técnicos sob nomes comerciais. A proposta da paciente oculta por padrão as quantidades em mL e os preços por mL — ela vende tratamentos personalizados, não mililitros. O vínculo individual de cada item técnico é preservado internamente.</p>
+  <div class="chart-form-grid">${field('Nome comercial da proposta *',input('commercialTitle',presentation.commercialTitle||d.title,'text','required maxlength="240"'))}${field('Modelo e marca',input('model',presentation.model||'EstetikHub · Dra. Geane Lelis','text','maxlength="240"'))}</div>
+  ${field('Descrição da proposta',textarea('description',presentation.description||'',2))}
+  ${field('Objetivos',textarea('objectives',presentation.objectives||'',2))}
+  ${field('Mensagem final',textarea('closingMessage',presentation.closingMessage||'Um planejamento pensado para valorizar a sua beleza, respeitando a sua individualidade.',2))}
+  <label class="procedure-combo-check"><input type="checkbox" name="hideMl" ${presentation.hideMl!==false?'checked':''}> Ocultar quantidades em mL e preços por mL no documento da paciente</label>
+  <div id="chart-planning-customize-groups">${groups.map(groupBlock).join('')||'<p class="rel-muted">Nenhum agrupamento ainda. Os procedimentos aparecem individualmente na proposta.</p>'}</div>
+  <div class="chart-row-actions"><button type="button" class="btn secondary" data-planning-group-add>Adicionar agrupamento</button></div>
+  <p class="form-error" role="alert" data-planning-form-error></p>
+  <div class="rel-form-actions"><button type="submit" class="btn primary">Salvar personalização</button></div></form>
+  <div class="planning-preview-wrap"><div class="rel-section-title"><h3>Pré-visualização da proposta (paciente)</h3><div class="chart-row-actions"><button type="button" class="btn secondary" data-planning-print>Imprimir / PDF</button><a class="btn secondary" data-planning-whatsapp href="${phone?`https://wa.me/55${phone}`:'#'}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a></div></div><div data-planning-preview>${proposalDocumentHTML(proposal,groups,presentation)}</div>
+  <div class="chart-form-grid"><label class="rel-field"><span>Canal de envio</span><select name="sentChannel"><option value="">Registrar envio…</option>${[['whatsapp','WhatsApp'],['pdf','PDF'],['impresso','Impresso']].map(([value,label])=>`<option value="${value}" ${d.sentChannel===value?'selected':''}>${label}</option>`).join('')}</select></label><span class="rel-field"><span>Envio registrado</span><strong>${d.sentOn?'Enviada em '+fmt(d.sentOn)+(d.sentChannel?' · '+({whatsapp:'WhatsApp',pdf:'PDF',impresso:'Impresso'}[d.sentChannel]||d.sentChannel):''): 'Ainda não enviada'}</strong></span></div>
+  <div class="chart-row-actions"><button type="button" class="btn secondary" data-planning-register-send>Registrar envio hoje</button></div></div>`);
+ }
+ function printProposalDocument(proposalId){
+  const proposal=entry(proposalId);if(!proposal)return;
+  const d=proposal.data,html=proposalDocumentHTML(proposal,d.groups||[],d.presentation||{});
+  $('chart-print-frame')?.remove();
+  const frame=document.createElement('iframe');frame.id='chart-print-frame';frame.title='Impressão da proposta comercial';frame.style.cssText='position:fixed;left:-10000px;width:800px;height:1000px;border:0';document.body.append(frame);
+  const doc=frame.contentDocument;doc.open();
+  doc.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Proposta · ${esc(person().name)}</title><style>body{font-family:Montserrat,Arial,sans-serif;color:#3A3230;margin:40px}h2{color:#3A3230}.planning-doc-brand{color:#D4AF72;letter-spacing:.2em;text-transform:uppercase;font-size:12px}.planning-doc-group{border-top:1px solid #E9DDD1;padding:12px 0}.planning-doc-price{text-align:right;font-weight:700}.planning-doc-total{text-align:right;font-size:18px}.planning-doc-note{font-size:12px;color:#8F8883}</style><body>${html}<p>Proposta comercial. Não substitui o contrato nem o consentimento informado.</p></body></html>`);
+  doc.close();frame.contentWindow.focus();setTimeout(()=>frame.contentWindow.print(),100);
+ }
+ const PARTIAL_CLAUSE_DEFAULT='A paciente foi esclarecida sobre o planejamento recomendado e optou por contratar apenas parte dos procedimentos. Está ciente das limitações do resultado parcial e de que poderá contratar os demais procedimentos posteriormente, sem obrigação.';
+ function planningReviewView(){
+  const proposal=entry(planningView.proposalId);
+  if(!proposal)return planningNav('proposals')+planningBack()+section('Revisão e confirmação da contratação','',empty('Escolha uma proposta para revisar a contratação.'));
+  const d=proposal.data,t=proposalTotals(proposal),plan=d.planId?entry(d.planId):null;
+  const items=d.items||[],available=items.filter(item=>!item.contractId&&item.status!=='performed');
+  const contractedItems=items.filter(item=>item.contractId);
+  const comparison=plan?(plan.data.items||[]).map(planItem=>{
+   const inProposal=items.filter(item=>item.planItemId===planItem.id).reduce((sum,item)=>sum+Number(item.quantity||0),0);
+   return {planItem,planned:Number(planItem.quantity)||0,inProposal};
+  }):[];
+  const partial=comparison.some(row=>row.inProposal<row.planned);
+  const clause=d.partialClause||PARTIAL_CLAUSE_DEFAULT;
+  return planningNav('proposals')+planningBack()+section('Revisão e confirmação da contratação',contractedItems.length?button('Gerenciar contratação',`data-chart-planning-view="manage" data-contract-id="${esc(contractedItems[0].contractId)}"`,true):'',
+  `${plan?`<p><strong>Planejamento:</strong> ${esc(plan.data.title)}</p>`:''}
+  <div class="planning-table-wrap"><table class="planning-table"><thead><tr><th>Procedimento</th><th>Planejado</th><th>Nesta contratação</th><th>Valor unitário</th><th>Total</th></tr></thead><tbody>${items.map((item,index)=>`<tr><td><strong>${esc(item.name)}</strong>${item.contractId?' <span class="chart-status contracted">Contratado</span>':''}</td><td>${qtyText(plan?.data.items?.find(row=>row.id===item.planItemId)?.quantity??item.quantity,planItemUnit(item))}</td><td>${qtyText(item.quantity,planItemUnit(item))}</td><td>${money(item.unitPrice)}</td><td>${money(t.lines?.[index]?.total??chartLineAmount(Number(item.quantity),Number(item.unitPrice)))}</td></tr>`).join('')}</tbody></table></div>
+  ${comparison.length?`<details class="chart-card-details" open><summary>Planejamento recomendado × contratação confirmada</summary><div>${comparison.map(row=>`<p>${esc(row.planItem.name)}: planejado ${qtyText(row.planned,planItemUnit(row.planItem))} · nesta contratação ${qtyText(row.inProposal,planItemUnit(row.planItem))}${row.inProposal<row.planned?' · <strong>parcial</strong>':''}</p>`).join('')}</div></details>`:''}
+  <div class="chart-totals"><div><span>Valor original da proposta</span><strong>${money(t.subtotal)}</strong></div><div><span>Desconto aplicado</span><strong>${money(t.discount)}</strong></div><div><span>Valor final contratado</span><strong>${money(t.total)}</strong></div><div><span>Créditos utilizados</span><strong>${(d.creditsUsed||[]).length?money((d.creditsUsed||[]).reduce((sum,credit)=>sum+Number(credit.amount||0),0)):'—'}</strong></div></div>
+  <p><strong>Condição de pagamento:</strong> ${esc(proposalPaymentText(d,t))}</p>
+  <details class="chart-card-details"><summary>Documentos relacionados</summary><div><p>Proposta comercial: ${d.sentOn?'enviada em '+fmt(d.sentOn):'ainda não enviada'}. Contrato e consentimento informado: gerados na confirmação da contratação. Gerar um documento não significa que ele foi assinado — geração, envio, aceite e assinatura são controlados separadamente.</p><p>Parcelas futuras não são dinheiro recebido: o caixa só reconhece os valores confirmados.</p></div></details>
+  ${available.length?`<form id="chart-planning-review-form" class="planning-form">
+   ${partial?`<div class="planning-clause"><h4>Contratação parcial — cláusula sugerida</h4><p class="rel-muted">A contratação cobre só parte do planejamento recomendado. A cláusula abaixo é uma minuta editável, sujeita a revisão jurídica.</p>${field('Cláusula de contratação parcial',textarea('partialClause',clause,4))}${field('Motivo informado pela paciente (opcional)',input('partialMotive',d.partialMotive||'','text','maxlength="1000" placeholder="Ex.: prefere começar pela mandíbula"'))}</div>`:`<p class="rel-muted">Contratação integral do planejamento — sem cláusula parcial.</p>`}
+   <details class="chart-card-details"><summary>Agendar primeira sessão (opcional — só para contratação de um procedimento)</summary><div class="chart-form-grid"><label class="procedure-combo-check"><input type="checkbox" name="scheduleFirst"> Agendar a primeira sessão ao confirmar</label>${field('Data da sessão',input('scheduledOn','','date',`min="${today()}"`))}${field('Horário',input('scheduledTime','','time'))}</div></details>
+   <div class="chart-form-grid">${field('Primeiro vencimento',input('firstDueOn',today(),'date','required'))}</div>
+   <p class="form-error" role="alert" data-planning-form-error></p>
+   <div class="rel-form-actions"><button type="submit" class="btn primary">Confirmar contratação</button></div>
+   <p class="rel-muted">Somente após a confirmação: registro comercial, lançamentos financeiros, saldo executável, documentos aplicáveis e atualização do planejamento e do CRM.</p></form>`
+  :`<p class="rel-notice">Todos os itens desta proposta já foram contratados. Acompanhe a execução e os saldos em Gerenciar contratação.</p>`}`);
+ }
+ function contractedItemValue(control,controlItem){
+  for(const proposal of proposalRows()){
+   const item=(proposal.data.items||[]).find(row=>row.id===controlItem.id);
+   if(item){const total=proposalLineTotal(proposal,item.id);return {unitValue:item.quantity>0?total/Number(item.quantity):0,lineTotal:total,proposalItemId:item.id,unit:planItemUnit(item)};}
+  }
+  const source=entries('contract').find(row=>row.id===control.targetId)?.data?.proposalSource;
+  if(source)for(const proposal of proposalRows()){
+   const item=(proposal.data.items||[]).find(row=>row.id===source.itemId);
+   if(item){const total=proposalLineTotal(proposal,item.id);return {unitValue:item.quantity>0?total/Number(item.quantity):0,lineTotal:total,proposalItemId:item.id,unit:planItemUnit(item)};}
+  }
+  if(control.count>0&&control.total!=null)return {unitValue:Number(control.total)/control.count,lineTotal:Number(control.total),proposalItemId:controlItem.id,unit:'sessões'};
+  return {unitValue:0,lineTotal:0,proposalItemId:controlItem.id,unit:'sessões'};
+ }
+ function planningManageView(){
+  const control=contractControls().find(row=>row.targetId===planningView.contractId);
+  if(!control)return planningNav('landing')+planningBack()+section('Gerenciar contratação','',empty('Escolha uma contratação para gerenciar.'));
+  const suspended=contractSuspended(control.targetId);
+  const moves=movementRows().filter(row=>row.data?.targetId===control.targetId).sort((a,b)=>String(b.data.recordedOn||'').localeCompare(String(a.data.recordedOn||'')));
+  const credits=(control.serviceCredits||[]);
+  const index=contractControls().indexOf(control);
+  return planningNav('landing')+planningBack()+section('Gerenciar contratação',`<div class="chart-row-actions">${button('Registrar sessão','data-chart-record-session data-contract-index="'+index+'"',true)}${button('Agendar atendimento','data-chart-contract-schedule="'+esc(control.targetId)+'"')}</div>`,
+  `${suspended?`<p class="rel-notice" role="status"><strong>Contratação suspensa em ${fmt(suspended.data.recordedOn)}.</strong> ${esc(suspended.data.reason)} Os saldos elegíveis e o histórico são mantidos; a retomada é feita em Reativar.</p>`:''}
+  <article class="planning-current"><header class="chart-record-header"><div><h4>${esc(control.title)}</h4><p>${control.purchaseOn?'Compra em '+fmt(control.purchaseOn):''}${control.startOn?' · Início '+fmt(control.startOn):''}${control.endOn?' · Vigência até '+fmt(control.endOn):''}${control.plannedPaymentMethod?' · '+esc(control.plannedPaymentMethod):''}</p></div>${status(control.balance===0?'completed':suspended?'cancelled':'pending',suspended?'Suspensa':control.balance===0?'Quitada':'Ativa')}</header>
+  <div class="chart-totals"><div><span>Valor contratado</span><strong>${controlMoney(control.total)}</strong></div><div><span>Pago pela paciente</span><strong>${controlMoney(control.paid)}</strong></div><div><span>Saldo da paciente</span><strong>${controlMoney(control.balance)}</strong></div><div><span>Sessões realizadas</span><strong>${control.used}${control.count==null?'':' de '+control.count}</strong></div></div>
+  <div class="planning-table-wrap"><table class="planning-table"><thead><tr><th>Procedimento contratado</th><th>Contratado</th><th>Realizado</th><th>Disponível</th><th>Valor correspondente ao saldo</th></tr></thead><tbody>${control.items.map(item=>{const value=contractedItemValue(control,item);return `<tr><td><strong>${esc(item.name)}</strong></td><td>${qtyText(item.quantity,value.unit)}</td><td>${qtyText(item.used,value.unit)}</td><td>${qtyText(item.available??Math.max(0,Number(item.quantity||0)-Number(item.used||0)),value.unit)}</td><td>${money(Number(item.available??Math.max(0,Number(item.quantity||0)-Number(item.used||0)))*value.unitValue)}</td></tr>`;}).join('')}</tbody></table></div>
+  <p class="rel-muted">Os valores do saldo usam os valores da contratação original, com os descontos aplicados — nunca o preço atual de tabela.</p></article>`)
+  +section('Movimentações da contratação',`<div class="chart-row-actions">${[['transfer','Transferir tratamento'],['convert-credit','Converter em crédito'],['replace','Substituir tratamento'],['cancel-balance','Cancelar saldo restante'],['cancel-refund','Cancelar e estornar'],[suspended?'reactivate':'suspend',suspended?'Reativar contratação':'Suspender contratação']].map(([type,label])=>button(label,`data-chart-planning-view="movement" data-contract-id="${esc(control.targetId)}" data-movement-type="${type}"`,type==='convert-credit')).join('')}</div>`,
+  moves.length?moves.map(row=>{const d=row.data;return `<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(MOVEMENT_LABELS[d.movementType]||d.movementType)}</h4><p>${fmt(d.recordedOn)}${d.itemId?' · '+esc(control.items.find(item=>item.id===d.itemId)?.name||d.itemId):''}${d.quantity?` · ${qtyText(d.quantity,contractedItemValue(control,{id:d.itemId}).unit)}`:''} · ${money(d.amount)}</p></div></header><p>${esc(d.reason)}</p>${d.destinationPersonName?`<p>Destino: ${esc(d.destinationPersonName)}</p>`:''}${d.destinationItemName?`<p>Substituído por: ${esc(d.destinationItemName)}${d.destinationAmount!=null?' · '+money(d.destinationAmount):''}</p>`:''}${d.refundStatus?`<p>Devolução: ${esc(d.refundStatus)}</p>`:''}${d.notes?`<p class="rel-preserved-notes">${esc(d.notes)}</p>`:''}</article>`;}).join(''):empty('Nenhuma movimentação registrada. Operações confirmadas não podem ser apagadas silenciosamente — correções são feitas por movimentações compensatórias.'))
+  +(credits.length?section('Créditos desta contratação','',credits.map(credit=>`<p><strong>${esc(credit.label)}</strong> · ${money(credit.amount)} · utilizado ${money(credit.used)} · disponível <strong>${money(credit.available)}</strong>${credit.reversedOn?' · estornado em '+fmt(credit.reversedOn):''}</p>`).join('')):'');
+ }
+ function planningMovementView(){
+  const control=contractControls().find(row=>row.targetId===planningView.contractId);
+  const type=planningView.movementType||'convert-credit',draft=planningView.draft||{};
+  if(!control)return planningNav('landing')+planningBack()+section('Movimentação','',empty('Escolha uma contratação para movimentar.'));
+  const wholeContract=['suspend','reactivate'].includes(type);
+  const items=control.items.filter(item=>Number(item.available??Math.max(0,Number(item.quantity||0)-Number(item.used||0)))>0);
+  const selectedItem=draft.itemId?control.items.find(item=>item.id===draft.itemId):items[0];
+  const value=selectedItem?contractedItemValue(control,selectedItem):{unitValue:0,unit:'sessões'};
+  const ledger=control.ledgerId;
+  return planningNav('landing')+planningBack('Voltar para Gerenciar contratação')+section(MOVEMENT_LABELS[type]||'Movimentação',button('Gerenciar contratação',`data-chart-planning-view="manage" data-contract-id="${esc(control.targetId)}"`),
+  `${type==='convert-credit'&&!ledger?`<p class="rel-notice error">Esta contratação não tem parcelamento ativo para hospedar o crédito. O crédito de serviço vive no parcelamento da contratação (o mesmo registro do Financeiro). Registre o crédito pelo Financeiro ou escolha outra contratação.</p>`:''}
+  <form id="chart-planning-movement-form" class="planning-form"><p><strong>Contratação de origem:</strong> ${esc(control.title)}${control.purchaseOn?' · '+fmt(control.purchaseOn):''}</p>
+  ${wholeContract?'':`${field('Procedimento contratado *',`<select name="itemId" required>${control.items.map(item=>{const available=Number(item.available??Math.max(0,Number(item.quantity||0)-Number(item.used||0)));return `<option value="${esc(item.id)}" ${selectedItem?.id===item.id?'selected':''} ${available<=0?'disabled':''}>${esc(item.name)} · disponível ${qtyText(available,contractedItemValue(control,item).unit)}</option>`;}).join('')}</select>`)}${field('Quantidade a movimentar *',input('quantity',draft.quantity??1,'number','required min="1" step="1"'))}<p>Valor unitário da contratação original: <strong data-movement-unit-value>${money(value.unitValue)}</strong> · Valor correspondente: <strong data-movement-amount>${money(Number(draft.quantity??1)*value.unitValue)}</strong></p>`}
+  ${type==='transfer'?`${field('Paciente de destino *',`<input name="destinationPersonName" list="planning-patients" required maxlength="240" value="${esc(draft.destinationPersonName||'')}" placeholder="Escolha uma paciente da lista">`)}<datalist id="planning-patients"></datalist><input type="hidden" name="destinationPersonId" value="${esc(draft.destinationPersonId||'')}"><p class="rel-muted">A transferência exige avaliação clínica individual da paciente de destino. Dados clínicos, fotografias e consentimentos não são transferidos. Não gera nova entrada financeira.</p>`:''}
+  ${type==='replace'?`${field('Procedimento ou protocolo de destino *',input('destinationItemName',draft.destinationItemName||'','text','required maxlength="240" placeholder="Ex.: Bioestimulador de colágeno"'))}${field('Valor total do substituto (R$) *',number('destinationAmount',draft.destinationAmount??'', 'required'))}<p>Diferença: <strong data-movement-difference>—</strong></p>`:''}
+  ${type==='cancel-balance'?`${field('Destino do valor *',`<select name="valueTreatment" required>${[['to-define','A definir com a paciente'],['credit','Manter como crédito da paciente'],['refund','Devolver à paciente']].map(([value,label])=>`<option value="${value}" ${draft.valueTreatment===value?'selected':''}>${label}</option>`).join('')}</select>`)}<p class="rel-muted">Não se presume automaticamente que o valor poderá ser retido pela clínica.</p>`:''}
+  ${type==='cancel-refund'?`${field('Situação da devolução *',`<select name="refundStatus" required>${[['solicitado','Solicitada'],['pendente','Pendente'],['realizado','Realizada']].map(([value,label])=>`<option value="${value}" ${(draft.refundStatus||'solicitado')===value?'selected':''}>${label}</option>`).join('')}</select>`)}<p class="rel-muted">A devolução é processada no Financeiro, no parcelamento desta contratação. Aqui fica o registro e o acompanhamento da situação.</p>`:''}
+  ${type==='convert-credit'?`<p class="rel-muted">O saldo é convertido em crédito financeiro na carteira da paciente: <strong data-movement-credit-label>Crédito — ${esc(selectedItem?.name||'')}</strong>. O crédito pode ser fracionado, não tem vencimento automático e não gera nova receita ao ser usado ou transferido.</p>`:''}
+  ${field('Motivo *',textarea('reason',draft.reason||'',3))}
+  ${field('Observações',textarea('notes',draft.notes||'',2))}
+  ${field('Data da movimentação *',input('recordedOn',draft.recordedOn||today(),'date',`required max="${today()}"`))}
+  <p class="form-error" role="alert" data-planning-form-error></p>
+  <div class="rel-form-actions"><button type="submit" class="btn primary" ${type==='convert-credit'&&!ledger?'disabled':''}>Revisar movimentação</button></div>
+  <p class="rel-muted">Rascunhos não modificam saldos. A movimentação só é efetivada após a revisão e a confirmação explícita.</p></form>`);
+ }
+ function planningMovementReviewView(){
+  const draft=planningView.draft,control=contractControls().find(row=>row.targetId===planningView.contractId);
+  if(!draft||!control)return planningNav('landing')+planningBack()+section('Revisão da movimentação','',empty('Nenhuma movimentação em revisão.'));
+  const item=control.items.find(row=>row.id===draft.itemId);
+  const value=item?contractedItemValue(control,item):{unitValue:0,unit:'sessões'};
+  const available=item?Number(item.available??Math.max(0,Number(item.quantity||0)-Number(item.used||0))):0;
+  const after=Math.max(0,available-Number(draft.quantity||0));
+  const impact={transfer:'Sem nova entrada financeira. O saldo passa para a paciente de destino, com rastreabilidade.','convert-credit':`Crédito de ${money(draft.amount)} gerado na carteira da paciente. Sem nova receita.`,'replace':`Diferença de ${money(Number(draft.destinationAmount||0)-Number(draft.amount))} entre o substituto e o saldo movimentado.`,'cancel-balance':{credit:'Valor mantido como crédito da paciente.',refund:'Valor a devolver à paciente.','to-define':'Destino do valor a definir com a paciente.'}[draft.valueTreatment||'to-define'],'cancel-refund':`Devolução de ${money(draft.amount)} — situação: ${draft.refundStatus}. A devolução é processada no Financeiro.`,suspend:'Saldos elegíveis e histórico mantidos durante a pausa.',reactivate:'Contratação retomada com os saldos elegíveis preservados.'}[draft.movementType]||'';
+  return `<div class="chart-row-actions"><button type="button" class="btn secondary" data-chart-planning-view="movement" data-contract-id="${esc(control.targetId)}" data-movement-type="${esc(draft.movementType)}">${B.icon('arrow')}Voltar e ajustar</button></div>`+planningNav('landing')+section('Confirmação da movimentação',button('Voltar para Gerenciar contratação',`data-chart-planning-view="manage" data-contract-id="${esc(control.targetId)}"`),
+  `<article class="planning-current"><header class="chart-record-header"><div><h4>${esc(MOVEMENT_LABELS[draft.movementType]||draft.movementType)}</h4><p>${esc(control.title)} · ${fmt(draft.recordedOn)}</p></div></header>
+  <dl class="planning-review-list"><div><dt>Procedimento</dt><dd>${item?esc(item.name):'Contratação inteira'}</dd></div>${draft.quantity?`<div><dt>Quantidade movimentada</dt><dd>${qtyText(draft.quantity,value.unit)}</dd></div>`:''}<div><dt>Valor correspondente</dt><dd>${money(draft.amount)}</dd></div>${draft.destinationPersonName?`<div><dt>Paciente de destino</dt><dd>${esc(draft.destinationPersonName)}</dd></div>`:''}${draft.destinationItemName?`<div><dt>Substituído por</dt><dd>${esc(draft.destinationItemName)} · ${money(draft.destinationAmount||0)}</dd></div>`:''}<div><dt>Motivo</dt><dd>${esc(draft.reason)}</dd></div>${draft.notes?`<div><dt>Observações</dt><dd>${esc(draft.notes)}</dd></div>`:''}</dl>
+  <div class="chart-totals"><div><span>Saldo antes</span><strong>${item?qtyText(available,value.unit):'—'}</strong></div><div><span>Saldo depois</span><strong>${item?qtyText(after,value.unit):'—'}</strong></div><div><span>Impacto financeiro</span><strong>${esc(impact)}</strong></div></div>
+  <p class="rel-muted">Operações confirmadas não podem ser apagadas silenciosamente. Correções são feitas por movimentações compensatórias, mantendo o histórico.</p>
+  <p class="form-error" role="alert" data-planning-form-error></p>
+  <div class="rel-form-actions"><button type="button" class="btn primary" data-planning-confirm-movement>Confirmar movimentação</button></div></article>`);
+ }
+ function planningCreditsView(){
+  const credits=serviceCredits(),available=availableCredits();
+  const totalAvailable=available.reduce((sum,credit)=>sum+Number(credit.available||0),0),totalUsed=credits.reduce((sum,credit)=>sum+Number(credit.used||0),0);
+  return planningNav('landing')+planningBack()+section('Carteira de créditos','',
+  `<p class="rel-muted">A mesma carteira do Financeiro: um só registro compartilhado. O crédito pode ser mantido para uso futuro, usado em outra contratação ou estornado quando elegível. O uso ou a transferência de crédito não gera nova receita. Sem vencimento automático arbitrário.</p>
+  <div class="chart-totals"><div><span>Créditos disponíveis</span><strong>${money(totalAvailable)}</strong></div><div><span>Créditos utilizados</span><strong>${money(totalUsed)}</strong></div><div><span>Créditos registrados</span><strong>${credits.length}</strong></div></div>
+  ${credits.length?credits.map(credit=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(credit.label)}</h4><p>${esc(credit.contractTitle)} · registrado em ${credit.recordedOn?fmt(credit.recordedOn):'data a conferir'}${credit.reversedOn?' · estornado em '+fmt(credit.reversedOn):''}</p></div><div class="chart-record-actions">${!credit.reversedOn&&Number(credit.available)>0?button('Usar em contratação',`data-chart-planning-view="negotiate" data-credit-id="${esc(credit.id)}"`,true):''}${!credit.reversedOn&&Number(credit.used)===0?`<button type="button" class="rel-link chart-danger" data-chart-credit-reverse="${esc(credit.id)}" data-ledger-id="${esc(credit.ledgerId||'')}" data-ledger-version="${esc(credit.ledgerVersion??'')}">Estornar crédito</button>`:''}</div></header><div class="chart-totals"><div><span>Valor do crédito</span><strong>${money(credit.amount)}</strong></div><div><span>Utilizado</span><strong>${money(credit.used)}</strong></div><div><span>Disponível</span><strong>${money(credit.available)}</strong></div></div></article>`).join(''):empty('Nenhum crédito registrado. Converta um saldo não executado em crédito em Gerenciar contratação.')}
+  <p class="rel-muted">A transferência de crédito para outra paciente é registrada pelo Financeiro, no parcelamento da contratação de origem.</p>`);
+ }
  function paymentsPanel(){const covered=new Set(contractControls().map(row=>row.ledgerId));const linked=(finance?.installments||detail()?.financial?.installments||[]).filter(row=>(row.data?.personId||row.integration?.personId)===person()?.id&&!row.archived&&(!covered.has(row.id)||!row.data?.context?.id));return section('Registros para vincular',button('Vincular parcelamento existente','data-chart-link-installment')+button('Novo parcelamento','data-chart-installment',true),linked.map(row=>{if(row.cardSettlement)return cardPaymentRow(row);if(row.data?.collectionPlan?.mode==='open')return openBalancePaymentRow(row);const d=row.data||{},v=key=>row[key]??row.computed?.[key];return `<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(d.description||'Parcelamento')}</h4>${status(Number(d.paidCount)>=Number(d.installments)?'completed':'pending',Number(d.paidCount)>=Number(d.installments)?'Quitado':'Em aberto')}</div><button class="rel-link chart-edit" type="button" data-chart-installment="${esc(row.id)}">Editar parcelamento</button>${(row.data?.termHistory||[]).length?`<button type="button" class="icon-btn" data-chart-term-history="${esc(row.id)}" aria-label="Histórico de alterações do parcelamento" title="Histórico de alterações">${B.icon('clock')}</button>`:''}</header><div class="chart-totals"><div><span>Total</span><strong>${money(d.total)}</strong></div><div><span>Recebido</span><strong>${money(v('totalReceived')??Number(d.downPayment||0))}</strong></div><div><span>Saldo</span><strong>${money(v('balance'))}</strong></div></div><p>${Number(d.paidCount||0)+Number(d.installmentNumberOffset||0)} de ${Number(d.contractInstallments||Number(d.installments||0)+Number(d.installmentNumberOffset||0))} parcelas pagas${v('nextDueOn')?' · Próxima: '+fmt(v('nextDueOn'))+' · '+money(v('nextAmount')):''}</p><div class="chart-row-actions">${Number(d.paidCount||0)<Number(d.installments)?button('Registrar pagamento',`data-chart-pay="${esc(row.id)}"`,true):''}</div></article>`;}).join('')||empty(finance?'Nenhum parcelamento separado dos contratos exibidos.':'Não foi possível consultar os parcelamentos. Atualize a ficha para tentar novamente.'));}
  function identityEditor(){const row=identity(),d=row?.data||{};if(B.modal('Dados da ficha',`<form id="chart-identity-form">${field('CPF',input('cpf',d.cpf||'','text','maxlength="14" inputmode="numeric" placeholder="000.000.000-00"'))}${field('Situação do cadastro',`<select name="status">${options([['active','Cadastro ativo'],['inactive','Cadastro inativo']],d.status||'active')}</select>`)}${field('Data de nascimento (opcional)',input('birthDate',d.birthDate||'','date',`max="${today()}"`))}<div class="rel-form-actions"><button class="btn primary">Salvar dados da ficha</button></div></form>`)===false)return;$('chart-identity-form').onsubmit=event=>{event.preventDefault();const f=new FormData(event.currentTarget);B.submit(event.currentTarget,'patient-chart-save',request(row,'identity',{...d,cpf:f.get('cpf'),status:f.get('status'),birthDate:f.get('birthDate')||null}),'Dados da ficha salvos.');};}
  /** Aviso em vez de bloqueio (Geane, 09/12/2026): com mensalidade em
@@ -831,6 +1471,13 @@ globalThis.GeanePatientChartUI={install(B){
   control(1,'gross').readOnly=true;
   return {sync,read};
  }
+ function applyPaymentMethod(select,paymentMethod){
+  if(!select||!paymentMethod)return;
+  const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+  const wanted=fold(paymentMethod);
+  const option=[...select.options].find(opt=>{const value=fold(opt.value),text=fold(opt.textContent);return value===wanted||text===wanted||text.startsWith(wanted)||wanted.startsWith(text);});
+  if(option){select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));}
+ }
  function newContractEditor(settings,selection=null){
   const P=globalThis.GeanePaymentUI,pricing=selection?null:globalThis.GeaneProcedurePricingUI;
   const configured=Boolean(P&&settings?.methods?.some(method=>method.active));
@@ -948,6 +1595,8 @@ globalThis.GeanePatientChartUI={install(B){
    sync();
   }});
   sync();
+  if(selection?.paymentMethod)applyPaymentMethod(controls.agreedPaymentMethod,selection.paymentMethod);
+  if(selection?.firstDueOn&&controls.debtFirstDueOn)controls.debtFirstDueOn.value=selection.firstDueOn;
   form.onsubmit=event=>{
    event.preventDefault();if(!form.reportValidity())return;
    try{
@@ -975,7 +1624,7 @@ globalThis.GeanePatientChartUI={install(B){
    }catch(error){$('rel-editor-error').textContent=error.message;}
   };
  }
- async function contractEditor(id,defaults={}){const contractPersonId=person()?.id,row=entry(id),d=row?.data,P=globalThis.GeanePaymentUI,source=defaults.proposal,sourceItem=defaults.item,quotedAmount=defaults.quotedAmount,sourcePricing=sourceItem?globalThis.GeaneOfferEditorUI?.pricingForQuantity(sourceItem,quotedAmount):null,sourceMeta=sourceItem?{name:sourceItem.name,quantity:sourceItem.quantity,sessionCount:sourcePricing?.sessions??null,catalogId:sourceItem.catalogId,pricing:sourcePricing}:{};if(sourceMeta.pricing?.isCombo||['combo','annual-club'].includes(sourceItem?.catalogType)){sourceMeta.groupId='new';sourceMeta.protocol={type:'combo',startOn:today(),endOn:null,paymentMethod:'pix',installments:Number(source.data.installments)||1,firstDueOn:today()};}if((sourceItem?.catalogType||sourceMeta.pricing?.catalogType)==='annual-club')sourceMeta.protocol={type:'annual-club',...(['skin','botox'].includes(sourceItem.clubKind||sourceMeta.pricing?.clubKind)?{clubKind:sourceItem.clubKind||sourceMeta.pricing?.clubKind}:{}),startOn:today(),endOn:protocolEnd(today()),paymentMethod:'pix',installments:12,firstDueOn:today()};let settings=null;if(!row&&P)try{settings=(await B.api('payment-settings')).settings;}catch{}if(person()?.id!==contractPersonId)return;if(row)return contractPriceEditor(row);if(defaults.groupItems)return newContractEditor(settings,defaults);if(!source)return newContractEditor(settings);
+ async function contractEditor(id,defaults={}){const contractPersonId=person()?.id,row=entry(id),d=row?.data,P=globalThis.GeanePaymentUI,source=defaults.proposal,sourceItem=defaults.item,quotedAmount=defaults.quotedAmount,sourcePricing=sourceItem?globalThis.GeaneOfferEditorUI?.pricingForQuantity(sourceItem,quotedAmount):null,sourceMeta=sourceItem?{name:sourceItem.name,quantity:sourceItem.quantity,sessionCount:sourcePricing?.sessions??null,catalogId:sourceItem.catalogId,pricing:sourcePricing}:{};if(sourceMeta.pricing?.isCombo||['combo','annual-club'].includes(sourceItem?.catalogType)){sourceMeta.groupId='new';sourceMeta.protocol={type:'combo',startOn:today(),endOn:null,paymentMethod:'pix',installments:Number(source.data.installments)||1,firstDueOn:defaults.firstDueOn||today()};}if((sourceItem?.catalogType||sourceMeta.pricing?.catalogType)==='annual-club')sourceMeta.protocol={type:'annual-club',...(['skin','botox'].includes(sourceItem.clubKind||sourceMeta.pricing?.clubKind)?{clubKind:sourceItem.clubKind||sourceMeta.pricing?.clubKind}:{}),startOn:today(),endOn:protocolEnd(today()),paymentMethod:'pix',installments:12,firstDueOn:defaults.firstDueOn||today()};let settings=null;if(!row&&P)try{settings=(await B.api('payment-settings')).settings;}catch{}if(person()?.id!==contractPersonId)return;if(row)return contractPriceEditor(row);if(defaults.groupItems)return newContractEditor(settings,defaults);if(!source)return newContractEditor(settings);
   const configuredPayment=Boolean(settings?.methods?.some(method=>method.active));
   const paymentFields=configuredPayment?P.render({settings,amount:0,paidOn:today()}):R.render({date:today(),gross:0,net:''},{allowRecurring:true});
   const pricing=globalThis.GeaneProcedurePricingUI;if(B.modal('Registrar venda / contratação',`<form id="chart-contract-form">${source?`<p class="chart-proposal-source">Do orçamento: <strong>${esc(source.data.title)}</strong> · Valor proposto ${money(quotedAmount)}.</p>`:''}${pricing?pricing.render({esc,field,metadata:sourceMeta,lockedCatalog:Boolean(source)}):''}<div class="chart-form-grid">${field('Data da contratação *',input('contractedOn','','date',`required max="${today()}"`))}${field('Valor total contratado (R$) *',number('amount',sourceItem?quotedAmount:'','required'))}</div><input type="hidden" name="procedureKey" value="${esc(sourceItem?.procedureKey||'other')}">${procedureFields(null,sourceMeta)}${field('Anotações da contratação',textarea('notes','',3))}<details class="chart-card-details"><summary>Agendar um atendimento (opcional)</summary><div class="chart-form-grid">${field('Data do atendimento',input('contractScheduledOn','','date',`min="${today()}"`))}${field('Horário',input('contractScheduledTime','','time'))}</div></details><section class="chart-section"><h3>Pagamento e saldo em aberto</h3>${field('Forma de pagamento combinada *',`<select name="agreedPaymentMethod" required><option value="">Escolha a forma de pagamento</option>${options([['Pix','Pix'],['Dinheiro','Dinheiro'],['Transferência','Transferência'],['Boleto','Boleto'],['Cartão de débito','Cartão de débito'],['Cartão de crédito','Cartão de crédito'],['Cartão recorrente','Cartão recorrente'],['multiple','Múltiplo']],'')}</select>`)}<label class="procedure-combo-check"><input name="contractPaymentConfirmed" type="checkbox"> Pagamento realizado / cartão autorizado / configurar recorrência</label>${field('Forma de recebimento',`<select name="contractPaymentKind"><option value="single">Uma forma</option><option value="multiple">Múltiplo</option></select>`)}<fieldset data-contract-single-receipt>${paymentFields}</fieldset>${splitContractFields(settings)}<label class="procedure-combo-check"><input name="debtOpen" type="checkbox"> Saldo com pagamentos livres, sem parcelas fixas</label>${field('Vencimento acordado (opcional)',input('debtOpenDueOn','','date'))}<div class="chart-form-grid">${field('Parcelas previstas para a dívida',input('debtInstallments',source?.data.installments||1,'number','required min="1" max="120" step="1"'))}${field('Primeiro vencimento da dívida',input('debtFirstDueOn',today(),'date','required'))}</div></section><div class="rel-form-actions"><button class="btn primary">Salvar contratação</button></div></form>`)===false)return;
@@ -992,7 +1641,7 @@ globalThis.GeanePatientChartUI={install(B){
   if(configuredPayment){paymentBox.querySelector('[name="simulationAmount"]').closest('label').querySelector('span').textContent='Valor desta transação agora (R$)';paymentBox.querySelector('[name="simulationInstallments"]').closest('label').querySelector('span').textContent='Parcelas desta transação / cartão';}
   const syncTerms=()=>{const enabled=form.elements.chartIsCombo.checked&&form.elements.protocolKind.value!=='legacy',count=Math.max(1,Number(form.elements.protocolInstallments.value)||1),method=settings?.methods?.find(row=>row.id===form.elements.simulationMethod?.value),pix=configuredPayment?(method?method.type==='pix':form.elements.protocolPaymentMethod.value==='pix'):form.elements.paymentMethod?.value==='Pix',total=Number(form.elements.amount.value||0),suggested=enabled&&pix&&count>1?Math.ceil(chartMoneyCents(total)/count)/100:total,control=form.elements.simulationAmount||form.elements.gross;if(control&&(!control.value||Number(control.value)===lastAutomaticPayment)){control.value=String(suggested);lastAutomaticPayment=suggested;}const openChoice=form.elements.debtOpen,annual=enabled&&form.elements.protocolKind.value.startsWith('annual-');openChoice.disabled=annual;openChoice.closest('label').hidden=annual;if(annual)openChoice.checked=false;const open=openChoice.checked;const protocolMethod={pix:'Pix',card:'Cartão de crédito','card-anticipated':'Cartão de crédito','card-recurring':'Cartão recorrente',cash:'Dinheiro',other:'Outro'}[form.elements.protocolPaymentMethod.value]||'',agreed=form.elements.agreedPaymentMethod;if(enabled&&protocolMethod){agreed.value=protocolMethod;agreed.disabled=true;}else agreed.disabled=false;for(const name of ['debtInstallments','debtFirstDueOn']){const debt=form.elements[name];debt.closest('.rel-field').hidden=enabled||open;debt.disabled=open;}const openDue=form.elements.debtOpenDueOn;openDue.closest('.rel-field').hidden=!open;openDue.disabled=!open;if(enabled){form.elements.debtInstallments.value=String(count);form.elements.debtFirstDueOn.value=form.elements.protocolFirstDueOn.value;}simulator?.sync();};
   form.elements.amount.addEventListener('input',syncTerms);form.elements.debtOpen.addEventListener('change',syncTerms);form.addEventListener('change',event=>{if(event.target.name==='simulationMethod'){const method=settings?.methods?.find(row=>row.id===event.target.value);if(method&&form.elements.chartIsCombo.checked){form.elements.protocolPaymentMethod.value=method.type==='credit'?(method.collection==='recurring'?'card-recurring':method.mode==='advance'?'card-anticipated':'card'):method.type==='pix'?'pix':method.type==='cash'?'cash':'other';form.elements.protocolPaymentMethod.dispatchEvent(new Event('change',{bubbles:true}));if(method.type==='credit'){const count=Math.min(Math.max(1,Number(form.elements.protocolInstallments.value)||1),method.maxInstallments);form.elements.simulationInstallments.value=String(count);form.elements.protocolInstallments.value=String(count);form.elements.protocolInstallments.dispatchEvent(new Event('input',{bubbles:true}));}else form.elements.simulationInstallments.value='1';}}if(event.target.name==='simulationInstallments'){const method=settings?.methods?.find(row=>row.id===form.elements.simulationMethod.value);if(method?.type==='credit'&&form.elements.chartIsCombo.checked){form.elements.protocolInstallments.value=event.target.value;form.elements.protocolInstallments.dispatchEvent(new Event('input',{bubbles:true}));}}if(!configuredPayment&&['paymentMethod','receiptMode','receiptInstallments'].includes(event.target.name)&&form.elements.chartIsCombo.checked){const method=form.elements.paymentMethod.value,mode=form.elements.receiptMode.value;form.elements.protocolPaymentMethod.value=method==='Cartão de crédito'?(mode==='recurring'?'card-recurring':mode==='advance'?'card-anticipated':'card'):method==='Pix'?'pix':method==='Dinheiro'?'cash':'other';if(method==='Cartão de crédito'&&mode){if(event.target.name==='receiptMode')form.elements.receiptInstallments.value=form.elements.protocolInstallments.value;else if(event.target.name==='receiptInstallments')form.elements.protocolInstallments.value=event.target.value;}}if(['pricingCatalogId','protocolKind','protocolPaymentMethod','chartIsCombo','simulationMethod','simulationInstallments','paymentMethod','receiptMode'].includes(event.target.name))queueMicrotask(syncTerms);});
-  form.elements.protocolInstallments.addEventListener('input',()=>{const method=settings?.methods?.find(row=>row.id===form.elements.simulationMethod?.value);if(method?.type==='credit')form.elements.simulationInstallments.value=form.elements.protocolInstallments.value;else if(!configuredPayment&&form.elements.paymentMethod.value==='Cartão de crédito')form.elements.receiptInstallments.value=form.elements.protocolInstallments.value;syncTerms();});form.elements.protocolFirstDueOn.addEventListener('input',syncTerms);form.elements.contractedOn.addEventListener('input',()=>{const value=form.elements.contractedOn.value;if(!form.elements.protocolStartOn.dataset.edited){form.elements.protocolStartOn.value=value;form.elements.protocolStartOn.dispatchEvent(new Event('input',{bubbles:true}));delete form.elements.protocolStartOn.dataset.edited;}if(!form.elements.debtFirstDueOn.dataset.edited)form.elements.debtFirstDueOn.value=value;const paymentDate=form.elements.simulationDate||form.elements.date;if(!paymentDate.dataset.edited)paymentDate.value=value;syncTerms();});form.elements.contractPaymentConfirmed.addEventListener('change',()=>{syncPayment();syncTerms();});form.elements.debtFirstDueOn.addEventListener('input',event=>{event.target.dataset.edited='true';});const paymentDate=form.elements.simulationDate||form.elements.date;paymentDate.max=today();paymentDate.addEventListener('input',()=>{paymentDate.dataset.edited='true';});syncTerms();form._syncReceipt=()=>{syncPayment();syncTerms();};if(pricing)pricing.bind(form,{api:B.api,metadata:sourceMeta,money,lockedCatalog:Boolean(source),categoryChanged:()=>{}});if(source){form.dataset.proposalSource=source.id;const lockSource=()=>{for(const name of ['pricingCatalogId','chartIsCombo','groupId','protocolKind'])if(form.elements[name])form.elements[name].disabled=true;for(const name of ['quantity','sessionCount','chartName','newGroupName'])if(form.elements[name])form.elements[name].readOnly=true;};form._syncReceipt=()=>{syncPayment();syncTerms();lockSource();};lockSource();form._procedurePricing?.ready?.then(lockSource);}
+  form.elements.protocolInstallments.addEventListener('input',()=>{const method=settings?.methods?.find(row=>row.id===form.elements.simulationMethod?.value);if(method?.type==='credit')form.elements.simulationInstallments.value=form.elements.protocolInstallments.value;else if(!configuredPayment&&form.elements.paymentMethod.value==='Cartão de crédito')form.elements.receiptInstallments.value=form.elements.protocolInstallments.value;syncTerms();});form.elements.protocolFirstDueOn.addEventListener('input',syncTerms);form.elements.contractedOn.addEventListener('input',()=>{const value=form.elements.contractedOn.value;if(!form.elements.protocolStartOn.dataset.edited){form.elements.protocolStartOn.value=value;form.elements.protocolStartOn.dispatchEvent(new Event('input',{bubbles:true}));delete form.elements.protocolStartOn.dataset.edited;}if(!form.elements.debtFirstDueOn.dataset.edited)form.elements.debtFirstDueOn.value=value;const paymentDate=form.elements.simulationDate||form.elements.date;if(!paymentDate.dataset.edited)paymentDate.value=value;syncTerms();});form.elements.contractPaymentConfirmed.addEventListener('change',()=>{syncPayment();syncTerms();});form.elements.debtFirstDueOn.addEventListener('input',event=>{event.target.dataset.edited='true';});const paymentDate=form.elements.simulationDate||form.elements.date;paymentDate.max=today();paymentDate.addEventListener('input',()=>{paymentDate.dataset.edited='true';});syncTerms();form._syncReceipt=()=>{syncPayment();syncTerms();};if(pricing)pricing.bind(form,{api:B.api,metadata:sourceMeta,money,lockedCatalog:Boolean(source),categoryChanged:()=>{}});if(defaults.paymentMethod)applyPaymentMethod(form.elements.agreedPaymentMethod,defaults.paymentMethod);if(defaults.firstDueOn&&form.elements.debtFirstDueOn){form.elements.debtFirstDueOn.value=defaults.firstDueOn;form.elements.debtFirstDueOn.dataset.edited='true';}if(defaults.appointment){if(form.elements.contractScheduledOn)form.elements.contractScheduledOn.value=defaults.appointment.scheduledOn||'';if(form.elements.contractScheduledTime)form.elements.contractScheduledTime.value=defaults.appointment.scheduledTime||'';}if(source){form.dataset.proposalSource=source.id;const lockSource=()=>{for(const name of ['pricingCatalogId','chartIsCombo','groupId','protocolKind'])if(form.elements[name])form.elements[name].disabled=true;for(const name of ['quantity','sessionCount','chartName','newGroupName'])if(form.elements[name])form.elements[name].readOnly=true;};form._syncReceipt=()=>{syncPayment();syncTerms();lockSource();};lockSource();form._procedurePricing?.ready?.then(lockSource);}
   form.onsubmit=event=>{event.preventDefault();if(!form.reportValidity())return;try{const chartData=readProcedure(form);chartData.patientPaidAmount=null;const contractedOn=form.elements.contractedOn.value;const data={title:chartData.name||'Procedimento contratado',procedureKey:form.elements.procedureKey.value,contractedOn,amount:Number(form.elements.amount.value),chartData,notes:form.elements.notes.value,status:'active'},payment=form.elements.debtOpen.checked?{collection:'open',firstDueOn:form.elements.debtOpenDueOn.value||null}:{installments:chartData.protocol?.installments||Number(form.elements.debtInstallments.value),firstDueOn:chartData.protocol?.firstDueOn||form.elements.debtFirstDueOn.value};payment.plannedPaymentMethod=form.elements.agreedPaymentMethod.value==='multiple'?'Múltiplo':form.elements.agreedPaymentMethod.value;const body={...request(null,'contract',data),payment};if(form.elements.contractScheduledOn.value)body.appointment={scheduledOn:form.elements.contractScheduledOn.value,scheduledTime:form.elements.contractScheduledTime.value};if(form.elements.contractPaymentKind.value==='multiple'){body.payment.multiple=true;Object.assign(body,split.read());}else if(form.elements.contractPaymentConfirmed.checked){if(configuredPayment){const value=P.read(form);if(value.paidOn>today())throw Error('Informe a data real do pagamento já realizado.');body.receiptData=value.receiptData;if(value.snapshot.type!=='credit'){body.receiptData.receiptPlan.confirmations={'1':value.paidOn};body.receiptData.status='Recebido';}}else{body.receiptData=R.read(form);if(body.receiptData.date>today())throw Error('Informe a data real da compra ou pagamento.');}}if(source){body.id=source.id;body.version=source.version;body.itemId=sourceItem.id;body.personVersion=person().profile_version;}B.submit(form,source?'patient-chart-proposal-contract':'patient-chart-contract',body,'Contratação salva. O atendimento continua aguardando realização.');}catch(error){$('rel-editor-error').textContent=error.message;}};
  }
  /** Mensalidade em aberto para "Registrar atendimento realizado": usa a
@@ -1118,8 +1767,8 @@ globalThis.GeanePatientChartUI={install(B){
  async function archive(id){const row=entry(id);if(!row||!confirm('Excluir este registro da ficha? O histórico será preservado.'))return;await B.saved('patient-chart-archive',{personId:person().id,id:row.id,version:row.version,requestId:uuid()},'Registro excluído. Histórico preservado.');}
  async function downloadDocument(id){const row=entry(id);if(!row)return;const result=await B.api('patient-chart-document&personId='+encodeURIComponent(person().id)+'&id='+encodeURIComponent(id)),data=result.document;if(!data?.base64)throw Error('Não foi possível ler este documento.');const bytes=Uint8Array.from(atob(data.base64),char=>char.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:data.mime})),link=document.createElement('a');link.href=url;link.download=data.filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  function printBudget(id){return printTreatmentPlan(id);}
- async function click(event){const target=event.target.closest('button,a');if(!target)return;if(target.dataset.chartTermHistory){const row=finance?.installments?.find(item=>item.id===target.dataset.chartTermHistory);if(row?.data?.termHistory?.length)B.modal('Histórico de alterações',globalThis.GeaneReceiptUI?.termHistoryMarkup(row.data.termHistory)||'Nenhuma alteração registrada neste parcelamento.');return;}if(target.dataset.chartProposalGroup)return proposalUI?.choose(target.dataset.chartProposalGroup);if(target.dataset.chartEditContractPayments)return paymentEditor(target.dataset.chartEditContractPayments);if(target.dataset.chartCardReceipts)return cardPaymentsEditor(target.dataset.chartCardReceipts);if(target.dataset.chartControlConfig!==undefined)return contractControlEditor(Number(target.dataset.chartControlConfig));if(target.dataset.chartControlHistory!==undefined)return contractHistoryEditor(Number(target.dataset.chartControlHistory));if(target.dataset.chartControlLink!==undefined)return contractUsageEditor(Number(target.dataset.chartControlLink));if(target.dataset.chartControlUnlink)return unlinkContractUsage(target.dataset.chartControlUnlink);if(target.dataset.chartCancelContract)return cancelContractEditor(target.dataset.chartCancelContract);if(target.dataset.chartControlUse!==undefined)return recordContractUsage(Number(target.dataset.chartControlUse));if(target.dataset.chartControlUseOpen!==undefined)return recordContractUsage(Number(target.dataset.chartControlUseOpen));if(target.dataset.chartControlCancel)return recordContractUsage(Number(target.dataset.controlIndex),target.dataset.chartControlCancel);if(target.dataset.chartDeleteContract)return deleteContractEditor(target.dataset.chartDeleteContract);if(target.dataset.chartDeleteBudget)return proposalUI?.remove(target.dataset.chartDeleteBudget);if(target.dataset.chartQuoteStatus)return proposalUI?.changeStatus(target.dataset.chartQuoteStatus);if(target.dataset.chartProposalContract)return proposalUI?.contract(target.dataset.chartProposalContract,target.dataset.itemId);if(target.dataset.chartPrintProposal)return printTreatmentPlan(target.dataset.chartPrintProposal);if(target.dataset.chartContractView){B.setTab('contracts');queueMicrotask(()=>{const record=B.dialog.querySelector('[data-chart-contract-record="'+target.dataset.chartContractView+'"]');if(record?.tagName==='DETAILS')record.open=true;record?.scrollIntoView?.({block:'start'});});return;}if(target.hasAttribute('data-chart-plan-followup')){window.dispatchEvent(new CustomEvent('geane:plan-followup',{detail:{personId:person()?.id,title:target.dataset.planTitle,date:target.dataset.planDate||null}}));return;}
- if(target.hasAttribute('data-chart-custom-protocol'))return customProtocolEditor(target.dataset.chartCustomProtocol);if(target.hasAttribute('data-chart-contract'))return contractEditor(target.dataset.chartContract);if(target.dataset.chartContractPerform)return contractPerformEditor(target.dataset.chartContractPerform);if(target.dataset.chartContractSchedule){const row=entry(target.dataset.chartContractSchedule);if(row)return appointmentEditor(null,{title:row.data.title,contractId:row.id,status:'scheduled'});}const action=target.dataset.chartAction;if(action==='archive-patient')await archivePatient();if(action==='procedure')B.procedureEditor();if(action==='identity')identityEditor();if(action==='payments')B.setTab('payments');if(['documents','planning'].includes(action)){if(action==='planning')planningMode='landing';B.setTab(action);}if(target.hasAttribute('data-chart-planning-mode')){planningMode=target.dataset.chartPlanningMode;B.setTab(planningMode==='combo'?'execucao':'planejamento');}if(target.dataset.chartFinancialDetail)financialBreakdown(target.dataset.chartFinancialDetail);if(target.hasAttribute('data-chart-treatment-plan'))treatmentPlanEditor(target.dataset.chartTreatmentPlan);if(target.hasAttribute('data-chart-session'))sessionEditor(target.dataset.chartSession,target.dataset.groupId,target.dataset.sessionNumber);if(target.dataset.chartCancelSession)await cancelSession(target.dataset.chartCancelSession);if(target.dataset.chartPrintPlan)printTreatmentPlan(target.dataset.chartPrintPlan);for(const [attr,fn]of [['chartAppointment',appointmentEditor],['chartBudget',budgetEditor],['chartPlanning',planningEditor],['chartInstallment',installmentEditor]])if(target.hasAttribute('data-'+attr.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())))fn(target.dataset[attr]);if(target.hasAttribute('data-chart-document'))documentEditor();if(target.dataset.chartPay)paymentEditor(target.dataset.chartPay);if(target.dataset.chartArchive)await archive(target.dataset.chartArchive);if(target.dataset.chartDocumentDownload)await downloadDocument(target.dataset.chartDocumentDownload);if(target.dataset.chartPrint)printBudget(target.dataset.chartPrint);if(target.dataset.chartPerform)performBudget(target.dataset.chartPerform,target.dataset.itemId);if(target.dataset.chartAddCombo)B.procedureEditor(null,{groupId:target.dataset.chartAddCombo});if(target.dataset.chartScheduleReturn){const proc=detail()?.procedures?.find(row=>row.id===target.dataset.chartScheduleReturn);if(proc)appointmentEditor(null,{title:'Retorno · '+procedureName(proc),scheduledOn:metadata(proc).returnOn||proc.maintenance_on||proc.computed_maintenance_on||'',procedureId:proc.id,status:'scheduled'});}if(target.dataset.chartCancelProcedure){const proc=detail()?.procedures?.find(row=>row.id===target.dataset.chartCancelProcedure);if(proc&&confirm('Cancelar este procedimento? A venda e o saldo vinculado saem do Financeiro. Entradas já confirmadas continuam no histórico de caixa.')){B.procedureEditor(proc.id);const control=$('rel-procedure-form')?.elements.status;if(control){control.value='cancelled';control.dispatchEvent(new Event('change',{bubbles:true}));}}}}
+ async function click(event){const target=event.target.closest('button,a');if(!target)return;if(target.dataset.chartTermHistory){const row=finance?.installments?.find(item=>item.id===target.dataset.chartTermHistory);if(row?.data?.termHistory?.length)B.modal('Histórico de alterações',globalThis.GeaneReceiptUI?.termHistoryMarkup(row.data.termHistory)||'Nenhuma alteração registrada neste parcelamento.');return;}if(target.dataset.chartPlanningView){setPlanningView(target.dataset);return;}if(target.dataset.chartCreditReverse!==undefined){creditReverseEditor(target.dataset.ledgerId,target.dataset.ledgerVersion,target.dataset.chartCreditReverse);return;}if(target.hasAttribute('data-planning-confirm-movement')){confirmMovement().catch(error=>B.toast(error.message));return;}if(target.dataset.chartProposalGroup)return proposalUI?.choose(target.dataset.chartProposalGroup);if(target.dataset.chartEditContractPayments)return paymentEditor(target.dataset.chartEditContractPayments);if(target.dataset.chartCardReceipts)return cardPaymentsEditor(target.dataset.chartCardReceipts);if(target.dataset.chartControlConfig!==undefined)return contractControlEditor(Number(target.dataset.chartControlConfig));if(target.dataset.chartControlHistory!==undefined)return contractHistoryEditor(Number(target.dataset.chartControlHistory));if(target.dataset.chartControlLink!==undefined)return contractUsageEditor(Number(target.dataset.chartControlLink));if(target.dataset.chartControlUnlink)return unlinkContractUsage(target.dataset.chartControlUnlink);if(target.dataset.chartCancelContract)return cancelContractEditor(target.dataset.chartCancelContract);if(target.dataset.chartControlUse!==undefined)return recordContractUsage(Number(target.dataset.chartControlUse));if(target.dataset.chartControlUseOpen!==undefined)return recordContractUsage(Number(target.dataset.chartControlUseOpen));if(target.dataset.chartControlCancel)return recordContractUsage(Number(target.dataset.controlIndex),target.dataset.chartControlCancel);if(target.dataset.chartDeleteContract)return deleteContractEditor(target.dataset.chartDeleteContract);if(target.dataset.chartDeleteBudget)return proposalUI?.remove(target.dataset.chartDeleteBudget);if(target.dataset.chartQuoteStatus)return proposalUI?.changeStatus(target.dataset.chartQuoteStatus);if(target.dataset.chartProposalContract)return proposalUI?.contract(target.dataset.chartProposalContract,target.dataset.itemId);if(target.dataset.chartPrintProposal)return printTreatmentPlan(target.dataset.chartPrintProposal);if(target.dataset.chartContractView){B.setTab('contracts');queueMicrotask(()=>{const record=B.dialog.querySelector('[data-chart-contract-record="'+target.dataset.chartContractView+'"]');if(record?.tagName==='DETAILS')record.open=true;record?.scrollIntoView?.({block:'start'});});return;}if(target.hasAttribute('data-chart-plan-followup')){window.dispatchEvent(new CustomEvent('geane:plan-followup',{detail:{personId:person()?.id,title:target.dataset.planTitle,date:target.dataset.planDate||null}}));return;}
+ if(target.hasAttribute('data-chart-custom-protocol'))return customProtocolEditor(target.dataset.chartCustomProtocol);if(target.hasAttribute('data-chart-contract'))return contractEditor(target.dataset.chartContract);if(target.dataset.chartContractPerform)return contractPerformEditor(target.dataset.chartContractPerform);if(target.dataset.chartContractSchedule){const row=entry(target.dataset.chartContractSchedule);if(row)return appointmentEditor(null,{title:row.data.title,contractId:row.id,status:'scheduled'});}const action=target.dataset.chartAction;if(action==='archive-patient')await archivePatient();if(action==='procedure')B.procedureEditor();if(action==='identity')identityEditor();if(action==='payments')B.setTab('payments');if(['documents','planning'].includes(action)){if(action==='planning'){planningMode='landing';planningView={mode:'landing'};}B.setTab(action);}if(target.hasAttribute('data-chart-planning-mode')){planningMode=target.dataset.chartPlanningMode;B.setTab(planningMode==='combo'?'execucao':'planejamento');}if(target.dataset.chartFinancialDetail)financialBreakdown(target.dataset.chartFinancialDetail);if(target.hasAttribute('data-chart-treatment-plan'))treatmentPlanEditor(target.dataset.chartTreatmentPlan);if(target.hasAttribute('data-chart-session'))sessionEditor(target.dataset.chartSession,target.dataset.groupId,target.dataset.sessionNumber);if(target.dataset.chartCancelSession)await cancelSession(target.dataset.chartCancelSession);if(target.dataset.chartPrintPlan)printTreatmentPlan(target.dataset.chartPrintPlan);for(const [attr,fn]of [['chartAppointment',appointmentEditor],['chartBudget',budgetEditor],['chartPlanning',planningEditor],['chartInstallment',installmentEditor]])if(target.hasAttribute('data-'+attr.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())))fn(target.dataset[attr]);if(target.hasAttribute('data-chart-document'))documentEditor();if(target.dataset.chartPay)paymentEditor(target.dataset.chartPay);if(target.dataset.chartArchive)await archive(target.dataset.chartArchive);if(target.dataset.chartDocumentDownload)await downloadDocument(target.dataset.chartDocumentDownload);if(target.dataset.chartPrint)printBudget(target.dataset.chartPrint);if(target.dataset.chartPerform)performBudget(target.dataset.chartPerform,target.dataset.itemId);if(target.dataset.chartAddCombo)B.procedureEditor(null,{groupId:target.dataset.chartAddCombo});if(target.dataset.chartScheduleReturn){const proc=detail()?.procedures?.find(row=>row.id===target.dataset.chartScheduleReturn);if(proc)appointmentEditor(null,{title:'Retorno · '+procedureName(proc),scheduledOn:metadata(proc).returnOn||proc.maintenance_on||proc.computed_maintenance_on||'',procedureId:proc.id,status:'scheduled'});}if(target.dataset.chartCancelProcedure){const proc=detail()?.procedures?.find(row=>row.id===target.dataset.chartCancelProcedure);if(proc&&confirm('Cancelar este procedimento? A venda e o saldo vinculado saem do Financeiro. Entradas já confirmadas continuam no histórico de caixa.')){B.procedureEditor(proc.id);const control=$('rel-procedure-form')?.elements.status;if(control){control.value='cancelled';control.dispatchEvent(new Event('change',{bubbles:true}));}}}}
  function printTreatmentPlan(id){const row=entry(id);if(!row)return;const d=row.data,totals=planTotals(d);$('chart-print-frame')?.remove();const frame=document.createElement('iframe');frame.id='chart-print-frame';frame.title='Impressão do orçamento e plano';frame.style.cssText='position:fixed;left:-10000px;width:800px;height:1000px;border:0';document.body.append(frame);const doc=frame.contentDocument;doc.open();doc.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Orçamento e plano · ${esc(person().name)}</title><link rel="stylesheet" href="/patient-chart.css"><body class="chart-print-body"><h1>Clínica Geane</h1><h2>${esc(d.title)}</h2><p>Paciente: ${esc(person().name)}${d.presentedOn?'<br>Apresentado em: '+fmt(d.presentedOn):''}${d.scheduledOn?'<br>Atendimento previsto: '+fmt(d.scheduledOn):''}</p><table><thead><tr><th>Procedimento</th><th>Qtd.</th><th>Valor unitário previsto</th><th>Total previsto</th></tr></thead><tbody>${(d.items||[]).map(item=>`<tr><td>${esc(item.name)}${item.notes?'<br>'+esc(item.notes):''}</td><td>${esc(item.quantity)}</td><td>${money(item.unitPrice)}</td><td>${money(chartLineAmount(item.quantity,item.unitPrice))}</td></tr>`).join('')}</tbody></table><p class="total">Subtotal: ${money(totals.subtotal)}<br>Desconto: ${money(totals.discount)}<br><strong>Total previsto: ${money(totals.total)}</strong></p><p>Condições previstas: ${d.paymentMethod||d.installments||d.downPayment?planPayment(d):'A definir com a paciente.'}</p><p>${esc(d.notes||'')}</p><p>Planejamento de tratamento. Estes valores não representam pagamentos ou procedimentos realizados.</p></body></html>`);doc.close();frame.contentWindow.focus();setTimeout(()=>frame.contentWindow.print(),100);}
  function linkInstallmentEditor(){
   const available=(finance?.installments||[]).filter(r=>!r.archived&&!r.data?.personId&&!r.integration?.personId);
@@ -1164,5 +1813,5 @@ globalThis.GeanePatientChartUI={install(B){
  B.dialog.addEventListener('click',handleContractSettlements);
  B.dialog.addEventListener('click',event=>{handleClub(event);click(event).catch(error=>B.toast(error.message));});
  B.editor?.addEventListener('click',event=>{handleClub(event);const target=event.target.closest('button[data-chart-installment]');if(target?.closest('#chart-financial-breakdown')){event.stopPropagation();try{installmentEditor(target.dataset.chartInstallment);}catch(error){B.toast(error.message);}}});
- return {botoxClub:options=>clubUI?.render(options)||'',load,ready:()=>Boolean(state),error:()=>loadError,header,quickActions,editContract:id=>contractPriceEditor(entry(id)),identityData:()=>({...identity()?.data,version:identity()?.version??0}),editSection,summary:chartOverview,appointments:appointmentPanel,careHistory,editSession:editContractSession,focusAppointment,editAppointment:appointmentEditor,proposals:proposalsPanel,catalogProposal,protocols:customProtocolsPanel,budgets:budgetsPanel,procedures:proceduresPanel,contracts:contractsPanel,execution:executionPanel,documents:documentsPanel,planning:planningPanel,planningDocuments:()=>entries('planning').some(isSimplePlanning)?simplePlanningPanel():'',payments:paymentsPanel,financialSummary,lineAmount:chartLineAmount,procedureFields,readProcedure,bindProcedure,readAdditionalReceipts,metadata,metadataVersion:proc=>entries('procedure-detail').find(row=>row.data.procedureId===proc?.id)?.version||0,procedureName,entry,historyTitle:event=>event.kind?.startsWith('chart:')?({'patient-chart-save':({identity:'Dados da ficha atualizados',contract:'Venda cancelada',appointment:'Agendamento atualizado',budget:'Orçamento atualizado',planning:'Planejamento atualizado','combo-session':'Sessão do combo atualizada',document:'Documento adicionado'}[event.payload?.after?.kind]||'Ficha atualizada'),'patient-chart-archive':'Registro da ficha excluído','patient-chart-procedure':'Detalhes do procedimento registrados','patient-chart-perform':'Item do orçamento realizado','proposal-contract':'Item do orçamento contratado','patient-chart-contract':'Contratação registrada','patient-chart-contract-price':'Valor da contratação corrigido','patient-chart-contract-perform':'Atendimento contratado realizado'}[event.kind.slice(6)]||'Ficha atualizada'):event.title||event.kind||'Registro do relacionamento',history:()=>state?.history||[],clinicalGroups:()=>comboGroups().map(group=>{const {total,slots,openEnded}=sessionSlots(group);return {id:group.id,name:group.name,total,openEnded,done:slots.size,sessions:[...slots.entries()].map(([number,row])=>({number,id:row.id,performedOn:row.data.performedOn,performedTime:row.data.performedTime,status:row.data.status,notes:row.data.notes,items:(row.data.items||[]).map(item=>({procedureId:item.procedureId,procedureName:item.procedureName,quantity:item.quantity,product:item.product,lot:item.lot,applicationUnits:item.applicationUnits,notes:item.notes}))})),procedures:group.procedures.map(proc=>({id:proc.id,name:procedureName(proc),sessionCount:metadata(proc).sessionCount,quantity:metadata(proc).quantity,consumed:consumed(group.id,proc.id),status:proc.status,performedOn:proc.performed_on,product:metadata(proc).product,lot:metadata(proc).lot}))};}),overviewData:()=>({botoxClub:state?.botoxClub||null,patientOverview:state?.patientOverview||null,budgets:entries('budget').map(row=>({id:row.id,...row.data})),planning:entries('planning').map(row=>({id:row.id,...row.data}))})};
+ return {botoxClub:options=>clubUI?.render(options)||'',load,ready:()=>Boolean(state),error:()=>loadError,header,quickActions,editContract:id=>contractPriceEditor(entry(id)),identityData:()=>({...identity()?.data,version:identity()?.version??0}),editSection,summary:chartOverview,appointments:appointmentPanel,careHistory,editSession:editContractSession,focusAppointment,editAppointment:appointmentEditor,proposals:proposalsPanel,catalogProposal,protocols:customProtocolsPanel,budgets:budgetsPanel,procedures:proceduresPanel,contracts:contractsPanel,execution:executionPanel,documents:documentsPanel,planning:planningPanel,bindPlanning,planningDocuments:()=>entries('planning').some(isSimplePlanning)?simplePlanningPanel():'',payments:paymentsPanel,financialSummary,lineAmount:chartLineAmount,procedureFields,readProcedure,bindProcedure,readAdditionalReceipts,metadata,metadataVersion:proc=>entries('procedure-detail').find(row=>row.data.procedureId===proc?.id)?.version||0,procedureName,entry,historyTitle:event=>event.kind?.startsWith('chart:')?({'patient-chart-save':({identity:'Dados da ficha atualizados',contract:'Venda cancelada',appointment:'Agendamento atualizado',budget:'Orçamento atualizado',planning:'Planejamento atualizado','combo-session':'Sessão do combo atualizada',document:'Documento adicionado'}[event.payload?.after?.kind]||'Ficha atualizada'),'patient-chart-archive':'Registro da ficha excluído','patient-chart-procedure':'Detalhes do procedimento registrados','patient-chart-perform':'Item do orçamento realizado','proposal-contract':'Item do orçamento contratado','patient-chart-contract':'Contratação registrada','patient-chart-contract-price':'Valor da contratação corrigido','patient-chart-contract-perform':'Atendimento contratado realizado'}[event.kind.slice(6)]||'Ficha atualizada'):event.title||event.kind||'Registro do relacionamento',history:()=>state?.history||[],clinicalGroups:()=>comboGroups().map(group=>{const {total,slots,openEnded}=sessionSlots(group);return {id:group.id,name:group.name,total,openEnded,done:slots.size,sessions:[...slots.entries()].map(([number,row])=>({number,id:row.id,performedOn:row.data.performedOn,performedTime:row.data.performedTime,status:row.data.status,notes:row.data.notes,items:(row.data.items||[]).map(item=>({procedureId:item.procedureId,procedureName:item.procedureName,quantity:item.quantity,product:item.product,lot:item.lot,applicationUnits:item.applicationUnits,notes:item.notes}))})),procedures:group.procedures.map(proc=>({id:proc.id,name:procedureName(proc),sessionCount:metadata(proc).sessionCount,quantity:metadata(proc).quantity,consumed:consumed(group.id,proc.id),status:proc.status,performedOn:proc.performed_on,product:metadata(proc).product,lot:metadata(proc).lot}))};}),overviewData:()=>({botoxClub:state?.botoxClub||null,patientOverview:state?.patientOverview||null,budgets:entries('budget').map(row=>({id:row.id,...row.data})),planning:entries('planning').map(row=>({id:row.id,...row.data}))})};
 }};

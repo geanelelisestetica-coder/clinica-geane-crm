@@ -515,3 +515,51 @@ body.dense-workspace .relationship-dialog[open]>.rel-detail-tabs[hidden], .relat
 .chart-contract-chip.contratado{background:#e0f5f4;color:#0b6e6d;border-color:#bfe8e7}
 .chart-status.contracted{background:#e0f5f4;color:#0b6e6d;border-color:#bfe8e7}
 @media(max-width:600px){.chart-execution-paid{flex-direction:column;gap:8px;padding:14px 15px}}
+
+/* ---- Planejamento Clínico novo (2026-12-11) — identidade premium EstetikHub ---- */
+.planning-subnav{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 18px;padding:4px;border:1px solid var(--line,#E9DDD1);border-radius:12px;background:var(--surface,#fff)}
+.planning-subnav button{flex:1 1 140px;min-height:38px;border:0;border-radius:9px;background:transparent;color:var(--muted,#8F8883);font:600 12px/1.5 var(--sans,Montserrat,sans-serif);cursor:pointer;padding:8px 10px}
+.planning-subnav button.active{background:var(--navy,#3A3230);color:#fff}
+.planning-subnav button:focus-visible{outline:2px solid #D4AF72;outline-offset:2px}
+.planning-stages{display:flex;gap:6px;list-style:none;margin:14px 0;padding:0;flex-wrap:wrap}
+.planning-stages li{flex:1 1 110px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted,#8F8883);min-width:0}
+.planning-stages li span{display:grid;place-items:center;width:26px;height:26px;flex:none;border-radius:50%;border:1px solid var(--line,#E9DDD1);background:var(--surface,#fff);font-size:12px;font-weight:700;color:var(--muted,#8F8883)}
+.planning-stages li.done{color:var(--ink,#3A3230)}
+.planning-stages li.done span{background:#e9f4ed;border-color:#bfe8d8;color:#245c47}
+.planning-stages li.current{color:var(--navy,#3A3230);font-weight:700}
+.planning-stages li.current span{background:#D4AF72;border-color:#D4AF72;color:#fff}
+.planning-current{border:1px solid var(--line,#E9DDD1);border-radius:12px;background:var(--surface,#fff);padding:16px 18px;margin-bottom:12px}
+.planning-table-wrap{overflow-x:auto;margin:12px 0;border:1px solid var(--line,#E9DDD1);border-radius:12px;background:var(--surface,#fff)}
+.planning-table{width:100%;min-width:640px;border-collapse:collapse;font-size:13px}
+.planning-table th,.planning-table td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line,#E9DDD1);vertical-align:top}
+.planning-table thead th{font-size:12px;color:var(--muted,#8F8883);background:var(--wash,#F9F6F2)}
+.planning-table tbody tr:last-child th,.planning-table tbody tr:last-child td{border-bottom:0}
+.planning-table td strong{color:var(--navy,#3A3230)}
+.planning-form{display:grid;gap:14px}
+.planning-new-line,.planning-neg-line{border:1px solid var(--line,#E9DDD1);border-radius:12px;background:var(--surface,#fff);padding:14px;margin-bottom:12px}
+.planning-new-extras{margin-top:10px}
+.planning-clause{border:1px solid #e8dcb8;border-radius:12px;background:#faf0dc;padding:14px 16px}
+.planning-clause h4{margin:0 0 6px;font-size:14px;color:#734805}
+.planning-group{border:1px solid var(--line,#E9DDD1);border-radius:12px;background:var(--surface,#fff);padding:14px;margin-bottom:12px}
+.planning-group legend{font-size:13px;font-weight:650;color:var(--navy,#3A3230);padding:0 6px}
+.planning-group-items{display:grid;gap:6px;margin-top:8px}
+.planning-preview-wrap{margin-top:18px}
+.planning-doc{border:1px solid var(--line,#E9DDD1);border-radius:12px;background:var(--surface,#fff);padding:24px;margin-top:12px}
+.planning-doc-head{border-bottom:1px solid var(--line,#E9DDD1);padding-bottom:14px;margin-bottom:14px}
+.planning-doc-brand{color:#D4AF72;letter-spacing:.2em;text-transform:uppercase;font-size:12px;font-weight:700;margin:0}
+.planning-doc-clinic{font-size:12px;color:var(--muted,#8F8883);margin:4px 0 10px}
+.planning-doc h2{font-size:20px;color:var(--navy,#3A3230);margin:0 0 4px}
+.planning-doc-intro{font-size:13px;line-height:1.7;color:var(--ink,#3A3230)}
+.planning-doc-group{border-top:1px solid var(--line,#E9DDD1);padding:12px 0}
+.planning-doc-group h3{font-size:15px;color:var(--navy,#3A3230);margin:0 0 4px}
+.planning-doc-group p{font-size:13px;line-height:1.7;color:var(--muted,#8F8883);margin:4px 0}
+.planning-doc-price{text-align:right;font-weight:700;color:var(--navy,#3A3230)}
+.planning-doc-total{text-align:right;font-size:18px;color:var(--navy,#3A3230)}
+.planning-doc-conditions,.planning-doc-closing{font-size:13px;line-height:1.7}
+.planning-doc-note{font-size:12px;color:var(--muted,#8F8883)}
+@media(max-width:600px){
+ .planning-subnav button{flex:1 1 100%}
+ .planning-stages li{flex:1 1 45%}
+ .planning-doc{padding:16px}
+ .planning-current{padding:14px 15px}
+}
