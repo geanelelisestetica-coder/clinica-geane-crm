@@ -31,9 +31,19 @@ body:not(.luxury-dark) input:focus,body:not(.luxury-dark) select:focus,body:not(
 /* ---- Sidebar quente e clara, marca EstetikHub ---- */
 body:not(.luxury-dark) .sidebar{background:#FBF8F4;border-right:1px solid #EFE7DB}
 body:not(.luxury-dark) .brand{color:#3A3230}
-body:not(.luxury-dark) .brand>img{width:34px;height:34px;border-radius:10px;box-shadow:0 2px 8px rgba(58,50,48,.12)}
-body:not(.luxury-dark) .brand>div{font-family:'Montserrat',sans-serif;font-size:18px;font-weight:700;letter-spacing:-.4px;color:#3A3230}
-body:not(.luxury-dark) .brand>div .brand-slogan{font-size:8.5px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#A98548;margin-top:6px}
+
+/* ---- Marca empilhada (lockup aprovado pela Geane, 10/12/2026): flor em cima, nome embaixo, slogan menor embaixo ---- */
+body:not(.luxury-dark) .sidebar .brand-stacked{flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:5px;padding:16px 4px 12px;margin:0 -7px;min-height:0}
+body:not(.luxury-dark) .sidebar .brand-stacked>img.brand-flower{width:58px;height:auto;border-radius:0;box-shadow:none}
+body:not(.luxury-dark) .sidebar .brand-stacked .brand-name{display:block;font-family:'Montserrat',sans-serif;font-size:17px;font-weight:700;letter-spacing:-.3px;line-height:1.1;color:#3A3230}
+body:not(.luxury-dark) .sidebar .brand-stacked .brand-name .brand-hub{color:#D4AF72}
+body:not(.luxury-dark) .sidebar .brand-stacked .brand-slogan{display:block;font-size:7px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap;color:#A98548;margin-top:1px}
+body.luxury-dark .sidebar .brand-stacked{flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;gap:5px;padding:16px 4px 12px;margin:0 -7px;min-height:0}
+body.luxury-dark .sidebar .brand-stacked>img.brand-flower{width:58px;height:auto;border-radius:0;box-shadow:none}
+body.luxury-dark .sidebar .brand-stacked .brand-name{display:block;font-family:'Montserrat',sans-serif;font-size:17px;font-weight:700;letter-spacing:-.3px;line-height:1.1;color:#F2EDE3}
+body.luxury-dark .sidebar .brand-stacked .brand-name .brand-hub{color:#D4AF72}
+body.luxury-dark .sidebar .brand-stacked .brand-slogan{display:block;font-size:7px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap;color:#C8B7A6;margin-top:1px}
+@media (min-width:641px) and (max-width:1000px){body:not(.luxury-dark) .sidebar .brand-stacked .brand-slogan,body.luxury-dark .sidebar .brand-stacked .brand-slogan{font-size:6.5px;letter-spacing:.4px}}
 body:not(.luxury-dark) .nav-label{color:#B4A48E}
 body:not(.luxury-dark) .sidebar .nav-item{color:#6E6259;border-radius:12px;font-weight:500}
 body:not(.luxury-dark) .sidebar .nav-item:hover{background:#F3EBDF;color:#3A3230}
@@ -77,8 +87,8 @@ body:not(.luxury-dark) .page-heading p{color:#8F8883}
 body:not(.luxury-dark) .btn{border-radius:12px;font-weight:600}
 body:not(.luxury-dark) .btn.primary{background:linear-gradient(135deg,#E7CD9A 0%,#D4AF72 48%,#BE9A58 100%);border-color:#C9A25E;color:#2A2320}
 body:not(.luxury-dark) .btn.primary:hover{background:linear-gradient(135deg,#EFD9AC 0%,#DDBD7E 48%,#C9A25E 100%);border-color:#BE9A58}
-body:not(.luxury-dark) .btn.secondary{border-color:#E9DDD1;background:#fff;color:#3A3230}
-body:not(.luxury-dark) .btn.secondary:hover{background:#F7EFDD;border-color:#D4AF72}
+body:not(.luxury-dark) .btn.secondary{border-color:#E3D3AC;background:linear-gradient(180deg,#FCF8EF 0%,#F6EDD8 100%);color:#3A3230}
+body:not(.luxury-dark) .btn.secondary:hover{background:linear-gradient(180deg,#F7EFDD 0%,#F0E4C6 100%);border-color:#D4AF72}
 body:not(.luxury-dark) .btn.danger{color:#A8543F;background:#FDF6F2;border-color:#F0D9CF}
 body:not(.luxury-dark) .btn.grade-hero-whats{background:#2E7D5B;border-color:#2E7D5B;color:#fff}
 body:not(.luxury-dark) .btn.grade-hero-whats:hover{background:#256B4D}
@@ -241,22 +251,24 @@ body:not(.luxury-dark) .eh-mgmt-head h2{font-size:19px;font-weight:700;margin:0}
 body:not(.luxury-dark) .eh-mgmt-tabs{display:flex;gap:6px;background:#F6F0E9;border-radius:999px;padding:4px}
 body:not(.luxury-dark) .eh-mgmt-tabs button{border:0;background:transparent;color:#6E6259;font-weight:600;font-size:13px;padding:8px 16px;border-radius:999px;cursor:pointer;white-space:nowrap}
 body:not(.luxury-dark) .eh-mgmt-tabs button[aria-pressed="true"]{background:#3A3230;color:#fff}
+body:not(.luxury-dark) .eh-mgmt-tabs button:hover{background:rgba(212,175,114,.14)}
 body:not(.luxury-dark) .eh-mini-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:18px}
 body:not(.luxury-dark) .eh-mini{border:1px solid #EFE7DB;border-radius:14px;background:#FDFBF8;padding:14px 16px;min-width:0}
 body:not(.luxury-dark) .eh-mini>span{display:block;font-size:12px;color:#8F8883;font-weight:600}
 body:not(.luxury-dark) .eh-mini strong{display:block;font-size:22px;font-weight:700;margin:6px 0 2px;overflow-wrap:anywhere}
 body:not(.luxury-dark) .eh-mini small{display:block;font-size:11px;color:#8F8883}
-body:not(.luxury-dark) .eh-chart-block{border-top:1px solid #F5EFE7;padding-top:16px}
+body:not(.luxury-dark) .eh-chart-block{border-top:1px solid #F5EFE7;padding-top:20px}
 body:not(.luxury-dark) .eh-chart-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 body:not(.luxury-dark) .eh-chart-head h3{font-size:14px;font-weight:700;margin:0}
 body:not(.luxury-dark) .eh-chart-head strong{font-size:20px;font-weight:700}
 body:not(.luxury-dark) .eh-chart-svg{width:100%;height:auto;display:block;margin-top:6px}
 body:not(.luxury-dark) .eh-chart-grid{stroke:#F1E9DD;stroke-width:1}
-body:not(.luxury-dark) .eh-chart-area{fill:rgba(212,175,114,.14)}
-body:not(.luxury-dark) .eh-chart-line{stroke:#D4AF72;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+body:not(.luxury-dark) .eh-chart-area{fill:url(#eh-chart-gold)}
+body:not(.luxury-dark) .eh-chart-line{stroke:#D4AF72;stroke-width:2.75;stroke-linejoin:round;stroke-linecap:round}
 body:not(.luxury-dark) .eh-chart-dot{fill:#D4AF72;stroke:#fff;stroke-width:1.5}
-body:not(.luxury-dark) .eh-chart-label{font-size:11px;fill:#8F8883;font-family:'Montserrat',sans-serif}
-body:not(.luxury-dark) .eh-chart-value{font-size:11px;font-weight:700;fill:#8A6D2F;font-family:'Montserrat',sans-serif}
+body:not(.luxury-dark) .eh-chart-halo{fill:none;stroke:rgba(212,175,114,.35);stroke-width:1.5}
+body:not(.luxury-dark) .eh-chart-label{font-size:12px;fill:#8F8883;font-family:'Montserrat',sans-serif}
+body:not(.luxury-dark) .eh-chart-value{font-size:12px;font-weight:700;fill:#8A6D2F;font-family:'Montserrat',sans-serif}
 @media(max-width:1000px){body:not(.luxury-dark) .eh-home-row{grid-template-columns:minmax(0,1fr)}body:not(.luxury-dark) .eh-mini-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){body:not(.luxury-dark) .eh-home-head h1{font-size:28px}body:not(.luxury-dark) .eh-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}body:not(.luxury-dark) .eh-kpi{padding:14px}body:not(.luxury-dark) .eh-kpi-value{font-size:26px}body:not(.luxury-dark) .eh-agenda-card,body:not(.luxury-dark) .eh-attention-card,body:not(.luxury-dark) .eh-mgmt-card{padding:16px}body:not(.luxury-dark) .eh-agenda-row{grid-template-columns:50px minmax(0,1fr) auto;row-gap:2px}body:not(.luxury-dark) .eh-agenda-time{grid-column:1;grid-row:1}body:not(.luxury-dark) .eh-agenda-patient{grid-column:2;grid-row:1}body:not(.luxury-dark) .eh-agenda-row .eh-badge{grid-column:3;grid-row:1}body:not(.luxury-dark) .eh-agenda-proc{grid-column:2/4;grid-row:2}body:not(.luxury-dark) .eh-mini-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}body:not(.luxury-dark) .eh-mgmt-tabs{overflow-x:auto;max-width:100%}}
 
@@ -559,10 +571,13 @@ body:not(.luxury-dark) .eh-card-actions .text-button{color:#8A6D2F}
 
 /* ---- Wordmark EstetikHub — "Estetik" marrom escuro + "Hub" dourado (prancha premium, 10/12/2026).
    Vale em todos os lugares onde o nome aparece como texto: sidebar, topbar, rodapé, login e assinatura. ---- */
-body:not(.luxury-dark) .brand>div .brand-hub{display:inline;font-size:inherit;font-weight:inherit;letter-spacing:inherit;text-transform:none;color:#D4AF72}
-body.luxury-dark .brand>div .brand-hub{display:inline;font-size:inherit;font-weight:inherit;letter-spacing:inherit;text-transform:none;color:#D4AF72}
-body.luxury-dark .brand>div{color:#F2EDE3}
-body.luxury-dark .brand>div .brand-slogan{display:block;font-size:8.5px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#C8B7A6;margin-top:6px}
+/* O seletor precisa vencer o `.brand span` do refined.css, cuja lista de
+   seletores inclui `body[data-screen="day"] .brand span` — a especificidade
+   da regra é a do seletor mais específico da lista ((0,2,2)), mesmo sem
+   casar com a tela atual. Por isso o caminho completo + font-size herdado
+   (o "Hub" ficava com 7px do `.brand span`). */
+.sidebar .brand-stacked .brand-name .brand-hub,.login-name .brand-hub{display:inline;font-size:inherit;color:#D4AF72}
+body.luxury-dark .brand-name{color:#F2EDE3}
 .topbar-brand{color:#3A3230;font-weight:700}
 .topbar-brand .brand-hub{color:#D4AF72}
 body.luxury-dark .topbar-brand{color:#F2EDE3}

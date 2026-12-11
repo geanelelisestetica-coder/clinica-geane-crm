@@ -24,6 +24,6 @@ names.push('lib/indicator-dictionary.js','lib/analytics-route.js');
 names.push('public/luxury.css');
 names.push('lib/procedure-costing.js','public/pricing-lib.js','public/avisos-lib.js','public/avisos-ui.js','public/pricing-ui.js','public/grade-clinica.css','public/agenda-grade-lib.js','public/session-progress-lib.js','public/moderno-vivo.css');
 names.push('public/login-ui.js','public/login.css');
-names.push('public/estetikhub.css','public/assets/montserrat.woff2','public/assets/estetikhub-icone.png','public/assets/estetikhub-logo.png');
+names.push('public/estetikhub.css','public/assets/montserrat.woff2','public/assets/estetikhub-icone.png','public/assets/estetikhub-logo.png','public/assets/estetikhub-lotus.png');
 const files = await Promise.all(names.map(async file => (file.endsWith('.woff2')||file.endsWith('.png'))?({file,data:(await readFile(file)).toString('base64'),encoding:'base64'}):({file, data:await readFile(file,'utf8')})));
 console.log(JSON.stringify(files));

@@ -3,6 +3,13 @@
 .login-screen.hidden{display:none}
 .login-card{width:100%;max-width:380px;padding:36px 32px 28px;border-radius:16px;background:#fff;color:#3A3230;text-align:center;box-shadow:0 24px 64px rgba(0,0,0,.35)}
 .login-card>img{display:block;margin:0 auto 12px}
+
+/* ---- Lockup empilhado do login (flor em cima, nome embaixo, slogan menor embaixo) ---- */
+.login-brand{display:flex;flex-direction:column;align-items:center;gap:7px;margin:2px 0 16px}
+.login-brand .login-flower{width:96px;height:auto;display:block}
+.login-brand .login-name{display:block;font-size:26px;font-weight:700;letter-spacing:-.5px;line-height:1.1;color:#3A3230}
+.login-brand .login-name .brand-hub{color:#D4AF72}
+.login-brand .login-slogan{display:block;font-size:9px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;white-space:nowrap;color:#A98548}
 .login-card h1{margin:0 0 6px;font-size:24px;line-height:1.2}
 .login-subtitle{margin:0 0 20px;color:#8F8883;font-size:14px;line-height:1.5}
 .login-message{margin:0 0 16px;padding:10px 12px;border-radius:8px;background:#fdecec;color:#9b1c1c;font-size:13px;line-height:1.4;text-align:left}

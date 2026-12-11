@@ -30,8 +30,7 @@
   node.id='login-screen';
   node.className='login-screen';
   node.innerHTML='<div class="login-card" role="dialog" aria-labelledby="login-title">'
-   +'<img src="/assets/estetikhub-logo.png" width="230" alt="EstetikHub">'
-   +'<h1 id="login-title">Estetik<span class="brand-hub">Hub</span></h1>'
+   +'<div class="login-brand"><img class="login-flower" src="/assets/estetikhub-lotus.png" alt=""><span class="login-name" id="login-title">Estetik<span class="brand-hub">Hub</span></span><span class="login-slogan">Gestão • Estética • Inteligência</span></div>'
    +'<p class="login-subtitle">Sua clínica, em um só lugar.</p>'
    +'<p id="login-message" class="login-message hidden" role="alert"></p>'
    +'<form id="login-form" autocomplete="off">'

@@ -7,31 +7,31 @@
   <link rel="icon" href="/assets/estetikhub-icone.png" type="image/png">
   <!-- C6/I23: só o essencial vem no primeiro carregamento (base + tema + ícones + navegação).
        Scripts e CSS de cada visão são carregados sob demanda por public/app.js
-       (import() ao navegar). Versão única de cache: ?v=2026-12-10.5 em todos os
+       (import() ao navegar). Versão única de cache: ?v=2026-12-10.6 em todos os
        arquivos — ao mudar qualquer arquivo em public/, suba ASSET_VERSION em
        app.js e este mesmo valor aqui. -->
-  <link rel="stylesheet" href="/styles.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/premium.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/pearl.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/refined.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/density.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/compact-layout.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/routine.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/login.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/luxury.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/grade-clinica.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/moderno-vivo.css?v=2026-12-10.5">
-  <link rel="stylesheet" href="/estetikhub.css?v=2026-12-10.5">
+  <link rel="stylesheet" href="/styles.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/premium.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/pearl.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/refined.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/density.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/compact-layout.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/routine.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/login.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/luxury.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/grade-clinica.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/moderno-vivo.css?v=2026-12-10.6">
+  <link rel="stylesheet" href="/estetikhub.css?v=2026-12-10.6">
   <script src="/icons.js" defer></script><script src="/premium-ui.js" defer></script>
-  <script src="/agenda-grade-lib.js?v=2026-12-10.5" defer></script>
-  <script src="/login-ui.js?v=2026-12-10.5" defer></script>
-  <script type="module" src="/app.js?v=2026-12-10.5"></script>
+  <script src="/agenda-grade-lib.js?v=2026-12-10.6" defer></script>
+  <script src="/login-ui.js?v=2026-12-10.6" defer></script>
+  <script type="module" src="/app.js?v=2026-12-10.6"></script>
 </head>
 <body class="dense-workspace">
   <a class="skip-link" href="#main-content">Pular para o conteúdo</a>
-  <main id="startup" class="startup-screen"><img src="/assets/estetikhub-icone.png" width="54" height="54" alt="EstetikHub"><p id="startup-message" role="status">Preparando seu espaço…</p><button id="startup-retry" type="button" class="btn secondary hidden">Tentar novamente</button></main>
+  <main id="startup" class="startup-screen"><img src="/assets/estetikhub-lotus.png" width="64" alt="EstetikHub"><p id="startup-message" role="status">Preparando seu espaço…</p><button id="startup-retry" type="button" class="btn secondary hidden">Tentar novamente</button></main>
   <div id="app" class="app hidden">
-    <aside class="sidebar"><a class="brand" href="/"><img src="/assets/estetikhub-icone.png" width="34" height="34" alt=""><div>Estetik<span class="brand-hub">Hub</span><span class="brand-slogan">Gestão • Estética • Inteligência</span></div></a><nav aria-label="Menu principal"><div class="nav-primary"></div><div class="nav-utilities"></div></nav></aside>
+    <aside class="sidebar"><a class="brand brand-stacked" href="/"><img class="brand-flower" src="/assets/estetikhub-lotus.png" alt=""><span class="brand-name">Estetik<span class="brand-hub">Hub</span></span><span class="brand-slogan">Gestão • Estética • Inteligência</span></a><nav aria-label="Menu principal"><div class="nav-primary"></div><div class="nav-utilities"></div></nav></aside>
     <div class="workspace-main"><header class="topbar"><div><span class="topbar-brand">Estetik<span class="brand-hub">Hub</span></span> <span class="crumb-sep">/</span> <span id="breadcrumb">Meu dia</span></div><div class="topbar-right"><button type="button" class="icon-btn grade-bell" id="alerts-bell" data-view="avisos" aria-label="Avisos"><span class="grade-bell-icon" aria-hidden="true"></span><span class="grade-bell-count hidden" id="alerts-bell-count"></span></button><button type="button" class="btn secondary" id="theme-toggle" data-theme-toggle>Tema escuro</button><span id="connection" class="connection">Conectado</span><span class="topbar-avatar">G</span></div></header>
     <main id="main-content" class="main"><div id="banner" class="banner hidden" role="alert"></div><section class="page-heading"><div><h1 id="page-title">Meu dia</h1><p id="page-subtitle"></p></div></section><section id="source-tabs" class="hidden" hidden></section><section id="stats" class="hidden" hidden></section><section id="records-section" class="hidden" hidden></section><section id="backup-section" class="hidden" hidden></section><footer class="page-footer"><span>Estetik<span class="brand-hub">Hub</span></span><span>Gestão • Estética • Inteligência</span></footer>
     </main></div>
