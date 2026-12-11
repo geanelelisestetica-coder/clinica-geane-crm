@@ -607,7 +607,7 @@ globalThis.GeaneRelationshipUI={install(B){
    prontuario:()=>prontuarioPanel(),
    planejamento:()=>rich?chart.planning():detailPanel('quotes','Planos apresentados e aprovação',approvalPanel(),true),
    financeiro:()=>rich?chart.finance():'',
-   documentos:()=>detailPanel('documents','Arquivos da paciente',rich?chart.documents():'',true),
+   documentos:()=>rich?chart.documents():'',
    relacionamento:()=>relationshipPanel(),
    edit:()=>editWorkspace(),
   }[detailTab]?.()||'';
@@ -618,6 +618,7 @@ globalThis.GeaneRelationshipUI={install(B){
   bindOverviewTimeline();
   bindProntuario();if(detailTab==='planejamento')chart?.bindPlanning?.();
   if(detailTab==='financeiro')chart?.bindFinance?.();
+  if(detailTab==='documentos')chart?.bindDocuments?.();
   if(detailSection){const panel=dialog.querySelector('[data-detail-section="'+detailSection+'"]');panel?.scrollIntoView?.({block:'start'});detailSection=null;}
  }
  function patientInitials(name){return String(name||'').trim().split(/\s+/).filter(Boolean).filter((_,index,parts)=>index===0||index===parts.length-1).map(part=>part[0]).join('').toUpperCase().slice(0,2)||'P';}
@@ -678,7 +679,10 @@ globalThis.GeaneRelationshipUI={install(B){
    else if(/^Intercorrências anteriores$/i.test(label))out.incidents=split(value);
    else if(/^Condições de atenção$/i.test(label))out.conditions=split(value);
   }
-  return out;
+  // Anamnese estruturada da aba Documentos: as respostas alimentam os
+  // mesmos alertas; a fusão evita duplicar itens já nas observações.
+  const structured=chart?.anamnesisAlerts?.()||{},merge=(a,b)=>[...new Set([...(a||[]),...(b||[])])];
+  return {updatedOn:structured.updatedOn||out.updatedOn,allergies:merge(out.allergies,structured.allergies),medications:merge(out.medications,structured.medications),incidents:merge(out.incidents,structured.incidents),conditions:merge(out.conditions,structured.conditions)};
  }
  function overviewData(){
   const data=chart?.overviewData?.()||{},overview=data.patientOverview||{},club=data.botoxClub||null;
@@ -772,6 +776,7 @@ globalThis.GeaneRelationshipUI={install(B){
   if(next)nextActionRows.push(`<li><strong>${esc(overviewShortDate(next.on))}${next.time?' às '+esc(next.time):''} — ${esc(next.title)}</strong><button type="button" class="rel-link" data-rel-detail-tab="execucao">Ver agendamento</button></li>`);
   for(const task of (detail.tasks||[]).filter(t=>t.status==='pending'))nextActionRows.push(`<li><strong>${esc(task.display_name||task.reason||task.step_label||'Contato')} — ${esc(fmt(task.scheduled_on))}</strong><button type="button" class="rel-link" data-rel-detail-tab="relacionamento">Ver contato</button></li>`);
   for(const cycle of data.pendingClubCycles.filter(cycle=>cycle.status==='locked'))nextActionRows.push(`<li><strong>${esc(data.club.title)} — ${cycle.cycle}ª aplicação</strong><span>Aguardando ${cycle.requiredPaid}ª parcela do clube</span></li>`);
+  for(const pending of (chart?.documentPendingItems?.()||[]).slice(0,3))nextActionRows.push(`<li><strong>Documento — ${esc(pending.label)}</strong><span>${esc(pending.detail||'')}</span><button type="button" class="rel-link" data-rel-detail-tab="documentos">Ver em Documentos</button></li>`);
   const nextActionsHtml=nextActionRows.join('')||'<li class="rel-muted">Nada pendente: sessões e pagamentos em dia.</li>';
   return `<div class="ficha-overview">
   <div class="ficha-overview-top">

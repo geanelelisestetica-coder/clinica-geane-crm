@@ -5,7 +5,7 @@ names.push('public/pearl.css','public/assets/manrope.woff2','public/assets/Manro
 names.push('lib/relationship-engine.js','lib/relationship-repository.js','lib/relationship-ai.js','lib/relationship-ai-route.js','lib/relationship-message-copy.js','public/relationship-ui.js','public/relationship.css');
 names.push('lib/finance-engine.js','lib/finance-repository.js','lib/data-store.js','lib/integration.js','public/finance-ui.js','public/finance.css','public/receipt-ui.js');
 names.push('lib/finance-receivables.js');
-names.push('lib/patient-chart.js','lib/patient-chart-overview.js','public/patient-chart-ui.js','public/patient-chart.css');
+names.push('lib/patient-chart.js','lib/patient-chart-overview.js','lib/patient-chart-documents.js','public/documents-lib.js','public/patient-chart-documents-ui.js','public/patient-chart-ui.js','public/patient-chart.css');
 names.push('public/patient-chart-financial.js','lib/patient-chart-planning.js');
 names.push('lib/procedure-pricing.js','public/procedure-pricing-ui.js');
 names.push('lib/patient-chart-protocol.js');

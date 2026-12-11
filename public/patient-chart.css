@@ -580,3 +580,32 @@ body.dense-workspace .relationship-dialog[open]>.rel-detail-tabs[hidden], .relat
 .fin-statement h5{font-size:13px;margin:16px 0 6px;color:var(--navy,#3A3230)}
 .fin-statement .chart-totals{margin:10px 0}
 @media(max-width:600px){.fin-subnav button{flex:1 1 45%}.fin-list li{align-items:flex-start;flex-direction:column;gap:4px}}
+
+/* Documentos + EstetikSign (§05): subnavegação, filtros, corpo do
+ * documento, área de assinatura e relatório de evidências. Mesmo padrão
+ * visual do Financeiro (.fin-*), Montserrat, neutros quentes + dourado. */
+.doc-subnav{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 18px;padding:4px;border:1px solid var(--line,#E9DDD1);border-radius:12px;background:var(--surface,#fff)}
+.doc-subnav button{flex:1 1 140px;min-height:38px;border:0;border-radius:9px;background:transparent;color:var(--muted,#8F8883);font:600 12px/1.5 var(--sans,Montserrat,sans-serif);cursor:pointer;padding:8px 10px}
+.doc-subnav button.active{background:var(--navy,#3A3230);color:#fff}
+.doc-filters{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:12px;align-items:end}
+.doc-category{display:inline-block;padding:2px 8px;border:1px solid var(--line,#E9DDD1);border-radius:999px;background:var(--surface,#fff);color:var(--muted,#8F8883);font-size:11px;font-weight:600}
+.doc-body{white-space:pre-wrap;background:var(--surface,#fff);border:1px solid var(--line,#E9DDD1);border-radius:12px;padding:16px;font-size:13px;line-height:1.7;color:var(--ink,#3A3230);max-height:420px;overflow:auto}
+.doc-view h4{margin:18px 0 6px;font-size:13px;color:var(--navy,#3A3230)}
+.doc-view dl{display:grid;gap:8px}
+.doc-view dl div{display:grid;grid-template-columns:160px 1fr;gap:8px;font-size:12px}
+.doc-view dt{color:var(--muted,#8F8883);font-weight:600}
+.doc-view dd{margin:0}
+.doc-answers{margin:0;padding-left:20px;display:grid;gap:10px;font-size:12px;line-height:1.7}
+.doc-evidence{display:grid;gap:8px}
+.doc-evidence div{display:grid;grid-template-columns:160px 1fr;gap:8px;font-size:12px}
+.doc-evidence dt{color:var(--muted,#8F8883);font-weight:600}
+.doc-evidence dd{margin:0;word-break:break-word}
+.doc-evidence code{word-break:break-all}
+.doc-signature-canvas{display:block;width:100%;height:180px;border:1px solid var(--line,#E9DDD1);border-radius:12px;background:#fff;touch-action:none;cursor:crosshair}
+.doc-clause-row,.doc-question-row{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line,#E9DDD1);border-radius:12px;padding:12px;margin:10px 0}
+.doc-clause-fields{flex:1;display:grid;gap:8px}
+.doc-verify-result{border:1px solid var(--gold,#D4AF72);border-radius:12px;padding:14px;margin-top:14px;background:#FDF9F3}
+.doc-verify-result h4{margin:0 0 6px;color:var(--navy,#3A3230)}
+.doc-verify-result p{font-size:12px;line-height:1.7;margin:4px 0}
+@media(max-width:600px){.doc-subnav button{flex:1 1 45%}.doc-filters{grid-template-columns:1fr 1fr}.doc-view dl div,.doc-evidence div{grid-template-columns:1fr}.doc-clause-row,.doc-question-row{flex-direction:column}}
+.doc-print-body{white-space:pre-wrap;font-size:13px;line-height:1.7}

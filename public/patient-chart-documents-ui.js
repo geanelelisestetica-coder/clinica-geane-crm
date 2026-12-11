@@ -1,0 +1,589 @@
+/* Documentos da paciente + EstetikSign (§05, Geane 10/12/2026).
+ * A aba Documentos centraliza a documentação clínica, contratual,
+ * financeira e administrativa, com a assinatura eletrônica nativa
+ * EstetikSign (sem Clicksign, sem plataforma externa). Os documentos
+ * nascem dos registros compartilhados (Planejamento/Financeiro/
+ * Prontuário) sem recadastro: emitir um documento nunca cria
+ * movimentação financeira, e um documento assinado nunca é alterado
+ * em silêncio — alteração gera nova versão ou termo aditivo.
+ * Carregado como script clássico; instalado pela ficha da paciente. */
+globalThis.GeanePatientDocumentsUI={install(ctx){
+ 'use strict';
+ const D=globalThis.GeaneDocumentsLib;
+ const $=id=>document.getElementById(id);
+ const esc=ctx.esc,field=ctx.field,input=ctx.input,textarea=ctx.textarea,options=ctx.options;
+ const button=ctx.button,section=ctx.section,status=ctx.status,cardDetails=ctx.cardDetails,empty=ctx.empty;
+ const money=ctx.money,fmt=ctx.fmt,today=ctx.today;
+ const canWrite=()=>ctx.canWrite?.()!==false;
+ let view={mode:'overview',category:'',status:'',query:''};
+ let templates=null,templatesError='',templatesLoading=false;
+ let currentPad=null,currentSessionDocs=[];
+ const CLINIC_DEFAULTS={name:'Clínica Geane',tradeName:'EstetikHub',cnpj:'',address:'',clinicName:'Clínica Geane',clinicTradeName:'EstetikHub',clinicCnpj:'',clinicAddress:'',professionalName:'Dra. Geane Lelis',professionalRegistration:''};
+ const uuid=()=>crypto.randomUUID();
+ const DOC_VIEWS=[['overview','Visão geral'],['anamnesis','Anamnese'],['templates','Modelos'],['authorizations','Autorizações de imagem'],['signatures','Assinaturas · EstetikSign']];
+ const docNav=active=>`<nav class="doc-subnav" aria-label="Áreas dos documentos">${DOC_VIEWS.map(([mode,label])=>`<button type="button" class="${active===mode?'active':''}" data-doc-view="${mode}">${label}</button>`).join('')}</nav>`;
+ const docBack=(label='Voltar à visão geral')=>`<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-view="overview">${ctx.icon?ctx.icon('arrow'):''}${label}</button></div>`;
+ const setView=(mode,extra={})=>{view={mode,category:view.category,status:view.status,query:view.query,...extra};ctx.setTab('documentos');};
+ const documents=()=>ctx.entries('patient-document');
+ const attachments=()=>ctx.entries('document');
+ const authorizations=()=>ctx.entries('image-authorization');
+ const sessions=()=>ctx.entries('signature-session');
+ const latestAnamnesis=()=>documents().filter(row=>row.data.category==='anamnesis').sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0]||null;
+ const latestAuthorization=()=>authorizations().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0]||null;
+ const docStatusChip=row=>status(D.DOCUMENT_PENDING_STATUSES.includes(row.data.status)?'pending':row.data.status==='signed'?'completed':['cancelled','superseded','archived','refused'].includes(row.data.status)?'cancelled':'in_progress',D.documentStatusLabel(row.data.status));
+ const categoryChip=row=>`<span class="doc-category">${esc(D.documentCategoryLabel(row.data.category))}</span>`;
+ const person=()=>ctx.person();
+ function patientFields(){
+  const p=person()||{},id=ctx.identityData?.()||{};
+  return {name:p.name||'',cpf:id.cpf||'',document:id.document||'',birthDate:id.birthDate||'',phone:p.phone||'',email:id.intake?.email||'',legalGuardian:id.intake?.legalGuardian||''};
+ }
+ function planForContract(control){
+  const contractRow=ctx.entries('contract').find(row=>row.id===control.targetId);
+  const planId=contractRow?.data?.proposalSource?.entryId?ctx.entries('budget').find(row=>row.id===contractRow.data.proposalSource.entryId)?.data?.planId:null;
+  const plans=ctx.entries('planning').filter(row=>row.data.mode==='procedure-plan');
+  return plans.find(row=>row.id===planId)||plans.at(-1)||null;
+ }
+ function contractContext(control,template){
+  const plan=planForContract(control);
+  const ledger=(ctx.financeInstallments?.()||[]).find(item=>item.id===control.ledgerId);
+  return {
+   patient:patientFields(),clinic:CLINIC_DEFAULTS,
+   contract:{
+    id:control.targetId,title:control.title,contractedOn:control.purchaseOn||control.startOn||'',
+    amount:control.total,total:control.total,
+    items:(control.items||[]).map(item=>({id:item.id,name:item.name,quantity:item.quantity,unit:'un.',unitPrice:item.unitPrice||0})),
+    terms:{endOn:control.endOn||null},plannedPaymentMethod:control.plannedPaymentMethod||'',
+   },
+   planning:plan?{title:plan.data.title,objectives:plan.data.objectives||[],items:(plan.data.items||[]).map(item=>({id:item.id||item.planItemId||item.name,name:item.name,quantity:item.quantity,unit:item.unit||'un.',unitPrice:item.unitPrice||0,procedureKey:item.procedureKey}))}:null,
+   ledger:ledger?{data:{installments:ledger.data.installments,installmentAmount:ledger.data.installmentAmount,downPayment:ledger.data.downPayment,paymentMethod:ledger.data.paymentMethod||ledger.data.description||'',dueDates:[]}}:null,
+   template:template||null,today:today(),
+  };
+ }
+ function contractedProcedureKeys(){
+  const keys=new Set();
+  for(const control of ctx.contractControls?.()||[])for(const item of control.items||[])if(item.procedureKey)keys.add(item.procedureKey);
+  for(const plan of ctx.entries('planning'))for(const item of plan.data.items||[])if(item.procedureKey)keys.add(item.procedureKey);
+  return [...keys];
+ }
+ function nextAppointment(){
+  return ctx.entries('appointment').filter(row=>['scheduled','confirmed'].includes(row.data.status)).sort((a,b)=>String(a.data.scheduledOn).localeCompare(String(b.data.scheduledOn)))[0]||null;
+ }
+ function pendingItems(){
+  const contracts=(ctx.contractControls?.()||[]).map(control=>({items:(control.items||[]).map(item=>({procedureKey:item.procedureKey||null,name:item.name}))}));
+  const plans=ctx.entries('planning').filter(row=>row.data.mode==='procedure-plan').map(row=>({items:(row.data.items||[]).map(item=>({procedureKey:item.procedureKey||null,name:item.name}))}));
+  return D.documentPendingItems({
+   documents:documents(),authorizations:authorizations(),anamnesis:latestAnamnesis(),
+   contracts,plans,appointments:ctx.entries('appointment'),today:today(),
+  });
+ }
+ function anamnesisAlerts(){
+  const anamnesis=latestAnamnesis();
+  if(!anamnesis)return {updatedOn:null,allergies:[],medications:[],incidents:[],conditions:[]};
+  const alerts=anamnesis.data.alerts||D.anamnesisAlertsFromResponses(anamnesis.data.responses||[]);
+  return {...alerts,updatedOn:anamnesis.data.reviewedOn||String(anamnesis.created_at||'').slice(0,10)||null};
+ }
+ async function loadTemplates(force=false){
+  if(templates&&!force)return templates;
+  if(templatesLoading)return templates||[];
+  templatesLoading=true;
+  try{const result=await ctx.api('document-templates');templates=result.templates||[];templatesError='';}
+  catch(error){templatesError=error.message;templates=[];}
+  finally{templatesLoading=false;}
+  return templates;
+ }
+ function templateOptions(category){
+  return (templates||[]).filter(row=>row.active!==false&&(!category||row.category===category));
+ }
+ function missingFieldsNote(doc){
+  return (doc.data.missingFields||[]).length?`<p class="chart-record-review" role="status">Campos a conferir antes da emissão definitiva: ${doc.data.missingFields.map(key=>esc(D.DOCUMENT_FIELD_LABELS[key]||key)).join(', ')}.</p>`:'';
+ }
+ function divergencesNote(doc){
+  const control=(ctx.contractControls?.()||[]).find(row=>row.targetId===doc.data.contractId);
+  if(!control)return '';
+  const ledger=(ctx.financeInstallments?.()||[]).find(item=>item.id===control.ledgerId);
+  const divergences=D.checkContractDivergences(doc.data,{total:control.total,amount:control.total,terms:{endOn:control.endOn}},ledger);
+  return divergences.length?`<p class="chart-record-review" role="status">Divergência com a contratação atual: ${divergences.map(row=>esc(row.label)).join(' · ')}. Corrija nos registros de origem; o documento emitido não muda sozinho.</p>`:'';
+ }
+ function docActions(row){
+  const d=row.data,signed=d.status==='signed',archived=['cancelled','superseded','archived'].includes(d.status);
+  const actions=[];
+  actions.push(`<button type="button" class="rel-link" data-doc-view-doc="${esc(row.id)}">Ver</button>`);
+  actions.push(`<button type="button" class="rel-link" data-doc-print="${esc(row.id)}">Imprimir</button>`);
+  if(!signed&&!archived){
+   if(d.status==='draft'||d.status==='awaiting-review')actions.push(`<button type="button" class="rel-link" data-doc-edit="${esc(row.id)}">Editar rascunho</button>`);
+   if(d.status==='awaiting-review')actions.push(`<button type="button" class="rel-link" data-doc-review="${esc(row.id)}">Revisar</button>`);
+   if(D.DOCUMENT_SIGNABLE_STATUSES.includes(d.status)||d.status==='sent')actions.push(`<button type="button" class="rel-link" data-doc-sign="${esc(row.id)}">Assinar presencial</button>`);
+   if(d.status==='awaiting-signature'||d.status==='partially-signed')actions.push(`<button type="button" class="rel-link" data-doc-remote="${esc(row.id)}">Enviar link remoto</button>`);
+   if(d.status!=='draft')actions.push(`<button type="button" class="rel-link" data-doc-physical="${esc(row.id)}">Anexar versão assinada</button>`);
+  }
+  if(signed)actions.push(`<button type="button" class="rel-link" data-doc-evidence="${esc(row.id)}">Relatório de evidências</button>`);
+  if(!archived){
+   actions.push(`<button type="button" class="rel-link" data-doc-addendum="${esc(row.id)}">Gerar termo aditivo</button>`);
+   actions.push(`<button type="button" class="rel-link" data-doc-history="${esc(row.id)}">Histórico</button>`);
+   actions.push(`<button type="button" class="rel-link chart-danger" data-doc-archive="${esc(row.id)}">Arquivar</button>`);
+  }
+  return `<div class="chart-row-actions">${actions.join('')}</div>`;
+ }
+ function docCard(row){
+  const d=row.data;
+  return `<article class="chart-plan" data-doc-record="${esc(row.id)}"><header class="chart-record-header"><div><h4>${esc(d.title)}</h4><p>${categoryChip(row)} · ${row.created_at?fmt(String(row.created_at).slice(0,10)):'Sem data'}${d.contractId?' · Vinculado a uma contratação':''}${d.templateVersion?` · Modelo v${esc(d.templateVersion)}`:''}</p></div><div class="chart-record-actions">${docStatusChip(row)}</div></header>${d.partial?.isPartial?`<p><strong>Contratação parcial:</strong> ${esc((d.partial.notContracted||[]).map(item=>item.name).join(', '))} não contratado(s) nesta etapa.</p>`:''}${d.remoteLink?.status==='active'?`<p>Link remoto ativo até ${fmt(d.remoteLink.expiresOn)} · canal ${esc(d.remoteLink.channel)}.</p>`:''}${d.verificationCode?`<p>Código de verificação: <strong>${esc(d.verificationCode)}</strong></p>`:''}${missingFieldsNote(row)}${divergencesNote(row)}${docActions(row)}</article>`;
+ }
+ function overviewView(){
+  const docs=documents(),pending=pendingItems();
+  const signed=docs.filter(row=>row.data.status==='signed').length;
+  const needsUpdate=docs.filter(row=>row.data.status==='needs-update').length;
+  const filtered=docs.filter(row=>(!view.category||row.data.category===view.category)&&(!view.status||row.data.status===view.status)&&(!view.query||(row.data.title+' '+D.documentCategoryLabel(row.data.category)).toLowerCase().includes(view.query.toLowerCase())));
+  const notes=ctx.entries('fiscal-note');
+  return docNav('overview')
+  +section('Documentos da paciente',`<div class="chart-row-actions">${button('Novo documento','data-doc-new',true)}${button('Preparar documentos','data-doc-prepare')}</div>`,
+   `<div class="chart-totals"><div><span>Total de documentos</span><strong>${docs.length}</strong></div><div><span>Assinados</span><strong>${signed}</strong></div><div><span>Pendentes</span><strong>${pending.length}</strong></div><div><span>Precisam de atualização</span><strong>${needsUpdate}</strong></div></div>
+   <p class="rel-muted">Contratos, anamneses, termos, autorizações, orientações e documentos financeiros num só lugar. Emitir um documento não cria movimentação financeira; um documento assinado só muda por nova versão ou termo aditivo.</p>`)
+  +section('Documentação pendente',pending.length?button('Preparar documentos','data-doc-prepare',true):'',pending.length?`<ul class="fin-list">${pending.map(item=>`<li><strong>${esc(item.label)}</strong> · ${esc(item.detail||'')}${item.documentId?` <button type="button" class="rel-link" data-doc-view-doc="${esc(item.documentId)}">Abrir</button>`:item.action==='anamnesis'?` <button type="button" class="rel-link" data-doc-view="anamnesis">Abrir anamnese</button>`:item.action==='authorizations'?` <button type="button" class="rel-link" data-doc-view="authorizations">Abrir autorizações</button>`:item.action==='consent'?` <button type="button" class="rel-link" data-doc-new-consent>Preparar termo</button>`:''}</li>`).join('')}</ul>`:empty('Nenhuma pendência documental. Contratos assinados, anamnese em dia e termos conforme os procedimentos contratados.'))
+  +section('Filtrar documentos','',`<form id="doc-filter-form" class="doc-filters">${field('Categoria',`<select name="category"><option value="">Todas</option>${options(D.DOCUMENT_CATEGORIES,view.category)}</select>`)}${field('Situação',`<select name="status"><option value="">Todas</option>${options(D.DOCUMENT_STATUSES,view.status)}</select>`)}${field('Buscar',`<input name="query" type="search" value="${esc(view.query)}" placeholder="Título ou categoria">`)}<div class="rel-form-actions"><button class="btn secondary">Filtrar</button></div></form>`)
+  +section('Documentos',button('Novo documento','data-doc-new',true),filtered.length?filtered.map(docCard).join(''):empty('Nenhum documento nesta seleção. Gere o contrato a partir de uma contratação confirmada ou crie um documento a partir de um modelo.'))
+  +(notes.length?section('Notas fiscais registradas',`<p class="rel-muted">As notas são registradas no Financeiro; aqui ficam centralizadas para consulta, sem duplicar o registro de origem.</p>`,notes.map(row=>{const d=row.data;return `<article class="chart-plan"><header class="chart-record-header"><div><h4>Nota ${esc(d.number)} · ${money(d.amount)}</h4><p>Emitida em ${fmt(d.issuedOn)} · ${esc(d.issuer)} → ${esc(d.taker)}</p></div>${status(d.status==='emitida'?'completed':'pending',d.status)}</header></article>`;}).join('')):'')
+  +section('Arquivos anexados',button('Adicionar arquivo','data-chart-document',true),attachments().length?attachments().map(row=>`<article class="chart-document"><header class="chart-record-header"><div><strong>${esc(row.data.title||row.data.filename)}</strong><p>${esc(row.data.filename)} · ${esc(row.data.mime)}</p></div><div class="chart-record-actions"><button type="button" class="rel-link" data-chart-document-download="${esc(row.id)}">Baixar</button><button type="button" class="rel-link chart-danger" data-chart-archive="${esc(row.id)}">Excluir documento</button></div></header>${cardDetails('Informações do documento',`<p>${esc(row.data.mime)}</p>${row.data.notes?`<p class="rel-preserved-notes">${esc(row.data.notes)}</p>`:''}`)}</article>`).join(''):empty('Nenhum arquivo anexado. Anexos externos e versões físicas digitalizadas ficam aqui.'));
+ }
+
+ function anamnesisView(){
+  const anamnesis=latestAnamnesis();
+  const alerts=anamnesisAlerts();
+  const alertLine=(label,items)=>`<p><strong>${esc(label)}:</strong> ${items.length?esc(items.join('; ')):'Nenhum registro'}</p>`;
+  const history=documents().filter(row=>row.data.category==='anamnesis').sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  return docNav('anamnesis')+docBack()
+  +section('Anamnese',anamnesis?`<div class="chart-row-actions">${button('Atualizar anamnese','data-doc-anamnesis-fill',true)}${anamnesis.data.status==='filled'?button('Confirmar revisão','data-doc-anamnesis-review',true):''}</div>`:button('Iniciar anamnese','data-doc-anamnesis-fill',true),
+   anamnesis?`<p class="rel-muted">Última atualização: ${alerts.updatedOn?fmt(alerts.updatedOn):'a conferir'}${anamnesis.data.reviewedBy?` · Revisada por ${esc(anamnesis.data.reviewedBy)} em ${fmt(anamnesis.data.reviewedOn||'')}`:''} · Modelo v${esc(anamnesis.data.templateVersion||'—')}</p>
+   <div class="ficha-alert-grid"><div class="ficha-alert-col"><span>Alergias</span><strong>${alerts.allergies.length?esc(alerts.allergies.join('; ')):'Nenhuma alergia registrada'}</strong></div><div class="ficha-alert-col"><span>Medicamentos em uso</span><strong>${alerts.medications.length?esc(alerts.medications.join('; ')):'Nenhum medicamento registrado'}</strong></div><div class="ficha-alert-col"><span>Intercorrências</span><strong>${alerts.incidents.length?esc(alerts.incidents.join('; ')):'Nenhuma intercorrência'}</strong></div><div class="ficha-alert-col"><span>Condições de atenção</span><strong>${alerts.conditions.length?esc(alerts.conditions.join('; ')):'Nenhuma condição registrada'}</strong></div></div>
+   <p class="ficha-alert-note">As condições acima pedem atenção profissional. Nenhuma delas é, por si só, uma contraindicação absoluta — e o sistema nunca gera diagnóstico ou contraindicação automaticamente.</p>
+   <p>${alertLine('Alergias',alerts.allergies)}${alertLine('Medicamentos em uso',alerts.medications)}${alertLine('Intercorrências anteriores',alerts.incidents)}${alertLine('Condições de atenção',alerts.conditions)}</p>
+   ${anamnesis.data.professionalNotes?`<p><strong>Complementação profissional:</strong> ${esc(anamnesis.data.professionalNotes)}</p>`:''}
+   ${cardDetails('Respostas registradas',`<ol class="doc-answers">${(anamnesis.data.responses||[]).map(response=>`<li><strong>${esc(response.question)}</strong><br>${esc(Array.isArray(response.answer)?response.answer.join(', '):String(response.answer??''))}</li>`).join('')}</ol>`)}
+   ${cardDetails('Versões anteriores',history.slice(1).map(row=>`<p>Versão de ${row.created_at?fmt(String(row.created_at).slice(0,10)):'data a conferir'} · ${(row.data.versionHistory||[]).length} registro(s) de alteração.</p>`).join('')||'<p>Primeira versão registrada.</p>')}`
+   :empty('Nenhuma anamnese registrada. A anamnese pode ser preenchida presencialmente no dispositivo da clínica ou por link seguro antes da consulta. As respostas originais são preservadas e a atualização é parcial, com histórico.'))
+  +section('Como funciona','',`<p class="rel-muted">A paciente responde o modelo de anamnese; a profissional confere na avaliação, registra complementações e confirma a revisão. As informações relevantes alimentam os alertas clínicos do Prontuário e da Visão geral, com origem e data da última atualização.</p>`);
+ }
+ function templatesView(){
+  const rows=templates||[];
+  return docNav('templates')+docBack()
+  +section('Biblioteca de modelos',button('Novo modelo','data-doc-template-new',true),
+   templatesError?`<p class="rel-notice error">${esc(templatesError)}</p>`:
+   templatesLoading?'<p class="rel-muted">Carregando modelos…</p>':
+   `<p class="rel-muted">Modelos personalizáveis da clínica, editáveis sem a desenvolvedora. Alterar um modelo nunca muda um documento já emitido ou assinado — o documento emitido guarda a versão do modelo e o corpo congelado.</p>
+   ${rows.length?rows.map(row=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.name)}</h4><p>${esc(D.documentCategoryLabel(row.category))} · versão ${esc(row.version||1)}${row.active===false?' · Inativo':''}${row.category==='anamnesis'?` · ${(row.questions||[]).length} perguntas`:''}${row.category==='consent'&&row.procedureKeys?.length?` · ${(row.procedureKeys||[]).join(', ')}`:''}</p></div><div class="chart-record-actions">${button('Pré-visualizar',`data-doc-template-preview="${esc(row.id)}"`)}${button('Editar',`data-doc-template-edit="${esc(row.id)}`)}${button('Duplicar',`data-doc-template-duplicate="${esc(row.id)}"`)}${row.active!==false?`<button type="button" class="rel-link chart-danger" data-doc-template-archive="${esc(row.id)}">Arquivar</button>`:`<button type="button" class="rel-link" data-doc-template-restore="${esc(row.id)}">Reativar</button>`}</div></header>${row.description?`<p>${esc(row.description)}</p>`:''}<p class="rel-muted">${esc(String(row.body||'').slice(0,220))}${String(row.body||'').length>220?'…':''}</p></article>`).join(''):empty('Nenhum modelo cadastrado. Crie o primeiro modelo — contrato, termo de consentimento, anamnese ou orientação — e use-o para gerar documentos sem redigitar.')}`);
+ }
+ function authorizationsView(){
+  const auth=latestAuthorization();
+  const purposeRow=([id,label])=>{const state=auth?.data?.purposes?.[id]||'pending';return `<li><strong>${esc(label)}</strong> · ${state==='granted'?'Autorizada':state==='refused'?'Recusada':'A definir'}</li>`;};
+  return docNav('authorizations')+docBack()
+  +section('Autorizações de uso de imagem',auth?button('Atualizar autorizações','data-doc-auth-edit',true):button('Registrar autorizações','data-doc-auth-edit',true),
+   auth?`<p class="rel-muted">Registrada em ${auth.created_at?fmt(String(auth.created_at).slice(0,10)):'data a conferir'}${auth.data.signedOn?` · assinada em ${fmt(auth.data.signedOn)}`:''}${auth.data.revokedOn?` · <strong>revogada em ${fmt(auth.data.revokedOn)}</strong>${auth.data.revokedReason?` — ${esc(auth.data.revokedReason)}`:''}`:''}</p>
+   <ul class="fin-list">${D.IMAGE_PURPOSES.map(purposeRow).join('')}</ul>
+   ${auth.data.notes?`<p>${esc(auth.data.notes)}</p>`:''}
+   ${auth.data.revokedOn?'':`<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-auth-revoke>Revogar autorização</button></div>`}
+   <p class="rel-muted">Cada finalidade é independente: a paciente pode autorizar umas e recusar outras. A recusa de divulgação nunca impede o atendimento. Antes de disponibilizar uma imagem para divulgação, confira a autorização aplicável. A fotografia de autenticação de assinatura é separada das fotografias clínicas e publicitárias.</p>`
+   :empty('Nenhuma autorização de uso de imagem registrada. Registre as finalidades autorizadas e as recusadas — o registro vale para o Prontuário e o Relacionamento.'))
+  +(authorizations().length>1?section('Histórico de autorizações','',authorizations().slice(1).map(row=>`<p>Versão de ${row.created_at?fmt(String(row.created_at).slice(0,10)):'data a conferir'}${row.data.revokedOn?` · revogada em ${fmt(row.data.revokedOn)}`:''}.</p>`).join('')):'');
+ }
+ function signaturesView(){
+  const openSessions=sessions().filter(row=>row.data.status==='open');
+  const signedDocs=documents().filter(row=>row.data.status==='signed');
+  const pendingDocs=documents().filter(row=>D.DOCUMENT_SIGNABLE_STATUSES.includes(row.data.status)||row.data.status==='awaiting-signature'||row.data.status==='partially-signed');
+  return docNav('signatures')+docBack()
+  +section('EstetikSign — assinatura eletrônica',`<div class="chart-row-actions">${button('Nova sessão de assinatura','data-doc-session-new',true)}${button('Verificar autenticidade','data-doc-verify',true)}</div>`,
+   `<p class="rel-muted">Assinatura eletrônica própria do EstetikHub, sem depender de plataforma externa. Presencial no dispositivo da clínica — sem exigir telefone ou e-mail pessoal da paciente — ou remota por link seguro com código de uso único. Abrir o link não é assinar. O EstetikSign não é certificado ICP-Brasil e não é apresentado como assinatura qualificada.</p>`)
+  +section('Documentos aguardando assinatura',pendingDocs.length?pendingDocs.map(row=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.data.title)}</h4><p>${esc(D.documentCategoryLabel(row.data.category))}</p></div><div class="chart-record-actions">${docStatusChip(row)}</div></header><div class="chart-row-actions"><button type="button" class="btn primary" data-doc-sign="${esc(row.id)}">Assinar presencial</button><button type="button" class="btn secondary" data-doc-remote="${esc(row.id)}">Enviar link remoto</button><button type="button" class="rel-link" data-doc-view-doc="${esc(row.id)}">Ver documento</button></div></article>`).join(''):empty('Nenhum documento aguardando assinatura.'))
+  +section('Sessões de assinatura',openSessions.length?openSessions.map(row=>{const d=row.data;return `<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(d.title)}</h4><p>${d.mode==='presential'?'Presencial':'Remota'} · ${esc(d.signatory?.name||'')} · ${d.documentIds.length} documento(s)</p></div>${status(d.status==='open'?'in_progress':'completed',d.status==='open'?'Aberta':'Concluída')}</header>${d.remoteLink?.status==='active'?`<p>Link remoto ativo até ${fmt(d.remoteLink.expiresOn)} · código enviado ao contato validado.</p>`:''}<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-session-open="${esc(row.id)}">Abrir sessão</button></div></article>`;}).join(''):empty('Nenhuma sessão aberta. Uma sessão reúne vários documentos — anamnese, contrato, termos e autorização — numa só assinatura, cada um com aceite e evidências próprios.'))
+  +section('Documentos assinados',signedDocs.length?signedDocs.map(row=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.data.title)}</h4><p>Assinado em ${row.data.signatures?.at(-1)?.signedOn?fmt(row.data.signatures.at(-1).signedOn):'data a conferir'} · ${esc(row.data.signatures?.at(-1)?.modality?D.signatureModalityLabel(row.data.signatures.at(-1).modality):'')}</p></div><div class="chart-record-actions">${docStatusChip(row)}</div></header><p>Código de verificação: <strong>${esc(row.data.verificationCode||'—')}</strong></p><div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-evidence="${esc(row.id)}">Relatório de evidências</button><button type="button" class="rel-link" data-doc-print="${esc(row.id)}">Imprimir</button></div></article>`).join(''):empty('Nenhum documento assinado ainda.'));
+ }
+
+ function printDocument(row){
+  const d=row.data;
+  const frame=document.createElement('iframe');
+  frame.id='doc-print-frame';frame.title='Impressão do documento';frame.style.cssText='position:fixed;left:-10000px;width:800px;height:1000px;border:0';
+  document.body.append(frame);
+  const doc=frame.contentDocument;
+  doc.open();
+  doc.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>${esc(d.title)}</title><link rel="stylesheet" href="/patient-chart.css"><body class="chart-print-body"><h1>Clínica Geane · EstetikHub</h1><h2>${esc(d.title)}</h2><p>Paciente: ${esc(person()?.name||'')}</p><p>Categoria: ${esc(D.documentCategoryLabel(d.category))} · Situação: ${esc(D.documentStatusLabel(d.status))}</p><div class="doc-print-body">${esc(d.body||'')}</div>${(d.clauses||[]).filter(clause=>clause.included).map(clause=>`<h3>${esc(clause.title)}</h3><p>${esc(clause.text)}</p>`).join('')}${d.partial?.isPartial?`<h3>Contratação parcial</h3><p>${esc(d.partial.clause||'')}</p>`:''}${(d.signatures||[]).length?`<h3>Assinaturas</h3>${d.signatures.map(signature=>`<p>${esc(signature.name)} · ${esc(D.signatureModalityLabel(signature.modality))} · ${fmt(signature.signedOn)}</p>`).join('')}`:''}${d.verificationCode?`<p>Código de verificação EstetikSign: <strong>${esc(d.verificationCode)}</strong></p>`:''}${d.hash?`<p>Hash SHA-256: ${esc(d.hash)}</p>`:''}<p>Documento gerado pelo EstetikHub. A versão assinada é a preservada no sistema.</p></body></html>`);
+  doc.close();frame.contentWindow.focus();setTimeout(()=>frame.contentWindow.print(),100);
+ }
+ function viewDocumentModal(row){
+  const d=row.data;
+  if(ctx.modal('Ver documento',`<div class="doc-view"><p><strong>${esc(D.documentCategoryLabel(d.category))}</strong> · ${docStatusChip(row)}</p><div class="doc-body">${esc(d.body||'Sem texto registrado.')}</div>${(d.clauses||[]).length?`<h4>Cláusulas</h4><ul>${d.clauses.map(clause=>`<li><strong>${esc(clause.title)}</strong> — ${clause.included?'incluída':'não incluída'}<br>${esc(clause.text)}</li>`).join('')}</ul>`:''}${d.partial?.isPartial?`<h4>Contratação parcial</h4><p>${esc(d.partial.clause||'')}</p><p>Não contratados nesta etapa: ${esc((d.partial.notContracted||[]).map(item=>item.name).join(', '))}</p>${d.partial.motive?`<p>Motivo informado pela paciente: ${esc(d.partial.motive)}</p>`:''}`:''}${d.fields&&Object.keys(d.fields).length?`<h4>Campos</h4><dl>${Object.entries(d.fields).map(([key,value])=>`<div><dt>${esc(D.DOCUMENT_FIELD_LABELS[key]||key)}</dt><dd>${esc(String(value))}</dd></div>`).join('')}</dl>`:''}<h4>Signatários</h4><ul>${(d.signatories||[]).map(signatory=>`<li>${esc(signatory.name||'A definir')} · ${esc(D.signatoryRoleLabel(signatory.role))} · ${signatory.status==='signed'?'assinou':'pendente'}</li>`).join('')}</ul>${(d.signatures||[]).length?`<h4>Assinaturas registradas</h4><ul>${d.signatures.map(signature=>`<li>${esc(signature.name)} · ${esc(D.signatureModalityLabel(signature.modality))} · ${fmt(signature.signedOn)} · ${esc(signature.professional||'')}</li>`).join('')}</ul>`:''}${missingFieldsNote(row)}${divergencesNote(row)}</div>`)===false)return;
+ }
+ function editDocumentModal(row){
+  const d=row.data;
+  if(!['draft','awaiting-review'].includes(d.status))return ctx.toast('Documentos assinados ou em assinatura só mudam por nova versão ou termo aditivo.');
+  if(ctx.modal('Editar rascunho',`<form id="doc-edit-form">${field('Título *',input('title',d.title,'text','required maxlength="240"'))}${field('Prazo de execução',input('executionDeadline',d.executionDeadline||'','date'))}${field('Texto do documento *',textarea('body',d.body||'',12))}${(d.clauses||[]).map((clause,index)=>`<label class="finance-check"><input type="checkbox" name="clause-${index}" ${clause.included?'checked':''}> Incluir cláusula: ${esc(clause.title)}</label>`).join('')}${field('Observações',textarea('notes',d.notes||'',2))}<div class="rel-form-actions"><button class="btn primary">Salvar rascunho</button></div></form>`)===false)return;
+  const form=$('doc-edit-form');
+  form.onsubmit=event=>{event.preventDefault();
+   const clauses=(d.clauses||[]).map((clause,index)=>({...clause,included:form.elements['clause-'+index]?.checked===true}));
+   const data={...d,title:form.elements.title.value.trim(),executionDeadline:form.elements.executionDeadline.value||null,body:form.elements.body.value,clauses,notes:form.elements.notes.value,audit:[...(d.audit||[]),{on:today(),by:'Equipe',action:'edicao-rascunho',note:'Rascunho editado antes da emissão definitiva.'}]};
+   ctx.submit(form,'patient-chart-save',ctx.request(row,'patient-document',data),'Rascunho salvo.');};
+ }
+ function reviewDocumentModal(row){
+  const d=row.data;
+  const missing=(d.missingFields||[]).map(key=>D.DOCUMENT_FIELD_LABELS[key]||key);
+  if(ctx.modal('Revisar antes da assinatura',`<form id="doc-review-form"><p><strong>${esc(d.title)}</strong></p><div class="doc-body">${esc(d.body||'')}</div>${d.partial?.isPartial?`<h4>Contratação parcial</h4><p>${esc(d.partial.clause||'')}</p>${field('Motivo informado pela paciente (opcional)',input('partialMotive',d.partial?.motive||'','text','maxlength="1000" placeholder="Ex.: prefere começar por um procedimento"'))}<p class="rel-muted">Não presuma motivos não informados. A etapa não contratada não é uma recusa definitiva.</p>`:''}${missing.length?`<p class="chart-record-review" role="status">Campos a conferir: ${missing.map(esc).join(', ')}.</p>`:`<p class="rel-muted">Todos os campos dinâmicos foram preenchidos.</p>`}${divergencesNote(row)}${field('Condições especiais e observações',textarea('notes',d.notes||'',3))}<div class="rel-form-actions"><button class="btn primary">Confirmar revisão e liberar para assinatura</button></div></form>`)===false)return;
+  const form=$('doc-review-form');
+  form.onsubmit=event=>{event.preventDefault();
+   const data={...d,status:'awaiting-signature',notes:form.elements.notes.value,audit:[...(d.audit||[]),{on:today(),by:'Equipe',action:'revisao',note:'Revisão conferida; documento liberado para assinatura.'}]};
+   if(d.partial?.isPartial)data.partial={...d.partial,motive:form.elements.partialMotive.value.trim()||null};
+   ctx.submit(form,'patient-chart-save',ctx.request(row,'patient-document',data),'Revisão confirmada. O documento está pronto para assinatura.');};
+ }
+ function contractModal(){
+  const controls=(ctx.contractControls?.()||[]).filter(row=>row.targetType==='contract');
+  if(!controls.length)return ctx.toast('Nenhuma contratação confirmada para gerar o contrato. Confirme a contratação no Planejamento primeiro.');
+  if(ctx.modal('Gerar contrato da contratação',`<form id="doc-contract-form">${field('Contratação *',`<select name="contractId" required>${controls.map(control=>`<option value="${esc(control.targetId)}">${esc(control.title)} · ${money(control.total)}</option>`).join('')}</select>`)}${field('Modelo de contrato *',`<select name="templateId" required>${templateOptions('contract').map(template=>`<option value="${esc(template.id)}">${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')||'<option value="">Nenhum modelo de contrato — crie um em Modelos</option>'}</select>`)}<div id="doc-contract-preview"></div><div class="rel-form-actions"><button class="btn primary">Gerar contrato para revisão</button></div></form>`)===false)return;
+  const form=$('doc-contract-form');
+  const preview=()=>{
+   const control=controls.find(row=>row.targetId===form.elements.contractId.value);
+   const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
+   if(!control||!template){$('doc-contract-preview').innerHTML='<p class="rel-muted">Escolha a contratação e o modelo para ver a prévia.</p>';return;}
+   const doc=D.buildContractDocument({...contractContext(control,template),template});
+   $('doc-contract-preview').innerHTML=`<div class="doc-body">${esc(doc.body)}</div>${doc.partial.isPartial?`<p class="chart-record-review" role="status">Contratação parcial: ${esc(doc.partial.notContracted.map(item=>item.name).join(', '))} não contratado(s). A cláusula de contratação parcial será sugerida na revisão.</p>`:''}${doc.missingFields.length?`<p class="chart-record-review" role="status">Campos a conferir: ${doc.missingFields.map(key=>esc(D.DOCUMENT_FIELD_LABELS[key]||key)).join(', ')}.</p>`:''}`;
+  };
+  form.addEventListener('change',preview);preview();
+  form.onsubmit=event=>{event.preventDefault();
+   const control=controls.find(row=>row.targetId===form.elements.contractId.value);
+   const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
+   if(!control||!template)return;
+   const doc=D.buildContractDocument({...contractContext(control,template),template});
+   ctx.submit(form,'patient-chart-save',ctx.request(null,'patient-document',doc),'Contrato gerado para revisão. Confira os dados antes de liberar para assinatura.');};
+ }
+ function consentModal(){
+  const suggested=D.suggestConsentTerms({contractedProcedureKeys:contractedProcedureKeys(),templates:templates||[],documents:documents()});
+  if(!suggested.length)return ctx.toast('Nenhum termo de consentimento pendente para os procedimentos contratados.');
+  if(ctx.modal('Preparar termos de consentimento',`<form id="doc-consent-form"><p class="rel-muted">Termos identificados conforme os procedimentos contratados. Os já assinados não aparecem aqui.</p>${suggested.map((item,index)=>`<label class="finance-check"><input type="checkbox" name="term-${index}" checked> ${esc(item.templateName)} · procedimento ${esc(item.procedureKey)}</label>`).join('')}<div class="rel-form-actions"><button class="btn primary">Criar termos selecionados</button></div></form>`)===false)return;
+  const form=$('doc-consent-form');
+  form.onsubmit=async event=>{event.preventDefault();
+   const selected=suggested.filter((item,index)=>form.elements['term-'+index]?.checked);
+   for(const item of selected){
+    const template=(templates||[]).find(row=>row.id===item.templateId);
+    const data={category:'consent',title:`${template?.name||'Termo de consentimento'} — ${item.procedureKey}`,templateId:item.templateId,templateVersion:template?.version||null,status:'awaiting-signature',procedureKeys:[item.procedureKey],body:template?.body||'',clauses:(template?.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:'Termo sugerido conforme os procedimentos contratados.'}]};
+    await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data,requestId:uuid()});
+   }
+   ctx.editor.close();ctx.setTab('documentos');};
+ }
+ function prepareModal(){
+  const controls=(ctx.contractControls?.()||[]).filter(row=>row.targetType==='contract');
+  const unsignedContracts=controls.filter(control=>!documents().some(row=>row.data.category==='contract'&&row.data.contractId===control.targetId&&row.data.status==='signed'));
+  const suggested=D.suggestConsentTerms({contractedProcedureKeys:contractedProcedureKeys(),templates:templates||[],documents:documents()});
+  const anamnesis=latestAnamnesis();
+  const auth=latestAuthorization();
+  const next=nextAppointment();
+  const items=[];
+  for(const control of unsignedContracts)items.push({key:'contract:'+control.targetId,label:`Contrato — ${control.title}`,hint:'Gerado da contratação confirmada, com cláusula de contratação parcial quando aplicável.'});
+  for(const item of suggested)items.push({key:'consent:'+item.templateId+':'+item.procedureKey,label:`Termo de consentimento — ${item.templateName} (${item.procedureKey})`,hint:'Identificado conforme os procedimentos contratados.'});
+  if(!anamnesis)items.push({key:'anamnesis',label:'Anamnese',hint:'Preencha antes da próxima avaliação.'});
+  if(!auth)items.push({key:'image-authorization',label:'Autorização de uso de imagem',hint:'Registre as finalidades autorizadas e as recusadas.'});
+  if(next)items.push({key:'guidance:'+next.id,label:`Orientações pré-procedimento — ${next.data.title}`,hint:'Para o atendimento de '+fmt(next.data.scheduledOn)+'.'});
+  if(!items.length)return ctx.toast('Nada a preparar: contratos assinados, anamnese em dia e termos conforme os procedimentos.');
+  if(ctx.modal('Preparar documentos',`<form id="doc-prepare-form"><p class="rel-muted">Documentos necessários para os tratamentos atuais, numa única operação. Cada um fica em rascunho ou aguardando assinatura, para revisar antes.</p>${items.map((item,index)=>`<label class="finance-check"><input type="checkbox" name="item-${index}" checked> <strong>${esc(item.label)}</strong><br><small>${esc(item.hint)}</small></label>`).join('')}<div class="rel-form-actions"><button class="btn primary">Preparar selecionados</button></div></form>`)===false)return;
+  const form=$('doc-prepare-form');
+  form.onsubmit=async event=>{event.preventDefault();
+   const selected=items.filter((item,index)=>form.elements['item-'+index]?.checked);
+   for(const item of selected){
+    const [kind,rest]=item.key.split(':');
+    if(kind==='contract'){
+     const control=controls.find(row=>row.targetId===rest);
+     const template=templateOptions('contract')[0];
+     if(!control||!template)continue;
+     const doc=D.buildContractDocument({...contractContext(control,template),template});
+     await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:doc,requestId:uuid()});
+    }else if(kind==='consent'){
+     const [,templateId,procedureKey]=item.key.split(':');
+     const template=(templates||[]).find(row=>row.id===templateId);
+     if(!template)continue;
+     await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:{category:'consent',title:`${template.name} — ${procedureKey}`,templateId:template.id,templateVersion:template.version||null,status:'awaiting-signature',procedureKeys:[procedureKey],body:template.body||'',clauses:(template.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:'Termo preparado em lote.'}]},requestId:uuid()});
+    }else if(kind==='anamnesis'){
+     ctx.toast('Anamnese: preencha na aba Anamnese.');
+    }else if(kind==='image-authorization'){
+     ctx.toast('Autorização de imagem: registre na aba Autorizações de imagem.');
+    }else if(kind==='guidance'){
+     const appointment=ctx.entries('appointment').find(row=>row.id===rest);
+     const template=templateOptions('pre-guidance')[0];
+     if(!appointment||!template)continue;
+     await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:{category:'pre-guidance',title:`${template.name} — ${appointment.data.title}`,templateId:template.id,templateVersion:template.version||null,status:'awaiting-review',appointmentId:appointment.id,body:template.body||'',clauses:[],signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:'Orientação preparada para o próximo atendimento.'}]},requestId:uuid()});
+    }
+   }
+   ctx.editor.close();ctx.setTab('documentos');};
+ }
+ function addendumModal(row){
+  const d=row.data;
+  if(ctx.modal('Gerar termo aditivo',`<form id="doc-addendum-form"><p><strong>${esc(d.title)}</strong> · o original é preservado; o aditivo vincula-se a ele com todas as versões.</p><div data-doc-changes>${field('Alteração 1 *','<textarea name="change-0" rows="2" required maxlength="2000" placeholder="Ex.: prorrogar o prazo de execução para 30/06/2027."></textarea>')}</div><button type="button" class="btn secondary" data-doc-add-change>Adicionar alteração</button><div class="rel-form-actions"><button class="btn primary">Gerar termo aditivo</button></div></form>`)===false)return;
+  const form=$('doc-addendum-form');
+  form.querySelector('[data-doc-add-change]').addEventListener('click',()=>{
+   const count=form.querySelectorAll('[data-doc-changes] textarea').length;
+   form.querySelector('[data-doc-changes]').insertAdjacentHTML('beforeend',field('Alteração '+(count+1)+' *',`<textarea name="change-${count}" rows="2" required maxlength="2000"></textarea>`));
+  });
+  form.onsubmit=event=>{event.preventDefault();
+   const changes=[...form.querySelectorAll('[data-doc-changes] textarea')].map(area=>({description:area.value.trim()})).filter(change=>change.description);
+   if(!changes.length)return;
+   ctx.submit(form,'patient-document-addendum',{personId:person().id,originalDocumentId:row.id,changes,requestId:uuid()},'Termo aditivo gerado. O documento original permanece preservado.');};
+ }
+ function historyModal(row){
+  const d=row.data;
+  if(ctx.modal('Histórico do documento',`<div><p><strong>${esc(d.title)}</strong></p><h4>Versões</h4>${(d.versionHistory||[]).length?`<ol>${d.versionHistory.map(version=>`<li>${version.on?fmt(version.on):'Sem data'} · ${esc(version.by||'')} · ${esc(version.note||'')}</li>`).join('')}</ol>`:'<p class="rel-muted">Nenhuma versão registrada além da atual.</p>'}<h4>Auditoria</h4>${(d.audit||[]).length?`<ol>${d.audit.map(event=>`<li>${event.on?fmt(event.on):'Sem data'} · ${esc(event.by||'')} · ${esc(event.action||'')} — ${esc(event.note||'')}</li>`).join('')}</ol>`:'<p class="rel-muted">Nenhum evento de auditoria registrado.</p>'}<p class="rel-muted">Alterações em documentos assinados geram nova versão ou termo aditivo; o original e as assinaturas são preservados.</p></div>`)===false)return;
+ }
+ async function archiveDocument(row){
+  if(!confirm('Arquivar este documento? O histórico é preservado e o documento pode ser consultado depois.'))return;
+  const data={...row.data,status:'archived',audit:[...(row.data.audit||[]),{on:today(),by:'Equipe',action:'arquivamento',note:'Documento arquivado; histórico preservado.'}]};
+  await ctx.saved('patient-chart-save',{personId:person().id,id:row.id,version:row.version,kind:'patient-document',data,requestId:uuid()},'Documento arquivado. Histórico preservado.');
+  ctx.setTab('documentos');
+ }
+
+ function questionFields(template){
+  return (template?.questions||[]).map(question=>{const type=question.type||'open';const label=esc(question.text||question.id);
+   if(type==='yes-no')return field(label+(question.required?' *':''),`<select name="q-${esc(question.id)}" ${question.required?'required':''}><option value="">Escolha…</option><option value="Sim">Sim</option><option value="Não">Não</option></select>`);
+   if(type==='choice'||type==='multi')return field(label+(question.required?' *':''),`<select name="q-${esc(question.id)}" ${question.required?'required':''} ${type==='multi'?'multiple size="4"':''}>${(question.options||[]).map(option=>`<option value="${esc(option)}">${esc(option)}</option>`).join('')}</select>`);
+   if(type==='number')return field(label+(question.required?' *':''),`<input name="q-${esc(question.id)}" type="number" step="any" ${question.required?'required':''}>`);
+   if(type==='date')return field(label+(question.required?' *':''),`<input name="q-${esc(question.id)}" type="date" ${question.required?'required':''}>`);
+   return field(label+(question.required?' *':''),`<textarea name="q-${esc(question.id)}" rows="2" ${question.required?'required':''}></textarea>`);}).join('');
+ }
+ function anamnesisFillModal(){
+  const existing=latestAnamnesis();
+  const anamnesisTemplates=templateOptions('anamnesis');
+  if(!anamnesisTemplates.length)return ctx.toast('Crie primeiro um modelo de anamnese na aba Modelos.');
+  if(ctx.modal(existing?'Atualizar anamnese':'Iniciar anamnese',`<form id="doc-anamnesis-form">${field('Modelo de anamnese *',`<select name="templateId" required>${anamnesisTemplates.map(template=>`<option value="${esc(template.id)}" ${existing?.data?.templateId===template.id?'selected':''}>${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')}</select>`)}<div id="doc-anamnesis-questions"></div>${field('Complementação profissional',textarea('professionalNotes',existing?.data?.professionalNotes||'',3))}<div class="rel-form-actions"><button class="btn primary">${existing?'Salvar atualização':'Salvar anamnese'}</button></div></form>`)===false)return;
+  const form=$('doc-anamnesis-form');
+  const renderQuestions=()=>{
+   const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
+   if(!template){$('doc-anamnesis-questions').innerHTML='';return;}
+   $('doc-anamnesis-questions').innerHTML=questionFields(template);
+   const existingResponses=existing?.data?.responses||[];
+   for(const response of existingResponses){const input=form.elements['q-'+response.questionId];if(!input)continue;if(Array.isArray(response.answer)){for(const option of input.options)option.selected=response.answer.includes(option.value);}else input.value=response.answer;}
+   const applyConditions=()=>{
+    for(const question of template.questions||[]){const wrapper=form.querySelector(`[name="q-${question.id}"]`)?.closest('.rel-field');if(!wrapper||!question.dependsOn)continue;const source=form.elements['q-'+question.dependsOn.questionId];const value=source?.value||'';wrapper.style.display=value===question.dependsOn.value?'':'none';}
+   };
+   form.addEventListener('change',applyConditions);applyConditions();
+  };
+  form.elements.templateId.addEventListener('change',renderQuestions);renderQuestions();
+  form.onsubmit=event=>{event.preventDefault();
+   const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
+   if(!template)return;
+   const responses=(template.questions||[]).map(question=>{const input=form.elements['q-'+question.id];if(!input)return null;const wrapper=input.closest('.rel-field');if(wrapper&&wrapper.style.display==='none')return null;const answer=input.multiple?[...input.selectedOptions].map(option=>option.value):input.value;return {questionId:question.id,question:question.text,answer};}).filter(Boolean);
+   let normalized;
+   try{normalized=D.validateAnamnesisResponses(template,responses);}
+   catch(error){return ctx.toast(error.message);}
+   const data={category:'anamnesis',title:'Anamnese',templateId:template.id,templateVersion:template.version||null,status:'filled',responses:normalized,alerts:D.anamnesisAlertsFromResponses(normalized),professionalNotes:form.elements.professionalNotes.value,signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,body:'Anamnese registrada conforme o modelo '+template.name+'.',clauses:[],versionHistory:existing?[...(existing.data.versionHistory||[]),{version:(existing.data.versionHistory||[]).length+1,on:today(),by:'Equipe',note:'Anamnese atualizada; respostas anteriores preservadas.'}]:[],audit:[...(existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'anamnesis-update',note:existing?'Anamnese atualizada parcialmente, com histórico.':'Anamnese preenchida.'}]};
+   ctx.submit(form,'patient-chart-save',ctx.request(existing||null,'patient-document',data),'Anamnese registrada. Os alertas clínicos foram atualizados.');};
+ }
+ function anamnesisReviewModal(){
+  const anamnesis=latestAnamnesis();
+  if(!anamnesis)return;
+  if(ctx.modal('Confirmar revisão da anamnese',`<form id="doc-anamnesis-review-form"><p><strong>${esc(anamnesis.data.title)}</strong> · preenchida${anamnesis.data.reviewedOn?' e revisada em '+fmt(anamnesis.data.reviewedOn):''}.</p>${field('Complementação profissional',textarea('professionalNotes',anamnesis.data.professionalNotes||'',3))}<div class="rel-form-actions"><button class="btn primary">Confirmar revisão</button></div></form>`)===false)return;
+  const form=$('doc-anamnesis-review-form');
+  form.onsubmit=event=>{event.preventDefault();
+   const data={...anamnesis.data,status:'reviewed',reviewedBy:'Dra. Geane Lelis',reviewedOn:today(),professionalNotes:form.elements.professionalNotes.value,audit:[...(anamnesis.data.audit||[]),{on:today(),by:'Dra. Geane Lelis',action:'revisao-anamnese',note:'Anamnese conferida na avaliação; complementação profissional registrada.'}]};
+   ctx.submit(form,'patient-chart-save',ctx.request(anamnesis,'patient-document',data),'Revisão da anamnese confirmada.');};
+ }
+ function authEditorModal(){
+  const existing=latestAuthorization();
+  const purposes=existing?.data?.purposes||{};
+  if(ctx.modal(existing?'Atualizar autorizações de uso de imagem':'Registrar autorizações de uso de imagem',`<form id="doc-auth-form"><p class="rel-muted">Cada finalidade é independente. A recusa de divulgação nunca impede o atendimento.</p>${D.IMAGE_PURPOSES.map(([id,label])=>field(label,`<select name="purpose-${id}"><option value="pending" ${purposes[id]==='pending'||!purposes[id]?'selected':''}>A definir</option><option value="granted" ${purposes[id]==='granted'?'selected':''}>Autorizada</option><option value="refused" ${purposes[id]==='refused'?'selected':''}>Recusada</option></select>`)).join('')}${field('Observações',textarea('notes',existing?.data?.notes||'',2))}<div class="rel-form-actions"><button class="btn primary">Salvar autorizações</button></div></form>`)===false)return;
+  const form=$('doc-auth-form');
+  form.onsubmit=event=>{event.preventDefault();
+   const nextPurposes={};for(const [id]of D.IMAGE_PURPOSES)nextPurposes[id]=form.elements['purpose-'+id].value;
+   const decided=Object.values(nextPurposes).filter(value=>value!=='pending');
+   const data={purposes:nextPurposes,notes:form.elements.notes.value,signedOn:today(),signedBy:patientFields().name,status:decided.length&&decided.every(value=>value==='refused')?'refused':decided.length?'active':'pending',revokedOn:existing?.data?.revokedOn||null,revokedReason:existing?.data?.revokedReason||null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'autorizacao-imagem',note:'Autorizações de uso de imagem registradas por finalidade.'}]};
+   ctx.submit(form,'patient-chart-save',ctx.request(existing||null,'image-authorization',data),'Autorizações de uso de imagem registradas.');};
+ }
+ function authRevokeModal(){
+  const auth=latestAuthorization();
+  if(!auth)return;
+  if(ctx.modal('Revogar autorização de uso de imagem',`<form id="doc-auth-revoke-form"><p>Esta ação revoga as autorizações ativas e impede novos usos das imagens para divulgação. O atendimento continua normalmente.</p>${field('Motivo da revogação',textarea('reason','',3))}<div class="rel-form-actions"><button class="btn primary">Confirmar revogação</button></div></form>`)===false)return;
+  const form=$('doc-auth-revoke-form');
+  form.onsubmit=event=>{event.preventDefault();
+   const data={...auth.data,status:'revoked',revokedOn:today(),revokedReason:form.elements.reason.value,audit:[...(auth.data.audit||[]),{on:today(),by:'Equipe',action:'revogacao-imagem',note:'Autorização de uso de imagem revogada.'}]};
+   ctx.submit(form,'patient-chart-save',ctx.request(auth,'image-authorization',data),'Autorização revogada.');};
+ }
+ function templatePreviewModal(template){
+  const rendered=D.renderDocumentBody(template,{patient:patientFields(),clinic:CLINIC_DEFAULTS,contract:{title:'Exemplo de documento',amount:5196.50,total:5196.50,items:[{name:'Botox — 3 aplicações',quantity:3,unitPrice:800}],terms:{endOn:today()}},planning:null,ledger:null,today:today()});
+  if(ctx.modal('Pré-visualização — '+template.name,`<div class="doc-view"><p><strong>${esc(D.documentCategoryLabel(template.category))}</strong> · versão ${esc(template.version||1)}</p><div class="doc-body">${esc(rendered.body)}</div>${(template.clauses||[]).map(clause=>`<h4>${esc(clause.title)}</h4><p>${esc(clause.text)}</p>`).join('')}</div>`)===false)return;
+ }
+ function templateEditorModal(template){
+  const isNew=!template;
+  const base=template||{name:'',category:'contract',description:'',version:1,body:'',clauses:[],questions:[],procedureKeys:[],header:'',footer:'',logoText:'',active:true};
+  if(ctx.modal(isNew?'Novo modelo':'Editar modelo — '+base.name,`<form id="doc-template-form">${field('Nome *',input('name',base.name,'text','required maxlength="240"'))}${field('Categoria *',`<select name="category" required>${options(D.DOCUMENT_CATEGORIES,base.category)}</select>`)}${field('Descrição',input('description',base.description||'','text','maxlength="500"'))}${field('Cabeçalho',input('header',base.header||'','text','maxlength="500" placeholder="Ex.: Clínica Geane · EstetikHub"'))}${field('Rodapé',input('footer',base.footer||'','text','maxlength="500"'))}${field('Logotipo (texto)',input('logoText',base.logoText||'','text','maxlength="200" placeholder="Ex.: EstetikHub"'))}${field('Procedimentos vinculados (separados por vírgula, para termos de consentimento)',input('procedureKeys',(base.procedureKeys||[]).join(', '),'text','maxlength="500" placeholder="Ex.: botox, filler"'))}${field('Texto do modelo *',textarea('body',base.body||'',10))}<p class="rel-muted">Campos dinâmicos disponíveis: ${esc(Object.values(D.DOCUMENT_FIELD_SOURCES).flat().map(key=>`{{${key}}}`).join(', '))}. Tabelas dinâmicas: {{#each items}} … {{/each}}; blocos condicionais: {{#if field}} … {{/if}}.</p><div data-doc-clauses><h4>Cláusulas</h4>${(base.clauses||[]).map((clause,index)=>`<div class="doc-clause-row" data-doc-clause><div class="doc-clause-fields">${field('Título da cláusula',`<input name="clause-title-${index}" value="${esc(clause.title||'')}" maxlength="240">`)}${field('Texto da cláusula',`<textarea name="clause-text-${index}" rows="2" maxlength="4000">${esc(clause.text||'')}</textarea>`)}<label class="finance-check"><input type="checkbox" name="clause-optional-${index}" ${clause.optional?'checked':''}> Cláusula opcional</label></div><button type="button" class="rel-link chart-danger" data-doc-remove-row>Remover</button></div>`).join('')}</div><button type="button" class="btn secondary" data-doc-add-clause>Adicionar cláusula</button><div data-doc-questions><h4>Perguntas da anamnese</h4><p class="rel-muted">Só para modelos de anamnese. Tipos: aberta, múltipla escolha, sim/não, numérica, data, seleção múltipla.</p>${(base.questions||[]).map((question,index)=>`<div class="doc-question-row" data-doc-question><div class="doc-clause-fields">${field('Pergunta',`<input name="q-text-${index}" value="${esc(question.text||'')}" maxlength="500">`)}${field('Tipo',`<select name="q-type-${index}">${['open','choice','yes-no','number','date','multi'].map(type=>`<option value="${type}" ${question.type===type?'selected':''}>${esc(type)}</option>`).join('')}</select>`)}${field('Opções (separadas por vírgula)',`<input name="q-options-${index}" value="${esc((question.options||[]).join(', '))}" maxlength="1000">`)}<label class="finance-check"><input type="checkbox" name="q-required-${index}" ${question.required?'checked':''}> Obrigatória</label></div><button type="button" class="rel-link chart-danger" data-doc-remove-row>Remover</button></div>`).join('')}</div><button type="button" class="btn secondary" data-doc-add-question>Adicionar pergunta</button><div class="rel-form-actions"><button class="btn primary">${isNew?'Criar modelo':'Salvar nova versão'}</button></div></form>`)===false)return;
+  const form=$('doc-template-form');
+  const renumber=()=>{form.querySelectorAll('[data-doc-clause]').forEach((row,index)=>{row.querySelector('[name^="clause-title-"]').name='clause-title-'+index;row.querySelector('[name^="clause-text-"]').name='clause-text-'+index;row.querySelector('[name^="clause-optional-"]').name='clause-optional-'+index;});form.querySelectorAll('[data-doc-question]').forEach((row,index)=>{row.querySelector('[name^="q-text-"]').name='q-text-'+index;row.querySelector('[name^="q-type-"]').name='q-type-'+index;row.querySelector('[name^="q-options-"]').name='q-options-'+index;row.querySelector('[name^="q-required-"]').name='q-required-'+index;});};
+  form.addEventListener('click',event=>{
+   if(event.target.closest('[data-doc-remove-row]')){event.target.closest('[data-doc-clause],[data-doc-question]').remove();renumber();}
+   if(event.target.closest('[data-doc-add-clause]')){const index=form.querySelectorAll('[data-doc-clause]').length;form.querySelector('[data-doc-clauses]').insertAdjacentHTML('beforeend',`<div class="doc-clause-row" data-doc-clause><div class="doc-clause-fields">${field('Título da cláusula',`<input name="clause-title-${index}" maxlength="240">`)}${field('Texto da cláusula',`<textarea name="clause-text-${index}" rows="2" maxlength="4000"></textarea>`)}<label class="finance-check"><input type="checkbox" name="clause-optional-${index}"> Cláusula opcional</label></div><button type="button" class="rel-link chart-danger" data-doc-remove-row>Remover</button></div>`);}
+   if(event.target.closest('[data-doc-add-question]')){const index=form.querySelectorAll('[data-doc-question]').length;form.querySelector('[data-doc-questions]').insertAdjacentHTML('beforeend',`<div class="doc-question-row" data-doc-question><div class="doc-clause-fields">${field('Pergunta',`<input name="q-text-${index}" maxlength="500">`)}${field('Tipo',`<select name="q-type-${index}">${['open','choice','yes-no','number','date','multi'].map(type=>`<option value="${type}">${esc(type)}</option>`).join('')}</select>`)}${field('Opções (separadas por vírgula)',`<input name="q-options-${index}" maxlength="1000">`)}<label class="finance-check"><input type="checkbox" name="q-required-${index}"> Obrigatória</label></div><button type="button" class="rel-link chart-danger" data-doc-remove-row>Remover</button></div>`);}
+  });
+  form.onsubmit=async event=>{event.preventDefault();
+   const clauses=[...form.querySelectorAll('[data-doc-clause]')].map(row=>({title:row.querySelector('[name^="clause-title-"]').value.trim(),text:row.querySelector('[name^="clause-text-"]').value.trim(),optional:row.querySelector('[name^="clause-optional-"]').checked})).filter(clause=>clause.title);
+   const questions=[...form.querySelectorAll('[data-doc-question]')].map((row,index)=>({id:'q'+(index+1),text:row.querySelector('[name^="q-text-"]').value.trim(),type:row.querySelector('[name^="q-type-"]').value,options:row.querySelector('[name^="q-options-"]').value.split(',').map(value=>value.trim()).filter(Boolean),required:row.querySelector('[name^="q-required-"]').checked})).filter(question=>question.text);
+   const data={...base,name:form.elements.name.value.trim(),category:form.elements.category.value,description:form.elements.description.value,header:form.elements.header.value,footer:form.elements.footer.value,logoText:form.elements.logoText.value,procedureKeys:form.elements.procedureKeys.value.split(',').map(value=>value.trim()).filter(Boolean),body:form.elements.body.value,clauses,questions,version:isNew?1:(base.version||1)+1,active:true};
+   let normalized;
+   try{normalized=D.validateDocumentTemplate(data);}
+   catch(error){return ctx.toast(error.message);}
+   await ctx.saved('document-template-save',{id:isNew?undefined:base.id,version:isNew?0:base.version,requestId:uuid(),data:{...normalized,version:data.version}},isNew?'Modelo criado.':'Modelo atualizado para a versão '+data.version+'. Documentos já emitidos não mudam.');
+   ctx.editor.close();await loadTemplates(true);ctx.setTab('documentos');};
+ }
+
+ function bindSignaturePad(){
+  const canvas=$('doc-signature-canvas');
+  if(!canvas)return null;
+  const context=canvas.getContext('2d');
+  if(!context)return null;
+  const dpr=window.devicePixelRatio||1,width=Math.max(280,canvas.clientWidth||600),height=180;
+  canvas.width=width*dpr;canvas.height=height*dpr;canvas.style.height=height+'px';
+  context.scale(dpr,dpr);context.lineWidth=2;context.lineCap='round';context.strokeStyle='#3A3230';
+  context.fillStyle='#fff';context.fillRect(0,0,width,height);
+  let drawing=false,last=null,hasStrokes=false;
+  const pos=event=>{const rect=canvas.getBoundingClientRect();const point=event.touches?.[0]||event;return {x:point.clientX-rect.left,y:point.clientY-rect.top};};
+  canvas.addEventListener('pointerdown',event=>{event.preventDefault();drawing=true;last=pos(event);});
+  canvas.addEventListener('pointermove',event=>{if(!drawing)return;event.preventDefault();const point=pos(event);context.beginPath();context.moveTo(last.x,last.y);context.lineTo(point.x,point.y);context.stroke();last=point;hasStrokes=true;});
+  canvas.addEventListener('pointerup',()=>{drawing=false;});
+  canvas.addEventListener('pointerleave',()=>{drawing=false;});
+  currentPad={hasStrokes:()=>hasStrokes,data:()=>canvas.toDataURL('image/png'),clear:()=>{context.clearRect(0,0,width,height);context.fillStyle='#fff';context.fillRect(0,0,width,height);hasStrokes=false;}};
+  $('doc-signature-clear')?.addEventListener('click',()=>currentPad.clear());
+  return currentPad;
+ }
+ function signatureFormFields(row){
+  const fields=patientFields();
+  return `${field('Nome completo *',input('signatoryName',fields.name,'text','required maxlength="240"'))}${field('CPF ou documento *',input('signatoryDocument',fields.cpf,'text','required maxlength="60"'))}${field('Profissional acompanhante *',input('professionalName',CLINIC_DEFAULTS.professionalName,'text','required maxlength="240"'))}<label class="finance-check"><input type="checkbox" name="identityConfirmed" required> Conferi a identidade da paciente no atendimento (nome, CPF ou documento e foto do documento, quando disponível).</label><label class="finance-check"><input type="checkbox" name="photoCaptured"> Fotografia de identificação capturada no momento da assinatura.</label><label class="finance-check"><input type="checkbox" name="documentAlternative"> Alternativa documental registrada (fotografia não foi possível).</label><label class="finance-check"><input type="checkbox" name="acceptance" required> A paciente leu o documento integral e aceita expressamente este documento.</label><label>Assinatura (dedo, mouse ou caneta) *</label><canvas id="doc-signature-canvas" class="doc-signature-canvas" aria-label="Área de assinatura"></canvas><div class="chart-row-actions"><button type="button" class="btn secondary" id="doc-signature-clear">Limpar assinatura</button></div>`;
+ }
+ function signModal(row){
+  const d=row.data;
+  if(ctx.modal('Assinar presencialmente — '+d.title,`<form id="doc-sign-form"><div class="doc-body">${esc(d.body||'')}</div>${signatureFormFields(row)}<div class="rel-form-actions"><button class="btn primary">Assinar com EstetikSign</button></div></form>`)===false)return;
+  const form=$('doc-sign-form'),pad=bindSignaturePad();
+  form.onsubmit=event=>{event.preventDefault();
+   if(!form.elements.identityConfirmed.checked)return ctx.toast('Confirme a conferência de identidade antes de assinar.');
+   if(!form.elements.photoCaptured.checked&&!form.elements.documentAlternative.checked)return ctx.toast('Registre a fotografia no momento ou a alternativa documental.');
+   if(!pad?.hasStrokes())return ctx.toast('Desenhe a assinatura na área indicada. Não reutilizamos assinaturas antigas.');
+   ctx.submit(form,'patient-document-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role:'patient',identityConfirmed:true,photoCaptured:form.elements.photoCaptured.checked,documentAlternative:form.elements.documentAlternative.checked,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},'Documento assinado com EstetikSign.');};
+ }
+ function remoteModal(row){
+  const d=row.data;
+  if(ctx.modal('Enviar link remoto de assinatura',`<form id="doc-remote-form"><p><strong>${esc(d.title)}</strong></p><p class="rel-muted">O link é individual, temporário e vale de 1 a 30 dias. O código de uso único vai para o contato validado. Abrir o link não é assinar: só o código, o aceite e a assinatura concluem.</p>${field('Canal *',`<select name="channel" required><option value="whatsapp">WhatsApp</option><option value="email">E-mail</option><option value="link">Somente link</option></select>`)}${field('Contato validado',input('contact',patientFields().phone,'text','maxlength="240" placeholder="Telefone ou e-mail"'))}${field('Validade do link *',`<select name="daysValid" required><option value="1">1 dia</option><option value="3">3 dias</option><option value="7" selected>7 dias</option><option value="15">15 dias</option><option value="30">30 dias</option></select>`)}<div class="rel-form-actions"><button class="btn primary">Gerar e enviar link</button></div></form>`)===false)return;
+  const form=$('doc-remote-form');
+  form.onsubmit=event=>{event.preventDefault();
+   ctx.submit(form,'patient-document-remote-link',{personId:person().id,documentId:row.id,documentVersion:row.version,channel:form.elements.channel.value,contact:form.elements.contact.value,daysValid:Number(form.elements.daysValid.value),requestId:uuid()},'Link remoto gerado. O código de uso único foi enviado ao contato validado.');};
+ }
+ function remoteSignModal(row){
+  const link=row.data.remoteLink;
+  if(!link||link.status!=='active')return ctx.toast('Este documento não tem link remoto ativo. Envie o link primeiro.');
+  if(ctx.modal('Simular assinatura remota — EstetikSign',`<form id="doc-remote-sign-form"><p><strong>${esc(row.data.title)}</strong></p><p class="rel-muted">Link válido até ${fmt(link.expiresOn)} · canal ${esc(link.channel)}. Na prévia, o código gerado aparece aqui apenas para simular o recebimento pela paciente — na versão definitiva, o código só chega ao contato validado da paciente.</p><p>Código de uso único (prévia): <strong>${esc(link.code)}</strong></p>${field('Link (token) *',`<input name="token" value="${esc(link.token)}" readonly>`)}${field('Código de 6 dígitos *',input('code','','text','required maxlength="6" inputmode="numeric" placeholder="000000"'))}${signatureFormFields(row)}<div class="rel-form-actions"><button class="btn primary">Assinar remotamente</button></div></form>`)===false)return;
+  const form=$('doc-remote-sign-form'),pad=bindSignaturePad();
+  form.onsubmit=event=>{event.preventDefault();
+   if(!form.elements.identityConfirmed.checked)return ctx.toast('Confirme a conferência de identidade antes de assinar.');
+   if(!pad?.hasStrokes())return ctx.toast('Desenhe a assinatura na área indicada.');
+   ctx.submit(form,'patient-document-remote-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,token:form.elements.token.value,code:form.elements.code.value.trim(),signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role:'patient',identityConfirmed:true,photoCaptured:false,documentAlternative:true,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},'Documento assinado remotamente com EstetikSign.');};
+ }
+ function physicalModal(row){
+  const d=row.data;
+  if(ctx.modal('Anexar versão física assinada',`<form id="doc-physical-form"><p><strong>${esc(d.title)}</strong></p><p class="rel-muted">Para documentos assinados no papel: digitalize, anexe e registre quem conferiu. Nenhuma evidência eletrônica é atribuída a quem não passou pelo processo.</p>${field('Nome do signatário *',input('name',patientFields().name,'text','required maxlength="240"'))}${field('Data real da assinatura *',input('signedOn',today(),'date','required'))}${field('Quem conferiu a versão assinada *',input('checkedBy',CLINIC_DEFAULTS.professionalName,'text','required maxlength="240"'))}${field('Nome do arquivo digitalizado *',input('attachmentName','','text','required maxlength="240" placeholder="Ex.: contrato-assinado.pdf"'))}<div class="rel-form-actions"><button class="btn primary">Registrar assinatura física</button></div></form>`)===false)return;
+  const form=$('doc-physical-form');
+  form.onsubmit=event=>{event.preventDefault();
+   ctx.submit(form,'patient-document-physical',{personId:person().id,documentId:row.id,documentVersion:row.version,role:'patient',name:form.elements.name.value.trim(),signedOn:form.elements.signedOn.value,checkedBy:form.elements.checkedBy.value.trim(),attachmentName:form.elements.attachmentName.value.trim(),requestId:uuid()},'Assinatura física registrada e conferida.');};
+ }
+ function evidenceModal(row){
+  const d=row.data;
+  const signature=d.signatures?.at(-1);
+  if(ctx.modal('Relatório de evidências — EstetikSign',`<div><p><strong>${esc(d.title)}</strong> · identificador <code>${esc(row.id)}</code></p><dl class="doc-evidence">${signature?`<div><dt>Signatário</dt><dd>${esc(signature.name)} · ${esc(signature.document||'documento a conferir')}</dd></div><div><dt>Modalidade</dt><dd>${esc(D.signatureModalityLabel(signature.modality))} · ${esc(signature.method||'')}</dd></div><div><dt>Data e hora</dt><dd>${fmt(signature.signedOn)} · ${esc(signature.signedAt||'')}</dd></div><div><dt>Profissional acompanhante</dt><dd>${esc(signature.professional||'—')}</dd></div><div><dt>Autenticação</dt><dd>${signature.identityConfirmed?'Identidade conferida pela profissional':'A conferir'} · ${signature.photoCaptured?'fotografia capturada no momento':signature.documentAlternative?'alternativa documental':''}</dd></div><div><dt>Aceite</dt><dd>${signature.acceptance?'Aceite expresso registrado':'A conferir'}</dd></div><div><dt>IP e dispositivo</dt><dd>${esc(signature.ip||'—')} · ${esc(signature.userAgent||'—')}</dd></div><div><dt>Hash SHA-256</dt><dd><code>${esc(signature.hash||d.hash||'—')}</code></dd></div><div><dt>Código de verificação</dt><dd><strong>${esc(d.verificationCode||'—')}</strong></dd></div>`:'<p class="rel-muted">Nenhuma assinatura registrada neste documento.</p>'}</dl><h4>Cronologia</h4><ol>${(d.audit||[]).map(event=>`<li>${event.on?fmt(event.on):'Sem data'} · ${esc(event.by||'')} · ${esc(event.action||'')} — ${esc(event.note||'')}</li>`).join('')||'<li>Sem eventos registrados.</li>'}</ol><p class="rel-muted">IP, fotografia e assinatura desenhada, isoladamente, não comprovam definitivamente a identidade. O EstetikSign não é certificado ICP-Brasil.</p></div>`)===false)return;
+ }
+ function verifyModal(){
+  if(ctx.modal('Verificar autenticidade — EstetikSign',`<form id="doc-verify-form"><p class="rel-muted">Informe o código único do documento (formato EST-XXXX-XXXX-XXXX). A verificação mostra apenas dados públicos de autenticidade — sem foto, sem dados clínicos, sem CPF completo e sem o conteúdo do documento.</p>${field('Código de verificação *',input('code','','text','required maxlength="20" placeholder="EST-0000-0000-0000"'))}<div class="rel-form-actions"><button class="btn primary">Verificar documento</button></div><div id="doc-verify-result"></div></form>`)===false)return;
+  const form=$('doc-verify-form');
+  form.onsubmit=async event=>{event.preventDefault();
+   const resultEl=$('doc-verify-result');resultEl.innerHTML='<p class="rel-muted">Verificando…</p>';
+   try{const result=await ctx.api('patient-document-verify&code='+encodeURIComponent(form.elements.code.value.trim().toUpperCase()));
+    resultEl.innerHTML=`<div class="doc-verify-result"><h4>Documento autêntico</h4><p><strong>${esc(result.title||'')}</strong> · ${esc(result.category?D.documentCategoryLabel(result.category):'')} · ${esc(result.status?D.documentStatusLabel(result.status):'')}</p><p>Signatário: ${esc(result.signatoryName||'')} · documento ${esc(result.maskedDocument||'')}</p><p>Modalidade: ${esc(result.modality?D.signatureModalityLabel(result.modality):'—')} · assinado em ${result.signedOn?fmt(result.signedOn):'—'}</p><p>Hash SHA-256: <code>${esc(result.hash||'')}</code></p></div>`;}
+   catch(error){resultEl.innerHTML=`<p class="rel-notice error">${esc(error.message||'Código não encontrado.')}</p>`;}};
+ }
+ function sessionNewModal(){
+  const signable=documents().filter(row=>D.DOCUMENT_SIGNABLE_STATUSES.includes(row.data.status)||row.data.status==='awaiting-signature');
+  if(!signable.length)return ctx.toast('Nenhum documento aguardando assinatura para incluir numa sessão.');
+  if(ctx.modal('Nova sessão de assinatura',`<form id="doc-session-form">${field('Título da sessão *',input('title','Sessão de assinatura — '+fmt(today()),'text','required maxlength="240"'))}${field('Modalidade *',`<select name="mode" required><option value="presential">Presencial — no dispositivo da clínica</option><option value="remote">Remota — link seguro</option></select>`)}<h4>Documentos da sessão</h4>${signable.map((row,index)=>`<label class="finance-check"><input type="checkbox" name="doc-${index}" checked> ${esc(row.data.title)} · ${esc(D.documentCategoryLabel(row.data.category))}</label>`).join('')}${field('Nome do signatário *',input('signatoryName',patientFields().name,'text','required maxlength="240"'))}${field('CPF ou documento *',input('signatoryDocument',patientFields().cpf,'text','required maxlength="60"'))}<div class="rel-form-actions"><button class="btn primary">Abrir sessão</button></div></form>`)===false)return;
+  const form=$('doc-session-form');
+  form.onsubmit=event=>{event.preventDefault();
+   const documentIds=signable.filter((row,index)=>form.elements['doc-'+index]?.checked).map(row=>row.id);
+   if(!documentIds.length)return ctx.toast('Escolha ao menos um documento para a sessão.');
+   const data={title:form.elements.title.value.trim(),mode:form.elements.mode.value,status:'open',documentIds,signatory:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role:'patient'},events:[{on:today(),by:'Equipe',action:'sessao-aberta',note:'Sessão de assinatura aberta com '+documentIds.length+' documento(s).'}]};
+   ctx.submit(form,'patient-chart-save',ctx.request(null,'signature-session',data),'Sessão de assinatura aberta.');};
+ }
+ function sessionOpenModal(row){
+  const d=row.data;
+  const docs=d.documentIds.map(id=>documents().find(item=>item.id===id)).filter(Boolean);
+  const allSigned=docs.length&&docs.every(item=>item.data.status==='signed');
+  if(ctx.modal('Sessão de assinatura — '+d.title,`<div>${docs.map(item=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(item.data.title)}</h4><p>${esc(D.documentCategoryLabel(item.data.category))}</p></div><div class="chart-record-actions">${docStatusChip(item)}</div></header><div class="chart-row-actions">${item.data.status==='signed'?`<button type="button" class="rel-link" data-doc-evidence="${esc(item.id)}">Relatório de evidências</button>`:`<button type="button" class="btn primary" data-doc-sign="${esc(item.id)}">Assinar presencial</button><button type="button" class="btn secondary" data-doc-remote="${esc(item.id)}">Enviar link remoto</button>`}</div></article>`).join('')||'<p class="rel-muted">Nenhum documento nesta sessão.</p>'}${allSigned?'<p class="rel-notice">Todos os documentos desta sessão foram assinados.</p>':''}<div class="rel-form-actions"><button type="button" class="btn secondary" data-doc-session-close="${esc(row.id)}" ${allSigned?'':'disabled'}>Concluir sessão</button></div></div>`)===false)return;
+ }
+ async function closeSession(row){
+  const data={...row.data,status:'completed',completedOn:today(),events:[...(row.data.events||[]),{on:today(),by:'Equipe',action:'sessao-concluida',note:'Sessão concluída; todos os documentos assinados.'}]};
+  await ctx.saved('patient-chart-save',{personId:person().id,id:row.id,version:row.version,kind:'signature-session',data,requestId:uuid()},'Sessão concluída.');
+  ctx.editor.close();ctx.setTab('documentos');
+ }
+ function newDocumentModal(){
+  if(!templates){loadTemplates().then(()=>newDocumentModal());return;}
+  if(ctx.modal('Novo documento',`<form id="doc-new-form">${field('Categoria *',`<select name="category" required>${options(D.DOCUMENT_CATEGORIES,'contract')}</select>`)}${field('Modelo *',`<select name="templateId" required id="doc-new-template"></select>`)}${field('Título *',input('title','','text','required maxlength="240"'))}<div class="rel-form-actions"><button class="btn primary">Criar rascunho</button></div></form>`)===false)return;
+  const form=$('doc-new-form');
+  const refreshTemplates=()=>{const rows=templateOptions(form.elements.category.value);form.elements.templateId.innerHTML=rows.map(template=>`<option value="${esc(template.id)}">${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')||'<option value="">Nenhum modelo nesta categoria</option>';const selected=(templates||[]).find(row=>row.id===form.elements.templateId.value);if(selected&&!form.elements.title.value)form.elements.title.value=selected.name;};
+  form.elements.category.addEventListener('change',()=>{form.elements.title.value='';refreshTemplates();});form.elements.templateId.addEventListener('change',()=>{form.elements.title.value='';refreshTemplates();});refreshTemplates();
+  form.onsubmit=event=>{event.preventDefault();
+   const category=form.elements.category.value;
+   if(category==='contract'){ctx.editor.close();contractModal();return;}
+   if(category==='anamnesis'){ctx.editor.close();anamnesisFillModal();return;}
+   if(category==='consent'){ctx.editor.close();consentModal();return;}
+   const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
+   if(!template)return ctx.toast('Escolha um modelo para criar o documento.');
+   const rendered=D.renderDocumentBody(template,{patient:patientFields(),clinic:CLINIC_DEFAULTS,contract:null,planning:null,ledger:null,today:today()});
+   const data={category,title:form.elements.title.value.trim(),templateId:template.id,templateVersion:template.version||null,status:'awaiting-review',body:rendered.body,fields:rendered.fields,clauses:(template.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),missingFields:rendered.missingFields,signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Equipe',action:'gerado',note:'Documento criado a partir do modelo '+template.name+'.'}]};
+   ctx.submit(form,'patient-chart-save',ctx.request(null,'patient-document',data),'Documento criado em rascunho. Revise antes de liberar para assinatura.');};
+ }
+ function render(){
+  if(!templates&&!templatesLoading)loadTemplates().then(()=>ctx.setTab('documentos'));
+  if(view.mode==='anamnesis')return anamnesisView();
+  if(view.mode==='templates')return templatesView();
+  if(view.mode==='authorizations')return authorizationsView();
+  if(view.mode==='signatures')return signaturesView();
+  return overviewView();
+ }
+ function bind(){
+  const form=$('doc-filter-form');
+  if(form)form.onsubmit=event=>{event.preventDefault();view={...view,category:form.elements.category.value,status:form.elements.status.value,query:form.elements.query.value.trim()};ctx.setTab('documentos');};
+ }
+ function handleClick(target){
+  const byAttr=(name)=>target.closest(`[data-doc-${name}]`);
+  const viewButton=byAttr('view');
+  if(viewButton){const mode=viewButton.getAttribute('data-doc-view');if(DOC_VIEWS.some(([id])=>id===mode))setView(mode);return true;}
+  const findDoc=(name)=>{const element=byAttr(name);if(!element)return null;return documents().find(row=>row.id===element.getAttribute('data-doc-'+name))||null;};
+  const viewDoc=findDoc('view-doc');if(viewDoc){viewDocumentModal(viewDoc);return true;}
+  const printDoc=findDoc('print');if(printDoc){printDocument(printDoc);return true;}
+  const editDoc=findDoc('edit');if(editDoc){editDocumentModal(editDoc);return true;}
+  const reviewDoc=findDoc('review');if(reviewDoc){reviewDocumentModal(reviewDoc);return true;}
+  const signDoc=findDoc('sign');if(signDoc){signModal(signDoc);return true;}
+  const remoteDoc=findDoc('remote');if(remoteDoc){remoteModal(remoteDoc);return true;}
+  const remoteSignDoc=findDoc('remote-sign');if(remoteSignDoc){remoteSignModal(remoteSignDoc);return true;}
+  const physicalDoc=findDoc('physical');if(physicalDoc){physicalModal(physicalDoc);return true;}
+  const evidenceDoc=findDoc('evidence');if(evidenceDoc){evidenceModal(evidenceDoc);return true;}
+  const addendumDoc=findDoc('addendum');if(addendumDoc){addendumModal(addendumDoc);return true;}
+  const historyDoc=findDoc('history');if(historyDoc){historyModal(historyDoc);return true;}
+  const archiveDoc=findDoc('archive');if(archiveDoc){archiveDocument(archiveDoc);return true;}
+  const sessionDoc=findDoc('session-open');if(sessionDoc){sessionOpenModal(sessionDoc);return true;}
+  if(byAttr('new')){newDocumentModal();return true;}
+  if(byAttr('new-consent')){consentModal();return true;}
+  if(byAttr('prepare')){prepareModal();return true;}
+  if(byAttr('anamnesis-fill')){anamnesisFillModal();return true;}
+  if(byAttr('anamnesis-review')){anamnesisReviewModal();return true;}
+  if(byAttr('auth-edit')){authEditorModal();return true;}
+  if(byAttr('auth-revoke')){authRevokeModal();return true;}
+  if(byAttr('session-new')){sessionNewModal();return true;}
+  if(byAttr('verify')){verifyModal();return true;}
+  if(byAttr('template-new')){templateEditorModal(null);return true;}
+  const previewTemplate=byAttr('template-preview');if(previewTemplate){const template=(templates||[]).find(row=>row.id===previewTemplate.getAttribute('data-doc-template-preview'));if(template)templatePreviewModal(template);return true;}
+  const editTemplate=byAttr('template-edit');if(editTemplate){const template=(templates||[]).find(row=>row.id===editTemplate.getAttribute('data-doc-template-edit'));if(template)templateEditorModal(template);return true;}
+  const duplicateTemplate=byAttr('template-duplicate');if(duplicateTemplate){const template=(templates||[]).find(row=>row.id===duplicateTemplate.getAttribute('data-doc-template-duplicate'));if(template)templateEditorModal({...template,id:undefined,name:template.name+' (cópia)',version:1});return true;}
+  const archiveTemplate=byAttr('template-archive');if(archiveTemplate){const template=(templates||[]).find(row=>row.id===archiveTemplate.getAttribute('data-doc-template-archive'));if(template)ctx.saved('document-template-save',{id:template.id,version:template.version,requestId:uuid(),data:{...template,active:false}},'Modelo arquivado.').then(async()=>{await loadTemplates(true);ctx.setTab('documentos');});return true;}
+  const restoreTemplate=byAttr('template-restore');if(restoreTemplate){const template=(templates||[]).find(row=>row.id===restoreTemplate.getAttribute('data-doc-template-restore'));if(template)ctx.saved('document-template-save',{id:template.id,version:template.version,requestId:uuid(),data:{...template,active:true}},'Modelo reativado.').then(async()=>{await loadTemplates(true);ctx.setTab('documentos');});return true;}
+  const closeSessionButton=byAttr('session-close');if(closeSessionButton){const session=sessions().find(row=>row.id===closeSessionButton.getAttribute('data-doc-session-close'));if(session)closeSession(session);return true;}
+  return false;
+ }
+ return {
+  render,bind,handleClick,
+  reset(){view={mode:'overview',category:'',status:'',query:''};templates=null;templatesError='';currentPad=null;currentSessionDocs=[];},
+  pendingItems,anamnesisAlerts,
+ };
+}};

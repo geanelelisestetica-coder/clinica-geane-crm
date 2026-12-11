@@ -163,7 +163,7 @@ const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchr
    A ordem dos scripts de cada pacote respeita as dependências lidas na
    instalação (ex.: receipt/finance antes de relationship; offer-editor
    antes de procedure-pricing; proposta e simulador antes da ficha). */
-const ASSET_VERSION='2026-12-10.10';
+const ASSET_VERSION='2026-12-10.11';
 const assetUrl=path=>path+'?v='+ASSET_VERSION;
 const loadedStyles=new Set(),loadedScripts=new Set(),loadingBundles=new Map();
 function loadStyle(path){
@@ -184,7 +184,7 @@ async function loadScript(path){
  loadedScripts.add(src);
  await import(src);
 }
-const relationshipBundle={scripts:['/session-progress-lib.js','/receipt-ui.js','/finance-ui.js','/patient-chart-financial.js','/offer-editor-ui.js','/procedure-pricing-ui.js','/proposal-ui.js','/botox-club-ui.js','/payment-simulator-ui.js','/patient-notes-ui.js','/patient-chart-ui.js','/relationship-ui.js'],styles:['/relationship.css','/patient-chart.css'],install(){if(!relationshipUI)relationshipUI=globalThis.GeaneRelationshipUI?.install(bridge)||null;patientChartReady=true;}};
+const relationshipBundle={scripts:['/session-progress-lib.js','/receipt-ui.js','/finance-ui.js','/patient-chart-financial.js','/offer-editor-ui.js','/procedure-pricing-ui.js','/proposal-ui.js','/botox-club-ui.js','/payment-simulator-ui.js','/patient-notes-ui.js','/documents-lib.js','/patient-chart-documents-ui.js','/patient-chart-ui.js','/relationship-ui.js'],styles:['/relationship.css','/patient-chart.css'],install(){if(!relationshipUI)relationshipUI=globalThis.GeaneRelationshipUI?.install(bridge)||null;patientChartReady=true;}};
 const dashboardBundle={scripts:['/avisos-lib.js','/clinic-metrics.js','/dashboard-ui.js'],styles:['/dashboard.css'],install(){if(!dashboardUI)dashboardUI=globalThis.GeaneDashboardUI?.install(bridge)||null;}};
 const gestaoBundle={scripts:['/avisos-lib.js','/clinic-metrics.js','/dashboard-ui.js','/receipt-ui.js','/payment-simulator-ui.js','/finance-ui.js','/pricing-lib.js','/pricing-ui.js'],styles:['/dashboard.css','/finance.css','/grade-clinica.css'],install(){if(!dashboardUI)dashboardUI=globalThis.GeaneDashboardUI?.install(bridge)||null;if(!financeUI)financeUI=globalThis.GeaneFinanceUI?.install(bridge)||null;if(!pricingUI)pricingUI=globalThis.GeanePricingUI?.install(bridge)||null;}};
 const avisosBundle={scripts:['/avisos-lib.js','/avisos-ui.js'],styles:['/grade-clinica.css'],install(){if(!avisosUI)avisosUI=globalThis.GeaneAvisosUI?.install(bridge)||null;}};
