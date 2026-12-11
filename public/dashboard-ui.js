@@ -299,7 +299,7 @@ globalThis.GeaneDashboardUI={install(B){
   else if(agendaMode==='month')body=monthGrid();
   else if(agendaMode==='list')body=listView();
   else body=timeGrid();
-  host.innerHTML=head+kpis+`<section class="grade-agenda-card" aria-label="Grade da agenda">${controls}${body}</section>${clinical?agendaWaitlist():''}<div class="grade-slot-modal hidden" id="grade-slot-modal" role="dialog" aria-modal="true" aria-labelledby="grade-slot-title"></div>`;
+  host.innerHTML=head+kpis+`<section class="grade-agenda-card" aria-label="Grade da agenda">${controls}${body}</section>${write?`<div class="grade-fab-wrap"><button type="button" class="grade-fab" data-agenda-new aria-haspopup="true" aria-expanded="${agendaMenu?'true':'false'}" aria-label="Novo na agenda">${icon('plus')}</button>${agendaMenu?agendaNewMenu():''}</div>`:''}${clinical?agendaWaitlist():''}<div class="grade-slot-modal hidden" id="grade-slot-modal" role="dialog" aria-modal="true" aria-labelledby="grade-slot-title"></div>`;
  }
  function agendaNewMenu(){
   const on=agendaMenu?.on||agendaOn,time=agendaMenu?.time||'';
@@ -320,6 +320,7 @@ globalThis.GeaneDashboardUI={install(B){
    <label class="grade-filter-check"><input type="checkbox" data-agenda-filter-check="showProfessional"${agendaFilters.showProfessional?' checked':''}> Compromissos profissionais</label>
    <label class="grade-filter-check"><input type="checkbox" data-agenda-filter-check="showBlocks"${agendaFilters.showBlocks?' checked':''}> Bloqueios</label>
    <button type="button" class="btn secondary" data-agenda-filters-clear>Limpar filtros</button>
+   <div class="grade-filters-foot"><button type="button" class="btn secondary" data-agenda-settings-link>${icon('settings')}Configurar agenda</button></div>
   </div>`;
  }
  function agendaWaitlist(){
@@ -334,7 +335,7 @@ globalThis.GeaneDashboardUI={install(B){
   const today=dayKey();
   const weekdays=['dom','seg','ter','qua','qui','sex','sáb'];
   const settings=agendaSettings();
-  const headCells=days.map(on=>{const date=new Date(on+'T12:00:00Z'),isToday=on===today;const allDay=rows.filter(row=>row.on===on&&row.allDay);const holiday=settings.holidays.includes(on);return `<div class="grade-day-head${isToday?' grade-today-col':''}"><span class="grade-day-num">${date.getUTCDate()}</span><span class="grade-day-week">${weekdays[date.getUTCDay()]}</span>${isToday?'<span class="grade-today-seal">Hoje</span>':''}${holiday?'<span class="grade-holiday-seal">Feriado</span>':''}${allDay.map(row=>`<button type="button" class="grade-allday-chip" data-grade-tone="${G.eventTone(row)}" data-grade-slot="${esc(row.id)}">${icon('calendar')}<span>${esc(row.title)}</span>${row.endOn&&row.endOn!==on?`<span>até ${esc(row.endOn)}</span>`:''}</button>`).join('')}</div>`;}).join('');
+  const headCells=days.map(on=>{const date=new Date(on+'T12:00:00Z'),isToday=on===today;const allDay=rows.filter(row=>row.on===on&&row.allDay);const holiday=settings.holidays.includes(on);return `<div class="grade-day-head${isToday?' grade-today-col':''}"><span class="grade-day-num">${date.getUTCDate()}</span><span class="grade-day-initial">${weekdays[date.getUTCDay()][0]}</span><span class="grade-day-week">${weekdays[date.getUTCDay()]}</span>${isToday?'<span class="grade-today-seal">Hoje</span>':''}${holiday?'<span class="grade-holiday-seal">Feriado</span>':''}${allDay.map(row=>`<button type="button" class="grade-allday-chip" data-grade-tone="${G.eventTone(row)}" data-grade-slot="${esc(row.id)}">${icon('calendar')}<span>${esc(row.title)}</span>${row.endOn&&row.endOn!==on?`<span>até ${esc(row.endOn)}</span>`:''}</button>`).join('')}</div>`;}).join('');
   const hourLabels=Array.from({length:9},(_,index)=>{const hour=9+index;return `<span class="grade-hour-label" data-hour="${hour}">${String(hour).padStart(2,'0')}:00</span>`;}).join('')+`<span class="grade-hour-label grade-hour-end" data-hour="18">18:00</span>`;
   const slotTime=index=>{const minutes=540+index*30;return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');};
   const cols=days.map(on=>{
@@ -373,7 +374,7 @@ globalThis.GeaneDashboardUI={install(B){
   return `<ul class="grade-list">${rows.map(row=>{const tone=G?G.eventTone(row):'scheduled',label=row.kind==='appointment'?(agendaStatus[row.status]||'A conferir'):G.eventToneLabel(row);return `<li><button type="button" class="grade-list-row" data-grade-slot="${esc(row.id)}"><span class="grade-list-date">${esc(G?G.intervalLabel('day',row.on):row.on)}</span><span class="grade-list-time">${esc(row.time||'Dia todo')}</span><span class="grade-list-main"><strong>${esc(row.patient||row.title)}</strong><small>${esc(row.title)}</small></span><span class="grade-event-seal" data-grade-tone="${tone}">${esc(label)}</span></button></li>`;}).join('')}</ul>`;
  }
  function agendaRefresh(){return loadClinical(true).then(()=>{if(active&&screen==='agenda')paintAgenda();}).catch(()=>{if(active&&screen==='agenda')paintAgenda();});}
- function closeAgendaMenu(){agendaMenu=null;document.querySelector('.grade-new-menu')?.remove();}
+ function closeAgendaMenu(){agendaMenu=null;document.querySelectorAll('.grade-new-menu').forEach(el=>el.remove());}
  function openSlotModal(rowId){
   closeAgendaMenu();
   const modal=$('grade-slot-modal'),row=agendaRowsById[rowId];

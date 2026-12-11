@@ -188,6 +188,7 @@ body[data-gestao-tab="precificacao"] #priority-dashboard,body[data-gestao-tab="p
 .grade-day-head{padding:10px 12px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
 .grade-day-num{font-size:18px;font-weight:700;color:var(--ink)}
 .grade-day-week{font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.grade-day-initial{display:none}
 .grade-today-seal{align-self:flex-start;margin-top:4px;padding:2px 8px;border-radius:99px;background:#153a51;color:#fff;font-size:11px;font-weight:700}
 .grade-today-col{background:#e7f1fb}
 .grade-grid-body{position:relative}
@@ -468,6 +469,7 @@ body.luxury-dark .avisos-item[data-severity="info"] .avisos-severity{background:
 .grade-new-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;padding:10px 12px;border-radius:8px;font-size:14px;color:var(--ink);cursor:pointer;text-align:left}
 .grade-new-item:hover{background:#f2f6fa}
 .grade-new-item svg{width:18px;height:18px;color:#007b6d;flex-shrink:0}
+.grade-fab-wrap{display:none}
 .grade-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
 .grade-kpi{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:14px 16px;display:grid;gap:2px}
 .grade-kpi strong{font-size:26px;line-height:1.1;color:var(--ink)}
@@ -589,6 +591,7 @@ body.luxury-dark .grade-seal-soft{background:#2a3352!important;color:#cfc9b8!imp
 body.luxury-dark .grade-form-conflict{background:#3d2230;color:#e59aab;border-color:#5c3040}
 body.luxury-dark .grade-form-result{background:#0f2e2a;color:#a8dcc9;border-color:#1d4a42}
 body.luxury-dark .grade-month-title{color:#b9b3a4}
+body.luxury-dark .grade-fab{box-shadow:0 10px 24px rgba(0,0,0,.5)}
 
 @media(max-width:900px){
   .grade-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -601,4 +604,49 @@ body.luxury-dark .grade-month-title{color:#b9b3a4}
   .grade-new-menu{left:0;right:auto;min-width:min(320px,calc(100vw - 64px))}
   .grade-waitlist li{flex-direction:column;align-items:flex-start}
   .grade-filters label{min-width:0;width:100%}
+  /* Agenda compacta no celular (Geane, 11/12/2026): a grade ocupa a tela
+     toda — some o cabeçalho, os KPIs, o seletor Mês/Lista, o input de data
+     e a legenda; o "+" vira botão flutuante dourado. Desktop não muda. */
+  .grade-agenda-head{display:none}
+  .grade-kpis{display:none}
+  .grade-agenda-card{padding:12px 10px}
+  .routine-agenda-controls{gap:8px;padding-bottom:10px;margin-bottom:10px}
+  .routine-agenda-date #routine-agenda-date{display:none}
+  .routine-segments button[data-agenda-mode="month"],.routine-segments button[data-agenda-mode="list"]{display:none}
+  .grade-grid{min-width:0}
+  .grade-grid-head,.grade-grid-body{grid-template-columns:34px repeat(var(--grade-days,1),minmax(0,1fr))}
+  .grade-grid-corner{display:none}
+  .grade-day-head{padding:6px 2px;align-items:center;text-align:center}
+  .grade-day-week{display:none}
+  .grade-day-initial{display:block;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+  .grade-day-num{font-size:14px}
+  .grade-grid[data-grade-days="7"] .grade-today-col .grade-day-num{background:#D4AF72;color:#fff;border-radius:50%;width:24px;height:24px;display:inline-grid;place-items:center}
+  .grade-grid[data-grade-days="7"] .grade-today-seal,.grade-grid[data-grade-days="7"] .grade-holiday-seal{display:none}
+  .grade-grid[data-grade-days="7"] .grade-allday-chip{justify-content:center;padding:2px 4px}
+  .grade-grid[data-grade-days="7"] .grade-allday-chip span{display:none}
+  .grade-event-sub,.grade-event-end,.grade-event-visit{display:none}
+  /* No celular os eventos caem na 2ª coluna implícita da grade do dia
+     (os botões de horário ocupam a 1ª): na semana a coluna tem ~44px e
+     o evento ficava com ~19px, ilegível. Uma coluna só, com horários e
+     eventos explicitamente nela, faz o evento cobrir a grade toda, por
+     cima do horário vazio (z-index maior). */
+  .grade-day-col{grid-template-columns:minmax(0,1fr)}
+  .grade-day-col .grade-slot-open,.grade-day-col .grade-event,.grade-day-col .grade-ghost{grid-column:1}
+  .grade-grid[data-grade-days="7"] .grade-event{padding:4px 3px;font-size:11px}
+  .grade-grid[data-grade-days="7"] .grade-event-line{display:block}
+  .grade-grid[data-grade-days="7"] .grade-event-line strong{display:block}
+  .grade-grid[data-grade-days="7"] .grade-event-line>span{display:block}
+  /* O empilhamento acima tem especificidade maior que o esconde-sub/fim,
+     então é preciso re-esconder aqui, depois dele, na semana. */
+  .grade-grid[data-grade-days="7"] .grade-event-line.grade-event-sub,
+  .grade-grid[data-grade-days="7"] .grade-event-line .grade-event-end,
+  .grade-grid[data-grade-days="7"] .grade-event-visit{display:none}
+  /* Evento de 30 min (1 slot = 28px) não cabe com 2 linhas empilhadas:
+     na semana ele mostra só a hora; o nome fica no detalhe ao tocar. */
+  .grade-grid[data-grade-days="7"] .grade-event-compact .grade-event-line>span:last-child{display:none}
+  .grade-agenda-legend{display:none}
+  .grade-fab-wrap{display:block;position:fixed;right:16px;bottom:20px;z-index:50}
+  .grade-fab{width:56px;height:56px;border-radius:50%;border:0;background:linear-gradient(135deg,#E3C98F,#D4AF72 55%,#B8934A);color:#fff;box-shadow:0 10px 24px rgba(58,50,48,.35);display:grid;place-items:center;cursor:pointer}
+  .grade-fab svg{width:26px;height:26px}
+  .grade-fab-wrap .grade-new-menu{top:auto;bottom:calc(100% + 10px);right:0;left:auto}
 }
