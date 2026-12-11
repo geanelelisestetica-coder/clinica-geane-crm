@@ -13,7 +13,7 @@ names.push('lib/botox-club.js','public/botox-club-ui.js');
 names.push('public/compact-layout.css');
 names.push('public/refined.css','public/density.css');
 names.push('lib/campaign-engine.js','lib/campaign-repository.js','public/campaign-ui.js','public/campaign.css','public/campaign-queue.html');
-names.push('lib/relationship-offers.js','lib/patient-deduplication.js','lib/payment-settings.js','lib/patient-chart-contract-payment.js','lib/clinic-settings.js','lib/clinic-settings-repository.js','public/settings-ui.js','public/settings.css','public/payment-simulator-ui.js');
+names.push('lib/relationship-offers.js','lib/patient-deduplication.js','lib/payment-settings.js','lib/patient-chart-contract-payment.js','lib/clinic-settings.js','lib/clinic-settings-repository.js','lib/document-templates-repository.js','public/settings-ui.js','public/settings.css','public/payment-simulator-ui.js');
 names.push('lib/display-content.js','lib/finance-context.js','lib/offer-pricing.js','lib/proposals.js','public/offer-editor-ui.js','public/proposal-ui.js');
 names.push('lib/crm-stages.js','lib/imported-offer-matching.js','lib/contract-control.js');
 names.push('lib/contract-settlements.js');

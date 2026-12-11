@@ -106,3 +106,13 @@ body.dense-workspace .settings-error,body.dense-workspace .settings-notice{font-
 /* Botao primario azul-marinho (paleta da clinica). */
 .clinic-settings-section .btn.primary,.clinic-settings-editor .btn.primary{background:var(--navy,#3A3230);border-color:var(--navy,#3A3230);color:#fff}
 .clinic-settings-section .btn.primary,.clinic-settings-editor .btn.primary:hover{background:#2A2320;border-color:#2A2320}
+
+/* Modelos de documentos (Configurações → Documentos): linhas do construtor de anamnese e das cláusulas. */
+.settings-clause-row,.settings-question-row{border:1px solid var(--line,#E9DDD1);border-radius:10px;padding:12px;display:grid;gap:10px;background:var(--surface,#fff);margin-bottom:10px}
+.settings-clause-fields,.settings-question-fields{display:grid;gap:10px}
+.settings-question-actions{display:flex;gap:6px;flex-wrap:wrap}
+[data-template-questions-list]>.settings-empty{margin:0}
+@media(max-width:600px){.settings-question-row,.settings-clause-row{padding:10px}}
+
+/* Modelos de documentos (Configurações → Documentos): título da área. */
+.clinic-settings-section h2.settings-section-title{font-size:18px;font-weight:600;line-height:1.5;margin:0}

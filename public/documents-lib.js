@@ -594,6 +594,47 @@ function validateDocumentAction(action,body){
  fail('Operação de documentos não encontrada.',404);
 }
 
+// §5 — modelos padrão da clínica, fonte única da verdade: os 7 modelos
+// embutidos (contrato, 2 termos, autorização, 2 orientações) + as 3
+// anamneses (geral, capilar e corporal — Geane, 11/12/2026). Ids estáveis
+// para os documentos já gerados continuarem vinculados ao modelo. A
+// lista de modelos salvos (personalizados ou edições dos padrão) vive no
+// repositório de modelos; aqui ficam só os padrões, usados como base.
+const DEFAULT_DOCUMENT_TEMPLATES=[
+ {id:'tpl-contract',version:1,name:'Contrato de prestação de serviços estéticos',category:'contract',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Contrato de prestação de serviços estéticos\n\nContratante: {{name}} ({{document}}), doravante PACIENTE.\nContratada: {{clinicTradeName}} — {{clinicName}}, doravante CLÍNICA.\n\nServiços contratados: {{contractedItems}}.\nValor total: {{total}}.\nForma de pagamento: {{paymentMethod}}.\nParcelamento: {{installments}} parcelas de {{installmentAmount}}.\nPrazo de execução: até {{executionDeadline}}.\n\nO presente contrato registra os serviços efetivamente contratados nesta etapa. Serviços planejados e não contratados ({{notContractedItems}}) podem ser contratados depois, sem obrigação.',clauses:[{id:'c1',title:'Objeto',text:'Prestação dos serviços estéticos contratados, conforme o planejamento clínico aprovado.',optional:false},{id:'c2',title:'Prazo de execução',text:'Os serviços serão executados dentro do prazo de execução registrado, salvo reagendamento combinado.',optional:false},{id:'c3',title:'Cancelamento',text:'O cancelamento segue as condições combinadas na contratação, com registro por escrito.',optional:false},{id:'c4',title:'Substituição e transferência',text:'A substituição de procedimentos ou a transferência para outra pessoa segue avaliação clínica e registro por escrito.',optional:true},{id:'c5',title:'Obrigações da paciente',text:'Comparecer aos agendamentos, seguir as orientações pré e pós-procedimento e informar alterações de saúde.',optional:false}],questions:[],procedureKeys:[],active:true},
+ {id:'tpl-consent-filler',version:1,name:'Termo de consentimento — Preenchimento com ácido hialurônico',category:'consent',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Termo de consentimento informado\n\nEu, {{name}}, declaro que recebi as informações sobre o preenchimento com ácido hialurônico, incluindo benefícios, riscos, cuidados pré e pós-procedimento e alternativas. Autorizo a realização do procedimento conforme o planejamento clínico.',clauses:[{id:'c1',title:'Riscos e cuidados',text:'Inchaço, hematoma e sensibilidade local são comuns e transitórios. Seguir as orientações pós-procedimento reduz os riscos.',optional:false}],questions:[],procedureKeys:['filler'],active:true},
+ {id:'tpl-consent-botox',version:1,name:'Termo de consentimento — Botox',category:'consent',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Termo de consentimento informado\n\nEu, {{name}}, declaro que recebi as informações sobre a aplicação de toxina botulínica (Botox), incluindo benefícios, riscos, cuidados pré e pós-procedimento e alternativas. Autorizo a realização do procedimento conforme o planejamento clínico.',clauses:[{id:'c1',title:'Riscos e cuidados',text:'Dor leve no local, hematoma e assimetria temporária são possíveis. O efeito é temporário e a duração varia por pessoa.',optional:false}],questions:[],procedureKeys:['botox'],active:true},
+ {id:'tpl-anamnesis-geral',version:1,name:'Anamnese geral',category:'anamnesis',description:'Avaliação inicial da paciente, para qualquer procedimento.',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Anamnese geral da paciente {{name}}.',clauses:[],questions:[
+  {id:'q1',text:'Você tem alguma alergia conhecida (medicamentos, látex, alimentos)?',type:'open',required:true},
+  {id:'q2',text:'Você usa algum medicamento atualmente?',type:'open',required:true},
+  {id:'q3',text:'Já teve alguma intercorrência em procedimentos estéticos anteriores?',type:'yes-no',required:false},
+  {id:'q4',text:'Descreva a intercorrência, se houver.',type:'open',required:false,dependsOn:{questionId:'q3',value:'Sim'}},
+  {id:'q5',text:'Você tem alguma condição de saúde que a clínica deva conhecer (ex.: hipertensão, diabetes, gestação)?',type:'open',required:false},
+  {id:'q6',text:'Você está gestante ou amamentando?',type:'yes-no',required:false}],procedureKeys:[],active:true},
+ {id:'tpl-anamnesis-capilar',version:1,name:'Anamnese capilar',category:'anamnesis',description:'Avaliação antes de procedimentos capilares.',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Anamnese capilar da paciente {{name}}.',clauses:[],questions:[
+  {id:'q1',text:'Você já fez algum procedimento capilar antes?',type:'choice',options:['Não','Transplante capilar','Micropigmentação','Química / progressiva','Outro'],required:false},
+  {id:'q2',text:'Como você descreve seu couro cabeludo hoje?',type:'choice',options:['Normal','Oleoso','Seco','Sensível','Com descamação'],required:true},
+  {id:'q3',text:'Você percebe queda de cabelo?',type:'yes-no',required:true},
+  {id:'q4',text:'Há quanto tempo percebe a queda?',type:'choice',options:['Menos de 3 meses','De 3 a 6 meses','De 6 meses a 1 ano','Mais de 1 ano'],required:false,dependsOn:{questionId:'q3',value:'Sim'}},
+  {id:'q5',text:'Você usa algum produto ou medicamento para o cabelo ou couro cabeludo? Qual?',type:'open',required:false},
+  {id:'q6',text:'Você tem alguma alergia a produtos capilares (tintura, shampoo, cosméticos)?',type:'open',required:true},
+  {id:'q7',text:'Você está gestante ou amamentando?',type:'yes-no',required:false}],procedureKeys:[],active:true},
+ {id:'tpl-anamnesis-corporal',version:1,name:'Anamnese corporal',category:'anamnesis',description:'Avaliação antes de procedimentos corporais.',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Anamnese corporal da paciente {{name}}.',clauses:[],questions:[
+  {id:'q1',text:'Você tem alguma alergia conhecida (medicamentos, látex, alimentos)?',type:'open',required:true},
+  {id:'q2',text:'Você usa algum medicamento atualmente?',type:'open',required:true},
+  {id:'q3',text:'Você já fez algum procedimento corporal antes?',type:'choice',options:['Não','Lipo enzimática','Drenagem linfática','Massagem modeladora','Outro'],required:false},
+  {id:'q4',text:'Qual região do corpo você quer tratar?',type:'multi',options:['Abdômen','Flancos','Costas','Braços','Pernas','Glúteos'],required:true},
+  {id:'q5',text:'Você tem alguma condição de saúde que a clínica deva conhecer (ex.: hipertensão, diabetes, gestação)?',type:'open',required:false},
+  {id:'q6',text:'Você está gestante ou amamentando?',type:'yes-no',required:false},
+  {id:'q7',text:'Você pratica atividade física?',type:'choice',options:['Não','1 a 2 vezes por semana','3 vezes ou mais por semana'],required:false}],procedureKeys:[],active:true},
+ {id:'tpl-image-authorization',version:1,name:'Autorização de uso de imagem',category:'image-authorization',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Autorização de uso de imagem\n\nEu, {{name}}, autorizo o uso da minha imagem conforme as finalidades registradas nesta autorização, podendo revogá-la a qualquer momento.',clauses:[],questions:[],procedureKeys:[],active:true},
+ {id:'tpl-pre-guidance-botox',version:1,name:'Orientações pré-procedimento — Botox',category:'pre-guidance',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Orientações pré-procedimento — Botox\n\nEvite anti-inflamatórios e álcool nas 24 horas anteriores. Informe o uso de medicamentos. Chegue com a pele limpa, sem maquiagem na região.',clauses:[],questions:[],procedureKeys:[],active:true},
+ {id:'tpl-post-guidance-botox',version:1,name:'Orientações pós-procedimento — Botox',category:'post-guidance',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Orientações pós-procedimento — Botox\n\nNão deite nas 4 horas seguintes. Evite massagem na região por 24 horas. Atividade física leve após 24 horas.',clauses:[],questions:[],procedureKeys:[],active:true},
+];
+function defaultDocumentTemplates(){
+ return DEFAULT_DOCUMENT_TEMPLATES.map(row=>({...validateDocumentTemplate(row),id:row.id,version:row.version}));
+}
+
   globalThis.GeaneDocumentsLib = {
     // Internos, usados pelo lib Node (hash, assinatura, link remoto).
     own,
@@ -632,6 +673,7 @@ function validateDocumentAction(action,body){
     resolveDocumentFields,
     renderDocumentBody,
     validateDocumentTemplate,
+    defaultDocumentTemplates,
     buildContractDocument,
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,

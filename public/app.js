@@ -163,7 +163,7 @@ const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchr
    A ordem dos scripts de cada pacote respeita as dependências lidas na
    instalação (ex.: receipt/finance antes de relationship; offer-editor
    antes de procedure-pricing; proposta e simulador antes da ficha). */
-const ASSET_VERSION='2026-12-10.12';
+const ASSET_VERSION='2026-12-10.13';
 const assetUrl=path=>path+'?v='+ASSET_VERSION;
 const loadedStyles=new Set(),loadedScripts=new Set(),loadingBundles=new Map();
 function loadStyle(path){
@@ -202,7 +202,7 @@ const viewBundles={
  'relationship-clubs':relationshipBundle,
  finance:{scripts:['/receipt-ui.js','/payment-simulator-ui.js','/finance-ui.js'],styles:['/finance.css'],install(){if(!financeUI)financeUI=globalThis.GeaneFinanceUI?.install(bridge)||null;}},
  campaigns:{scripts:['/campaign-ui.js'],styles:['/campaign.css'],install(){if(!campaignUI)campaignUI=globalThis.GeaneCampaignUI?.install(bridge)||null;}},
- settings:{scripts:['/receipt-ui.js','/payment-simulator-ui.js','/finance-ui.js','/settings-ui.js'],styles:['/settings.css'],install(){if(!settingsUI)settingsUI=globalThis.GeaneSettingsUI?.install(bridge)||null;}},
+ settings:{scripts:['/receipt-ui.js','/payment-simulator-ui.js','/finance-ui.js','/documents-lib.js','/settings-ui.js'],styles:['/settings.css'],install(){if(!settingsUI)settingsUI=globalThis.GeaneSettingsUI?.install(bridge)||null;}},
 };
 function ensureViewLoaded(route){
  const bundle=viewBundles[routeFor(route)];

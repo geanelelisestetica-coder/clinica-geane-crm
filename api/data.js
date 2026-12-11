@@ -15,6 +15,7 @@ import {patientChartRoute} from '../lib/patient-chart.js';
 import {campaignRoute} from '../lib/campaign-repository.js';
 import {dataStoreFingerprint} from '../lib/data-store.js';
 import {readClinicProcedurePricing,clinicSettingsRoute} from '../lib/clinic-settings-repository.js';
+import {documentTemplatesRoute} from '../lib/document-templates-repository.js';
 import {analyticsRoute} from '../lib/analytics-route.js';
 const sql=()=>database(process.env.DATABASE_URL);
 const json=(body,status=200)=>Response.json(displayClinicPayload(body),{status,headers:{'Cache-Control':'no-store'}});
@@ -54,6 +55,10 @@ export default {async fetch(request){const url=new URL(request.url),requested=ur
  if(action.startsWith('finance-')){const result=await financeRoute(db,action,request,url,session);return result instanceof Response?result:json(result);}
  if(action.startsWith('campaign-')){const result=await campaignRoute(db,action,request,url,session);return result instanceof Response?result:json(result);}
  if(action==='patient-chart'||action.startsWith('patient-chart-')){const result=await patientChartRoute(db,action,request,url,session);return result instanceof Response?result:json(restrictClinicalData(result,session.user.role));}
+ // Modelos de documentos (Configurações → Documentos, Geane 11/12/2026):
+ // a rota nova vem ANTES do ramo do hotfix abaixo, porque ele casa
+ // action.startsWith('document-') e engoliria document-templates/save.
+ if(action==='document-templates'||action==='document-template-save'){const result=await documentTemplatesRoute(db,action,request,url,session);return result instanceof Response?result:json(result);}
  // Hotfix Documentos + EstetikSign (11/12/2026): as ações de documentos
  // (assinar, link remoto, assinatura física, termo aditivo, verificação
  // e modelos) vivem em patientChartRoute — o despachante não as conhecia

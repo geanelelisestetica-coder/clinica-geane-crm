@@ -419,7 +419,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    let normalized;
    try{normalized=D.validateDocumentTemplate(data);}
    catch(error){return ctx.toast(error.message);}
-   await ctx.saved('document-template-save',{id:isNew?undefined:base.id,version:isNew?0:base.version,requestId:uuid(),data:{...normalized,version:data.version}},isNew?'Modelo criado.':'Modelo atualizado para a versão '+data.version+'. Documentos já emitidos não mudam.');
+   await ctx.saved('document-template-save',{id:isNew?uuid():base.id,version:isNew?0:base.version,requestId:uuid(),data:{...normalized,version:data.version}},isNew?'Modelo criado.':'Modelo atualizado para a versão '+data.version+'. Documentos já emitidos não mudam.');
    ctx.editor.close();await loadTemplates(true);ctx.setTab('documentos');};
  }
 
