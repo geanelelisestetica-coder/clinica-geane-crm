@@ -11,7 +11,7 @@
 /* ---- Paleta do protótipo (claro) ---- */
 :root{
  --bg:#f2f6fa; --paper:#fff; --ink:#152740; --muted:#7b8da0; --line:#dce6ed;
- --brand:#153a51; --brand-deep:#0e2a3f; --brand-focus:#384b7d; --brand-soft:#e1edf8;
+ --brand:#153a51; --brand-deep:#0e2a3f; --brand-focus:#A98548; --brand-soft:#e1edf8;
  --navy:#153a51; --navy-deep:#0e2a3f; --navy-soft:#e1edf8;
  --success:#125c50; --success-bg:#dff6ef;
  --warning:#794106; --warning-bg:#fff0de;
@@ -358,7 +358,7 @@ body.grade-drawer-open{overflow:hidden}
 .avisos-severity{flex-shrink:0;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px}
 .avisos-item[data-severity="alta"] .avisos-severity{background:#faeaf0;color:#8a2d47}
 .avisos-item[data-severity="media"] .avisos-severity{background:#faf0dc;color:#734805}
-.avisos-item[data-severity="info"] .avisos-severity{background:#edf0f6;color:#273454}
+.avisos-item[data-severity="info"] .avisos-severity{background:#F7EFDD;color:#3A3230}
 
 /* Agenda: o horário ("Sem horário") não pode quebrar no meio da palavra. */
 .routine-agenda-row>span:first-child{white-space:nowrap}

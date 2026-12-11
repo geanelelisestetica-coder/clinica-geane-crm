@@ -1,9 +1,9 @@
 /* Clinic visual system. Existing components inherit the same palette and type. */
 body.dense-workspace {
-  --brand: #273454;
-  --brand-deep: #1e2944;
-  --brand-focus: #384b7d;
-  --brand-soft: #edf0f6;
+  --brand: #3A3230;
+  --brand-deep: #2A2320;
+  --brand-focus: #A98548;
+  --brand-soft: #F7EFDD;
   --success: #245c47;
   --success-bg: #e9f4ed;
   --warning: #734805;
@@ -11,14 +11,14 @@ body.dense-workspace {
   --danger: #8a2d47;
   --danger-bg: #faeaf0;
   --navy: var(--brand);
-  --blush: #f1e7e5;
+  --blush: #F7EFDD;
   --surface: #fff;
-  --surface-muted: #f6f7fa;
+  --surface-muted: #F9F6F2;
   --bg: var(--surface-muted);
   --paper: var(--surface);
   --ink: var(--navy);
-  --muted: #536078;
-  --line: #dce0e7;
+  --muted: #8F8883;
+  --line: #E9DDD1;
   --routine-ink: var(--ink);
   --routine-muted: var(--muted);
   --routine-line: var(--line);
@@ -30,11 +30,11 @@ body.dense-workspace {
   --routine-warning-bg: var(--warning-bg);
   --routine-danger: var(--danger);
   --routine-danger-bg: var(--danger-bg);
-  --routine-neutral-bg: #eef1f6;
+  --routine-neutral-bg: #F6F0E9;
   --routine-space: 16px;
   --routine-radius: 12px;
   --routine-control: 40px;
-  --sans: 'Manrope', 'Segoe UI', sans-serif;
+  --sans: 'Montserrat', 'Segoe UI', sans-serif;
   font: 14px/1.5 var(--sans);
 }
 
@@ -53,7 +53,7 @@ body.dense-workspace .sidebar .nav-item.active::before {
 .dense-workspace .main #home-title,
 .dense-workspace .routine-heading h1,
 .dense-workspace .settings-heading h1 {
-  font: 750 clamp(25px, 3vw, 34px)/1.2 var(--sans, Manrope, system-ui, sans-serif);
+  font: 750 clamp(25px, 3vw, 34px)/1.2 var(--sans, 'Montserrat', system-ui, sans-serif);
   letter-spacing: -.025em;
   color: var(--routine-ink);
 }
@@ -152,7 +152,7 @@ body.dense-workspace .sidebar .nav-item.active::before {
 .dense-workspace .routine-day-cash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .routine-day-cash button { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--routine-line); border-radius: 7px; background: white; color: var(--routine-ink); text-align: left; cursor: pointer; }
 .routine-day-cash button:hover { background: var(--routine-soft); }
-.dense-workspace .routine-day-cash button strong { font: 750 15px/1.35 var(--sans, Manrope, system-ui, sans-serif); overflow-wrap: anywhere; }
+.dense-workspace .routine-day-cash button strong { font: 750 15px/1.35 var(--sans, 'Montserrat', system-ui, sans-serif); overflow-wrap: anywhere; }
 
 .routine-context-nav, .routine-segments { display: flex; flex-wrap: wrap; gap: 4px; }
 .routine-context-nav { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--routine-line); }

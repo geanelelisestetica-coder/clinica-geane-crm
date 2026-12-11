@@ -61,13 +61,15 @@ globalThis.GeaneDashboardUI={install(B){
  function dayKey(){return clinical?.today||state().workflow?.today||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
  function ensureFrame(){
   if(section.children.length)return;
-  section.innerHTML=`<div id="routine-today"><header class="pearl-overview"><div><h1 id="home-title">Meu dia</h1><p id="dashboard-date"></p></div><div class="dashboard-env" role="group" aria-label="Ambiente"><button type="button" data-env="sistema" aria-pressed="${prefs.env==='sistema'}">Sistema</button><button type="button" data-env="gestao" aria-pressed="${prefs.env==='gestao'}">Gestão</button><button type="button" data-env="crm" aria-pressed="${prefs.env==='crm'}">CRM</button></div><button type="button" class="btn secondary" data-theme-toggle>${prefs.theme==='luxury-dark'?'Tema claro':'Tema escuro'}</button><button type="button" class="btn secondary" data-view="metrics">Métricas</button><button type="button" class="btn primary" data-workspace-schedule>${icon('plus')}Novo agendamento</button></header><section class="grade-hero" id="grade-hero" aria-label="Próximo atendimento"></section><section class="day-panel day-counters-panel" id="day-counters-panel" aria-label="Contadores do dia"></section><section class="day-panel hidden" id="day-drill-panel" aria-label="Lista do contador"></section><div class="day-layout"><div class="routine-day-stack"><section class="day-panel routine-agenda" id="day-agenda-panel" aria-label="Agenda de hoje"></section><section class="day-panel" id="day-finance-panel" aria-label="Financeiro do dia"></section></div><div class="routine-day-stack"><section class="day-panel day-contact-panel" id="day-contact-panel" aria-label="Contatos prioritários do dia"></section><section class="day-panel" id="day-next-panel" aria-label="Próximos acompanhamentos"></section></div></div><div id="day-metrics" class="day-metrics" aria-label="Indicadores da clínica"></div><section class="day-panel" id="day-drafts-panel" aria-label="Rascunhos genéricos"></section></div><div id="routine-agenda" class="hidden"></div><div id="routine-metrics" class="hidden"></div>`;
+  section.innerHTML=`<div id="routine-today"><header class="eh-home-head"><div><h1 id="home-title">Olá, Geane!</h1><p class="eh-home-sub">Conectada à sua clínica, todos os dias.</p><p class="eh-home-date" id="dashboard-date"></p></div></header><section class="eh-kpis" id="eh-kpis" aria-label="Indicadores de hoje"></section><div class="eh-home-row"><section class="day-panel eh-agenda-card" id="day-agenda-panel" aria-label="Agenda de hoje"></section><section class="day-panel eh-attention-card" id="eh-attention-panel" aria-label="Precisa da sua atenção"></section></div><section class="day-panel eh-mgmt-card" id="eh-mgmt-panel" aria-label="Resumo da gestão"></section></div><div id="routine-agenda" class="hidden"></div><div id="routine-metrics" class="hidden"></div>`;
   applyEnvTheme();
   section.addEventListener('click',event=>{
    // ---- Frente C: drill-down (painel em linha, sem modal), ambientes,
    // tema, favoritos, rascunhos e IA analítica ----
    const drillBtn=event.target.closest('[data-drill]');
    if(drillBtn){drill=drillBtn.dataset.drill;paintMetrics();return;}
+   const mgmtBtn=event.target.closest('[data-mgmt-period]');
+   if(mgmtBtn){mgmtPeriod=mgmtBtn.dataset.mgmtPeriod;paintMgmt();return;}
    if(event.target.closest('[data-drill-close]')){drill=null;paintMetrics();return;}
    const envBtn=event.target.closest('[data-env]');
    if(envBtn){prefs.env=envBtn.dataset.env;savePrefs();applyEnvTheme();paint();return;}
@@ -138,7 +140,7 @@ globalThis.GeaneDashboardUI={install(B){
   const label=G?G.intervalLabel(agendaMode,agendaOn):agendaOn;
   agendaRowsById={};
   for(const row of clinical?.agenda||[])agendaRowsById[row.id]=row;
-  const head=`<header class="routine-heading grade-agenda-head"><div><p class="eyebrow grade-agenda-eyebrow">Clínica Geane · Grade Clínica</p><h1>Agenda</h1><p>Horários, intervalos e disponibilidade em um só calendário.</p></div>${write?`<button type="button" class="btn primary" data-workspace-schedule="${esc(agendaOn)}">${icon('plus')}Novo agendamento</button>`:''}</header>`;
+  const head=`<header class="routine-heading grade-agenda-head"><div><p class="eyebrow grade-agenda-eyebrow">EstetikHub · Grade Clínica</p><h1>Agenda</h1><p>Horários, intervalos e disponibilidade em um só calendário.</p></div>${write?`<button type="button" class="btn primary" data-workspace-schedule="${esc(agendaOn)}">${icon('plus')}Novo agendamento</button>`:''}</header>`;
   const controls=`<div class="routine-agenda-controls"><div class="routine-agenda-date"><button type="button" class="btn secondary grade-agenda-arrow" data-agenda-step="-1" aria-label="Período anterior">‹</button><strong class="grade-agenda-interval">${esc(label)}</strong><input type="date" id="routine-agenda-date" aria-label="Data da agenda" value="${esc(agendaOn)}"><button type="button" class="btn secondary grade-agenda-arrow" data-agenda-step="1" aria-label="Próximo período">›</button><button type="button" class="btn secondary" data-agenda-step="today">Hoje</button></div><div class="routine-segments" role="group" aria-label="Visualização da agenda"><button type="button" data-agenda-mode="day" aria-pressed="${agendaMode==='day'}">Dia</button><button type="button" data-agenda-mode="week" aria-pressed="${agendaMode==='week'}">Semana</button><button type="button" data-agenda-mode="month" aria-pressed="${agendaMode==='month'}">Mês</button></div></div>`;
   let body='';
   if(!clinical)body=agendaFeedback();
@@ -204,55 +206,88 @@ globalThis.GeaneDashboardUI={install(B){
   const total=values=>values.length&&values.every(v=>amount(v)===null)?null:exactMoney(values);
   return {received:total(received),patient:total(patient),operator:total(operator),payable:total(expenses)};
  }
- // Grade Clínica — herói do Início: saudação + próximo atendimento com
- // "Ver ficha" e "Confirmar no WhatsApp" (o número vem da ficha da
- // paciente; sem telefone, o botão de WhatsApp não aparece).
- function paintHero(today, overdue){
-  const hero=$('grade-hero');if(!hero)return;
-  const G=globalThis.GeaneAgendaGrade;
-  const name=(B.session?.()?.user?.name||B.state?.()?.session?.user?.name||'Geane').split(' ')[0]||'Geane';
-  const greet=G?G.greeting(new Date().getHours()):'Bom dia';
-  const next=G?G.nextAppointment(clinical?.agenda||[],today):null;
-  const confirmCount=(clinical?.agenda||[]).filter(row=>row.on===today&&row.status==='scheduled').length;
-  const seals='<div class="grade-hero-seals"><span><strong>'+plural(confirmCount,'horário a confirmar','horários a confirmar')+'</strong><small>Na agenda de hoje</small></span><span><strong>'+plural(overdue.length,'acompanhamento atrasado','acompanhamentos atrasados')+'</strong><small>Para revisar</small></span></div>';
-  if(!next){hero.innerHTML='<p class="eyebrow grade-hero-eyebrow">Clínica Geane · Hoje</p><h2><em>'+esc(greet)+', '+esc(name)+'.</em></h2><p class="grade-hero-next">Nenhum atendimento marcado para hoje.</p>'+seals;return;}
-  const patient=(clinical?.patients||[]).find(p=>p.id===next.personId)||{};
-  const wa=G?.whatsappLink(patient.phone,'Olá, '+(next.patient||'Paciente')+'! Confirmando seu atendimento de hoje às '+(next.time||'')+' ('+(next.title||'atendimento')+').');
-  hero.innerHTML='<p class="eyebrow grade-hero-eyebrow">Clínica Geane · Hoje</p><h2><em>'+esc(greet)+', '+esc(name)+'.</em></h2><p class="grade-hero-next"><strong>'+esc(next.time||'')+'</strong> · Próximo atendimento — '+esc(next.patient||'Paciente')+' · '+esc(next.title||'Atendimento')+'</p><div class="grade-hero-actions"><button type="button" class="btn grade-hero-primary" data-day-patient="'+esc(next.personId||'')+'" data-day-tab="appointments" data-appointment-id="'+esc(next.id||'')+'">Ver ficha</button>'+(wa?'<a class="btn grade-hero-whats" href="'+esc(wa)+'" target="_blank" rel="noopener">Confirmar no WhatsApp</a>':'')+'</div>'+seals;
+ // ---- Início no layout do painel de gestão (mockup aprovado pela Geane,
+ // 10/12/2026): saudação, 4 cartões de indicadores, agenda de hoje +
+ // "Precisa da sua atenção" lado a lado e resumo da gestão com abas de
+ // período e gráfico de faturamento. Todos os números vêm dos dados
+ // carregados (clinical/finance); nada é inventado.
+ let mgmtPeriod='today';
+ const MGMT_PERIODS=[['today','Hoje'],['week','7 dias'],['month30','30 dias'],['month','Este mês']];
+ const addDays=(key,n)=>{const d=new Date(key+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+ const homeDateLabel=value=>{const text=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'America/Sao_Paulo'}).format(new Date(value+'T12:00:00Z'));return text.charAt(0).toUpperCase()+text.slice(1);};
+ const shortWeekday=value=>new Intl.DateTimeFormat('pt-BR',{weekday:'short',timeZone:'America/Sao_Paulo'}).format(new Date(value+'T12:00:00Z')).replace('.','');
+ function receivedInRange(from,to){
+  if(!finance)return null;
+  const list=finance.receivables||[];
+  if(list.length)return exactMoney(list.filter(row=>row.receivedOn&&row.receivedOn>=from&&row.receivedOn<=to).map(row=>amount(row.receivedNet??row.net??row.gross)).filter(v=>v!==null));
+  const recs=(finance.receipts||[]).filter(row=>row.receivedOn&&row.receivedOn>=from&&row.receivedOn<=to).map(row=>row.net);
+  const legacy=(finance.revenue||[]).filter(row=>row.date>=from&&row.date<=to&&normalizedStatus(row)==='recebido').map(row=>row.net);
+  return exactMoney([...recs,...legacy].map(amount).filter(v=>v!==null));
+ }
+ function mgmtNumbers(period){
+  const today=dayKey();
+  const [from,to]=period==='week'?[addDays(today,-6),today]:period==='month30'?[addDays(today,-29),today]:period==='month'?[today.slice(0,7)+'-01',today]:[today,today];
+  const rows=(clinical?.agenda||[]).filter(row=>row.on>=from&&row.on<=to&&['scheduled','confirmed','completed','attended'].includes(row.status));
+  const received=receivedInRange(from,to);
+  const plans=(clinical?.patients||[]).reduce((n,p)=>n+(p.club_memberships||[]).filter(m=>!m.archived&&m.status!=='cancelled').length,0);
+  const leads=clinical?.counts?.patient_types?.lead??(clinical?.patients||[]).filter(p=>!p.archived&&p.is_patient===false).length;
+  return {appointments:rows.length,received,ticket:received===null||!rows.length?null:received/rows.length,plans,leads};
+ }
+ function homeBadge(status){
+  if(status==='completed'||status==='attended')return ['done','Concluído'];
+  if(status==='confirmed')return ['doing','Em atendimento'];
+  return ['todo','Agendado'];
+ }
+ function paintMgmt(){
+  const host=$('eh-mgmt-panel');if(!host)return;
+  if(!clinical){host.innerHTML='<header class="eh-mgmt-head"><h2>Resumo da gestão</h2></header><p class="day-empty">Consultando os dados…</p>';return;}
+  const m=mgmtNumbers(mgmtPeriod);
+  const today=dayKey();
+  const week=Array.from({length:7},(_,i)=>{const d=addDays(today,-6+i);return {date:d,value:receivedInRange(d,d)};});
+  const total=week.reduce((sum,row)=>sum+(row.value||0),0);
+  const max=Math.max(1,...week.map(row=>row.value||0));
+  const W=560,H=170,PL=8,PR=8,PT=16,PB=26;
+  const x=i=>PL+i*(W-PL-PR)/6, y=v=>PT+(1-(v||0)/max)*(H-PT-PB);
+  const points=week.map((row,i)=>x(i)+','+y(row.value).toFixed(1)).join(' ');
+  const area=PL+','+(H-PB)+' '+points+' '+x(6)+','+(H-PB);
+  const chart=finance?`<svg class="eh-chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Faturamento dos últimos 7 dias: ${money(total)}">${week.map((row,i)=>`<line x1="${x(i)}" y1="${PT}" x2="${x(i)}" y2="${H-PB}" class="eh-chart-grid"/>`).join('')}<polygon points="${area}" class="eh-chart-area"/><polyline points="${points}" class="eh-chart-line" fill="none"/>${week.map((row,i)=>`<circle cx="${x(i)}" cy="${y(row.value)}" r="4.5" class="eh-chart-dot"/>`).join('')}${week.map((row,i)=>`<text x="${x(i)}" y="${H-8}" class="eh-chart-label" text-anchor="middle">${shortWeekday(row.date)}</text>`).join('')}${week.map((row,i)=>{if(!row.value)return '';const last=i===week.length-1,first=i===0;return `<text x="${last?x(i)-8:first?x(i)+8:x(i)}" y="${(y(row.value)-10).toFixed(1)}" class="eh-chart-value" text-anchor="${last?'end':first?'start':'middle'}">${money(row.value)}</text>`;}).join('')}</svg>`:'<p class="day-empty">Consultando o financeiro…</p>';
+  const mini=(label,value,hint)=>`<article class="eh-mini"><span>${label}</span><strong>${value}</strong><small>${hint}</small></article>`;
+  host.innerHTML=`<header class="eh-mgmt-head"><h2>Resumo da gestão</h2><div class="eh-mgmt-tabs" role="group" aria-label="Período do resumo">${MGMT_PERIODS.map(([id,label])=>`<button type="button" data-mgmt-period="${id}" aria-pressed="${mgmtPeriod===id}">${label}</button>`).join('')}</div></header><div class="eh-mini-metrics">${mini('Atendimentos',String(m.appointments),mgmtPeriod==='today'?'na agenda de hoje':'no período selecionado')}${mini('Faturamento',m.received===null?'—':money(m.received),'recebido líquido')}${mini('Ticket médio',m.ticket===null?'—':money(m.ticket),'recebido por atendimento')}${mini('Planos ativos',String(m.plans),'clubes em vigência')}${mini('Novos leads (CRM)',String(m.leads),'leads no CRM')}</div><div class="eh-chart-block"><div class="eh-chart-head"><h3>Faturamento – últimos 7 dias</h3><strong>${money(total)}</strong></div>${chart}</div>`;
  }
  function paintDay(){
-  if(!$('day-metrics'))return;const today=dayKey(),eligible=(clinical?.tasks||[]).filter(task=>task.status==='pending'&&task.can_message!==false),todayTasks=eligible.filter(task=>task.scheduled_on===today),overdue=eligible.filter(task=>task.scheduled_on&&task.scheduled_on<today),patients=(clinical?.patients||[]).filter(p=>!p.archived),numbers=dayNumbers(),t=finance?.totals||{},goal=amount(t.goal),achievement=goal>0&&amount(t.sales)!==null?Math.max(0,Number(t.sales)/goal):null,card=(label,value,hint)=>{const text=String(value),currency=text.startsWith('R$'),wide=currency&&text.length>=14,figure=currency?'<span class="day-currency">R$</span> <span class="day-number">'+esc(text.replace(/^R\$\s*/,''))+'</span>':esc(value);return '<article class="day-metric'+(wide?' wide-value':'')+'"><span>'+label+'</span><strong>'+figure+'</strong><small>'+esc(hint)+'</small></article>';},financialHint=financeError?'Não foi possível atualizar':'Consultando o financeiro…';
-  $('day-metrics').innerHTML=card('Contatos de hoje',clinical?String(todayTasks.length):'—',clinical?overdue.length+' atrasados para revisar':clinicalError?'Não foi possível atualizar':'Consultando os acompanhamentos…')+card('Pacientes ativas',clinical?String(patients.filter(p=>p.category_id==='active').length):'—',clinical?plural(patients.length,'paciente no CRM','pacientes no CRM'):'Conforme os atendimentos registrados')+card('Recebido hoje',finance?money(numbers.received):'—',finance?'Entradas líquidas confirmadas':financialHint)+'<article class="day-metric"><span>Meta do mês</span><strong>'+(achievement===null?'—':new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:0}).format(achievement))+'</strong><small>'+esc(finance?(goal===null?'Meta ainda não definida':money(Number(t.sales||0))+' de '+money(goal)):financialHint)+'</small>'+(achievement===null?'':'<span class="goal-progress" role="img" aria-label="'+Math.round(achievement*100)+'% da meta"><span data-bar-width="'+(Math.round(Math.max(0,Math.min(100,achievement*100))/5)*5)+'"></span></span>')+'</article>';
-  paintHero(today,overdue);
-  // ---- Frente C: rascunhos genéricos (texto sem dados de paciente,
-  // editável em linha, sem modal) ----
-  const draftsHost=$('day-drafts-panel');
-  if(draftsHost)draftsHost.innerHTML='<header><h2>Rascunhos genéricos</h2><button type="button" class="text-button" data-draft-add> Novo rascunho</button></header><ul class="drafts-list">'+prefs.drafts.map(draft=>'<li><textarea data-draft-text="'+esc(draft.id)+'" rows="2" aria-label="Rascunho genérico">'+esc(draft.text)+'</textarea><div class="drafts-actions"><button type="button" class="btn secondary" data-draft-copy="'+esc(draft.id)+'">Copiar</button><button type="button" class="btn secondary" data-draft-delete="'+esc(draft.id)+'">Excluir</button></div></li>').join('')+'</ul>';
-  const schedule=(clinical?.agenda||[]).filter(row=>row.on===today&&['scheduled','confirmed','completed','attended'].includes(row.status));
-  $('day-agenda-panel').innerHTML='<header><h2>Hoje na agenda</h2><button type="button" class="text-button" data-view="agenda">Abrir agenda '+icon('right')+'</button></header>'+(clinical?(schedule.length?scheduleRows(schedule.slice(0,5)):'<p class="day-empty">Nenhum agendamento para hoje.</p>'):agendaFeedback());
-  const sorted=[...overdue,...todayTasks].sort((a,b)=>String(a.scheduled_on).localeCompare(String(b.scheduled_on))||String(a.patient_name).localeCompare(String(b.patient_name),'pt-BR')),taskName=task=>task.patient_name||patients.find(p=>p.id===task.person_id)?.name||'Paciente',taskReason=task=>task.display_name||task.reason||task.procedure_name||task.step_label||'Acompanhamento registrado',shortDate=value=>value?new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',timeZone:'America/Sao_Paulo'}).format(new Date(value+'T12:00:00Z')).replace('.',''):'Sem data';
-  const due=task=>task.scheduled_on&&task.scheduled_on<=today;
-  const counters=[['Contatos atrasados',overdue.length,'overdue'],['Pós-procedimentos',eligible.filter(t=>t.kind==='procedure'&&due(t)).length,'procedure'],['Follow-ups comerciais',eligible.filter(t=>t.commercial&&due(t)).length,'commercial'],['Manutenções',eligible.filter(t=>(t.maintenance===true||t.step_key==='maintenance')&&due(t)).length,'maintenance'],['Agendamentos para confirmar',(clinical?.agenda||[]).filter(row=>row.on===today&&row.status==='scheduled').length,'confirm']];
-  $('day-counters-panel').innerHTML='<h2>Hoje em números</h2><div class="day-counters">'+counters.map(([label,count,key])=>`<button type="button" class="day-counter" data-day-drill="${key}" aria-pressed="${dayDrill===key}"><strong>${count}</strong><span>${label}</span></button>`).join('')+'</div>';
-  const drillHost=$('day-drill-panel');
-  if(drillHost){
-   if(!dayDrill){drillHost.classList.add('hidden');drillHost.innerHTML='';}
-   else{
-    const drillTasks=dayDrill==='overdue'?overdue:dayDrill==='procedure'?eligible.filter(t=>t.kind==='procedure'&&due(t)):dayDrill==='commercial'?eligible.filter(t=>t.commercial&&due(t)):dayDrill==='maintenance'?eligible.filter(t=>(t.maintenance===true||t.step_key==='maintenance')&&due(t)):[];
-    const drillLabel={overdue:'Contatos atrasados',procedure:'Pós-procedimentos',commercial:'Follow-ups comerciais',maintenance:'Manutenções',confirm:'Agendamentos para confirmar'}[dayDrill];
-    const rows=dayDrill==='confirm'?(clinical?.agenda||[]).filter(row=>row.on===today&&row.status==='scheduled').map(row=>({personId:row.personId,title:row.patient+' · '+(row.title||'Agendamento'),on:row.time||''})):drillTasks.map(task=>({personId:task.person_id,title:(task.patient_name||patients.find(p=>p.id===task.person_id)?.name||'Paciente')+' · '+(task.display_name||task.reason||task.procedure_name||task.step_label||'Acompanhamento'),on:task.scheduled_on||''}));
-    drillHost.classList.remove('hidden');
-    drillHost.innerHTML='<header><h2>'+esc(drillLabel)+' · '+rows.length+'</h2><button type="button" class="btn secondary" data-day-drill-close>← Voltar</button></header>'+(rows.length?'<ul class="drill-list">'+rows.map(row=>'<li><button type="button" data-day-patient="'+esc(row.personId||'')+'"><strong>'+esc(row.title)+'</strong><small>'+esc(row.on||'Sem data')+'</small></button></li>').join('')+'</ul>':'<p class="day-empty">Nenhum registro neste contador.</p>');
-   }
+  if(!$('eh-kpis'))return;
+  const today=dayKey();
+  const dateEl=$('dashboard-date');if(dateEl)dateEl.textContent=homeDateLabel(today);
+  const rows=(clinical?.agenda||[]).filter(row=>row.on===today&&['scheduled','confirmed','completed','attended'].includes(row.status)).sort((a,b)=>String(a.time||'99').localeCompare(String(b.time||'99')));
+  const toConfirm=rows.filter(row=>row.status==='scheduled').length;
+  const returnsToday=rows.filter(row=>/retorno/i.test(row.title||'')).length;
+  const numbers=dayNumbers();
+  const receivedCount=(finance?.receivables||[]).filter(row=>row.receivedOn===today).length;
+  const tasks=(clinical?.tasks||[]).filter(task=>task.status==='pending'&&task.can_message!==false);
+  const todayTasks=tasks.filter(task=>task.scheduled_on===today);
+  const pendencias=toConfirm+todayTasks.length;
+  const kpi=(view,icn,label,value,sub)=>`<button type="button" class="eh-kpi" data-view="${view}"><span class="eh-kpi-top"><span class="eh-kpi-icon">${icon(icn)}</span><span class="eh-kpi-label">${label}</span></span><strong class="eh-kpi-value">${value}</strong><small class="eh-kpi-sub">${sub}</small></button>`;
+  $('eh-kpis').innerHTML=
+   kpi('agenda','calendar','Atendimentos hoje',clinical?String(rows.length):'—',clinical?plural(toConfirm,'a confirmar','a confirmar')+' · '+plural(rows.length-toConfirm,'confirmado','confirmados'):'Consultando a agenda…')+
+   kpi('relationship-week','reset','Retornos',clinical?String(returnsToday):'—',clinical?(returnsToday===1?'Agendado para hoje':'Agendados para hoje'):'Consultando a agenda…')+
+   kpi('finance','chart','Recebimentos do dia',finance?money(numbers.received):'—',finance?plural(receivedCount,'recebimento confirmado','recebimentos confirmados')+' hoje':'Consultando o financeiro…')+
+   kpi('avisos','warning','Pendências',clinical?String(pendencias):'—',clinical?toConfirm+' de agenda · '+todayTasks.length+' de contato':'Consultando os acompanhamentos…');
+  const agendaHost=$('day-agenda-panel');
+  if(agendaHost)agendaHost.innerHTML=`<header class="eh-card-head"><h2>Agenda de hoje</h2><div class="eh-card-actions"><button type="button" class="text-button" data-view="agenda">Ver agenda completa ${icon('right')}</button></div></header>`+(clinical?(rows.length?`<ul class="eh-agenda-list">${rows.map(row=>{const [tone,label]=homeBadge(row.status);return `<li><button type="button" class="eh-agenda-row" data-day-patient="${esc(row.personId)}" data-day-tab="appointments" data-appointment-id="${esc(row.id)}"><span class="eh-agenda-time">${esc(row.time||'Sem horário')}</span><span class="eh-agenda-patient">${esc(row.patient)}</span><span class="eh-agenda-proc">${esc(row.title)}</span><span class="eh-badge eh-badge-${tone}">${label}</span></button></li>`;}).join('')}</ul>`:'<p class="day-empty">Nenhum agendamento para hoje.</p>'):agendaFeedback());
+  const leads=clinical?.counts?.patient_types?.lead??(clinical?.patients||[]).filter(p=>!p.archived&&p.is_patient===false).length;
+  const dueSoon=(finance?.installments||[]).filter(row=>row.status==='due_soon').length;
+  const openDue=(finance?.receivables||[]).filter(row=>row.status==='open'&&row.dueOn&&row.dueOn<=today).length;
+  const attHost=$('eh-attention-panel');
+  if(attHost){
+   const item=(view,icn,title,sub,count,extra='')=>`<li><button type="button" class="eh-attention-row" data-view="${view}" ${extra}><span class="eh-attention-icon">${icon(icn)}</span><span class="eh-attention-text"><strong>${title}</strong><small>${sub}</small></span><span class="eh-attention-count">${count}</span><span class="eh-attention-arrow">${icon('right')}</span></button></li>`;
+   attHost.innerHTML=`<header class="eh-card-head"><h2>Precisa da sua atenção</h2></header><ul class="eh-attention-list">`+
+    item('relationship-week','calendar','Retornos a agendar','Acompanhamentos para combinar o retorno',clinical?String(tasks.length):'—')+
+    item('relationship-patients','chat','Contatos no CRM','Leads e oportunidades sem resposta',clinical?String(leads):'—')+
+    item('relationship-clubs','reset','Recorrências a vencer','Planos com próxima cobrança em até 7 dias',finance?String(dueSoon):'—')+
+    item('finance','file','Pendências financeiras','Pagamentos em aberto ou vencidos',finance?String(openDue):'—','data-finance-focus="patient" data-finance-period="today"')+
+    `</ul>`;
   }
-  const relReady=B.relationshipReady?.();
-  if(!relReady&&clinical&&!relEnsurePending){relEnsurePending=true;void B.ensureRelationship?.().then(()=>{relEnsurePending=false;if(active&&screen==='dashboard')paintDay();}).catch(()=>{relEnsurePending=false;});}
-  const fallbackRow=task=>'<button type="button" class="day-contact-row" data-day-patient="'+esc(task.person_id)+'"><time datetime="'+esc(task.scheduled_on)+'">'+esc(shortDate(task.scheduled_on))+'</time><span><strong>'+esc(taskName(task))+'</strong><small>'+esc(taskReason(task))+'</small></span><em class="day-contact-status '+(task.scheduled_on<today?'overdue':'today')+'">'+(task.scheduled_on<today?'Atrasado':'Hoje')+'</em>'+icon('right')+'</button>';
-  const listHtml=sorted.slice(0,12).map(task=>relReady?(B.relationshipTaskCard(task,'cards')||fallbackRow(task)):fallbackRow(task)).join('');
-  $('day-contact-panel').innerHTML='<header><h2>Resolver hoje</h2><button type="button" class="text-button" data-view="relationship-week">Ver todos '+icon('right')+'</button></header><div class="day-contact-list">'+(clinical?(listHtml||'<p class="day-empty">Nenhum contato pendente para hoje. Os próximos acompanhamentos continuam ao lado.</p>'):'<p class="day-empty">'+(clinicalError?esc(clinicalError):'Organizando os acompanhamentos…')+'</p>')+'</div>'+(sorted.length>12?'<p>Mostrando 12 de '+sorted.length+' tarefas de hoje e atrasadas.</p>':'')+(clinicalError?'<button type="button" class="text-button" data-day-refresh>Tentar novamente</button>':'');
-  const financeLinks=[['A cobrar hoje','patient',numbers.patient],['Repasses de hoje','acquirer',numbers.operator],['Despesas de hoje','expense',numbers.payable]];
-  $('day-finance-panel').innerHTML='<header><h2>Financeiro do dia</h2></header><div class="day-cash routine-day-cash">'+financeLinks.map(([label,key,value])=>'<button type="button" data-view="finance" data-finance-focus="'+key+'" data-finance-period="today"><span>'+label+'</span><strong>'+esc(finance?money(value):'—')+'</strong></button>').join('')+'</div>'+(financeError?'<p class="day-finance-error">'+esc(financeError)+' <button type="button" data-day-refresh>Tentar novamente</button></p>':'');
-  const upcoming=eligible.filter(task=>task.scheduled_on&&task.scheduled_on>today).sort((a,b)=>a.scheduled_on.localeCompare(b.scheduled_on)||String(a.patient_name).localeCompare(String(b.patient_name),'pt-BR')).slice(0,4);$('day-next-panel').innerHTML='<header><h2>Próximos acompanhamentos</h2><button type="button" class="text-button" data-view="relationship-week">Ver todos '+icon('right')+'</button></header><div class="day-next-list">'+(upcoming.map(task=>'<button type="button" data-day-patient="'+esc(task.person_id)+'"><strong>'+esc(taskName(task))+'</strong><span>'+esc(shortDate(task.scheduled_on)+' · '+taskReason(task))+'</span></button>').join('')||'<p class="day-empty">'+(clinical?'Nenhum acompanhamento futuro nesta seleção.':clinicalError?'Aguardando uma nova consulta dos acompanhamentos.':'Consultando os acompanhamentos…')+'</p>')+'</div>';
+  paintMgmt();
  }
  function updateBell(){
   // O sino do topbar mostra quantos avisos ainda não foram lidos; o
@@ -407,8 +442,7 @@ function paintMetrics(){
   const today=dayKey();
   $('dashboard-date').textContent=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'America/Sao_Paulo'}).format(new Date(today+'T12:00:00Z'));
   const schedule=section.querySelector('#routine-today [data-workspace-schedule]');
-  schedule.dataset.workspaceSchedule=today;
-  schedule.hidden=B.canWrite?.()===false;
+  if(schedule){schedule.dataset.workspaceSchedule=today;schedule.hidden=B.canWrite?.()===false;}
   paintDay();
  }
  function render(view){

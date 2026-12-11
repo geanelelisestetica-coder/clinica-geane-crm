@@ -1,18 +1,18 @@
 /* Frente C (2026-12-08) — Identidade Luxury Executive (clara) + Luxury Dark.
-   Champagne (#C9A96A) vira o acento e o azul-marinho #273454 segue como cor
+   Champagne (#C9A96A) vira o acento e o azul-marinho #3A3230 segue como cor
    principal. Os temas rosa/blush (premium/pearl) viram legado: as variáveis
    --rose passam a apontar para o champagne escuro (legível sobre claro) e
    os fundos rosados da barra lateral e dos destaques são substituídos.
    Carregado por último no index.html, então vence os legados. */
 :root{
  --champagne:#c9a96a; --champagne-deep:#8a6d2f; --champagne-light:#f7efdd;
- --navy:#273454; --navy-deep:#1b2540;
+ --navy:#3A3230; --navy-deep:#241E1C;
  --rose:#8a6d2f; --rose-deep:#6d5623; --rose-light:#f7efdd;
  --bg:#fdfaf6; --paper:#fffefb; --ink:#232a3d; --muted:#6b6f7d; --line:#e7dfcd;
 }
 .sidebar{background:#f4efe4}
-.sidebar .nav-item.active{background:#e9dfc6;color:#273454;font-weight:600}
-.brand{color:#273454}
+.sidebar .nav-item.active{background:#e9dfc6;color:#3A3230;font-weight:600}
+.brand{color:#3A3230}
 .brand span{color:#8a6d2f}
 .btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
 .btn.primary:hover{background:var(--navy-deep)}
@@ -155,7 +155,7 @@ body.luxury-dark input,body.luxury-dark select,body.luxury-dark textarea{backgro
 body.luxury-dark .pearl-overview h1,body.luxury-dark h1,body.luxury-dark h2,body.luxury-dark h3{color:#f2ede3}
 body.luxury-dark .pearl-overview p{color:#b9b3a4}
 /* Cores fixas escuras que somem sobre fundo escuro (o fundo virou escuro
-   pelas variáveis acima, mas estes textos têm cor fixa #1e2944). */
+   pelas variáveis acima, mas estes textos têm cor fixa #2A2320). */
 body.luxury-dark .rel-task-date,body.luxury-dark .rel-task-menu>summary,
 body.luxury-dark .rel-detail-tabs .active,body.luxury-dark .rel-list-head .selected{color:#f2ede3}
 /* Fundos claros fixos no hover que apagariam o texto claro. */
@@ -184,7 +184,7 @@ body.luxury-dark .finance-insights,body.luxury-dark .finance-progress,
 body.luxury-dark .finance-progress::-webkit-progress-bar{background:#2a3352}
 body.luxury-dark .finance-metric.negative>strong{color:#e59aab}
 /* Recebimentos: o valor de "Vencidos" usa --receivable-danger, um azul-marinho
-   fixo (#273454) — no escuro ele some sobre o cartão escuro. E o botão
+   fixo (#3A3230) — no escuro ele some sobre o cartão escuro. E o botão
    "Registrar pagamento" usa --receivable-navy, que vira claro no escuro
    (#f2ede3) enquanto o texto continua branco (#fff) — branco sobre claro.
    A regra do botão precisa vencer o seletor de finance.css, que tem 4
@@ -205,7 +205,7 @@ body.luxury-dark .finance-chart-legend span:before{background:#8fa3d4}
    tema escuro). Contrastes conferidos por cálculo: texto claro #f2ede3
    sobre #1b2340 = 13,2:1; texto suave #b9b3a4 sobre #1b2340 = 7,4:1;
    #f2ede3 sobre #2a3352 = 10,6:1 — todos acima de 4,5:1. */
-/* Kanban: a coluna usa --board-surface fixo (#f6f7fa); o selo de contagem
+/* Kanban: a coluna usa --board-surface fixo (#F9F6F2); o selo de contagem
    e o selo de data têm fundo claro fixo; o hover da ação e o select de
    mover também. Os pontos coloridos de cada fase ganham tons claros. */
 body.luxury-dark.dense-workspace .relationship-section.rel-board-view{--board-surface:#1b2340}
@@ -227,16 +227,16 @@ body.luxury-dark .rel-crm-board .rel-stage-active{--stage-dot:#6fc79a}
 body.luxury-dark .rel-crm-board .rel-stage-expired{--stage-dot:#e0954f}
 body.luxury-dark .rel-crm-board .rel-stage-unresponsive{--stage-dot:#9aa7bd}
 body.luxury-dark .rel-crm-board .rel-stage-lost{--stage-dot:#e08ba0}
-/* Ficha 360°: a faixa de totais do ano tem fundo claro fixo (#edf0f6). */
+/* Ficha 360°: a faixa de totais do ano tem fundo claro fixo (#F7EFDD). */
 body.luxury-dark .rel-year-totals{background:#1b2340;border-color:#2c3a5e}
 /* Clubes: o cartão da membra tem fundo branco fixo; o nome (texto claro)
    sumia sobre ele. */
 body.luxury-dark .rel-club-card{background:#1b2340;border-color:#2c3a5e}
-/* Campanhas: as colunas têm fundo claro fixo (#edf0f6, #f6f7fa nas
+/* Campanhas: as colunas têm fundo claro fixo (#F7EFDD, #F9F6F2 nas
    fases ganhas/perdidas); o selo de contagem precisa se destacar da
    coluna escura. Atenção: a regra de cima perdia na especificidade para
-   #campaign-section .campaign-column{background:#f6f7fa} de campaign.css
-   e o h3 fixo do topo tem fundo próprio #edf0f6 — por isso as colunas
+   #campaign-section .campaign-column{background:#F9F6F2} de campaign.css
+   e o h3 fixo do topo tem fundo próprio #F7EFDD — por isso as colunas
    continuavam brancas e o nome da fase sumia no escuro. Os seletores
    abaixo incluem o #campaign-section e o h3 para vencerem de fato. */
 body.luxury-dark #campaign-section .campaign-column{background:#1b2340;border-color:#2c3a5e}

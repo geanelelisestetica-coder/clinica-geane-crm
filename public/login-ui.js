@@ -30,9 +30,9 @@
   node.id='login-screen';
   node.className='login-screen';
   node.innerHTML='<div class="login-card" role="dialog" aria-labelledby="login-title">'
-   +'<img src="/mark.svg" width="54" height="54" alt="Clínica Geane">'
-   +'<h1 id="login-title">Clínica Geane</h1>'
-   +'<p class="login-subtitle">Entre com seu usuário e senha para acessar o sistema da clínica.</p>'
+   +'<img src="/assets/estetikhub-logo.png" width="230" alt="EstetikHub">'
+   +'<h1 id="login-title">Estetik<span class="brand-hub">Hub</span></h1>'
+   +'<p class="login-subtitle">Sua clínica, em um só lugar.</p>'
    +'<p id="login-message" class="login-message hidden" role="alert"></p>'
    +'<form id="login-form" autocomplete="off">'
    +'<label>Usuário<input id="login-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>'

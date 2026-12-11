@@ -1,20 +1,20 @@
-/* Tela de login (Frente D, 2026-12-08). Segue o visual da clínica: azul-marinho #273454. */
-.login-screen{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px;background:#273454;overflow:auto}
+/* Tela de login (Frente D, 2026-12-08). Segue o visual da clínica: azul-marinho #3A3230. */
+.login-screen{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px;background:#3A3230;overflow:auto}
 .login-screen.hidden{display:none}
-.login-card{width:100%;max-width:380px;padding:36px 32px 28px;border-radius:16px;background:#fff;color:#273454;text-align:center;box-shadow:0 24px 64px rgba(0,0,0,.35)}
+.login-card{width:100%;max-width:380px;padding:36px 32px 28px;border-radius:16px;background:#fff;color:#3A3230;text-align:center;box-shadow:0 24px 64px rgba(0,0,0,.35)}
 .login-card>img{display:block;margin:0 auto 12px}
 .login-card h1{margin:0 0 6px;font-size:24px;line-height:1.2}
-.login-subtitle{margin:0 0 20px;color:#5a6478;font-size:14px;line-height:1.5}
+.login-subtitle{margin:0 0 20px;color:#8F8883;font-size:14px;line-height:1.5}
 .login-message{margin:0 0 16px;padding:10px 12px;border-radius:8px;background:#fdecec;color:#9b1c1c;font-size:13px;line-height:1.4;text-align:left}
 .login-message.hidden{display:none}
 .login-card form{text-align:left}
 .login-card form.hidden{display:none}
 .login-card label{display:block;margin-bottom:14px;font-size:13px;font-weight:600}
-.login-card input{display:block;width:100%;margin-top:6px;padding:11px 12px;border:1px solid #cbd2dc;border-radius:8px;font-size:15px;color:#273454;background:#fff;box-sizing:border-box}
-.login-card input:focus{outline:2px solid #273454;outline-offset:1px}
+.login-card input{display:block;width:100%;margin-top:6px;padding:11px 12px;border:1px solid #cbd2dc;border-radius:8px;font-size:15px;color:#3A3230;background:#fff;box-sizing:border-box}
+.login-card input:focus{outline:2px solid #3A3230;outline-offset:1px}
 .login-submit{width:100%;margin-top:4px;padding:12px;font-size:15px}
 .login-submit:disabled{opacity:.6;cursor:wait}
-.login-hint{margin:-4px 0 14px;color:#5a6478;font-size:12px;line-height:1.5}
-.login-footer{margin:22px 0 0;color:#8a93a5;font-size:12px;line-height:1.5}
+.login-hint{margin:-4px 0 14px;color:#8F8883;font-size:12px;line-height:1.5}
+.login-footer{margin:22px 0 0;color:#A89880;font-size:12px;line-height:1.5}
 .logout-button{margin-left:8px}
 @media (max-width:480px){.login-card{padding:28px 20px 22px}}

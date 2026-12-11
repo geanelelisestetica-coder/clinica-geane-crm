@@ -161,5 +161,5 @@ body.dense-workspace .day-empty { padding: 8px 0; font-size: 13px !important; li
 }
 
 /* Botao primario azul-marinho (paleta da clinica). */
-body.dense-workspace .btn.primary{background:var(--navy,#273454);border-color:var(--navy,#273454);color:#fff}
-body.dense-workspace .btn.primary:hover{background:#1e2944;border-color:#1e2944}
+body.dense-workspace .btn.primary{background:var(--navy,#3A3230);border-color:var(--navy,#3A3230);color:#fff}
+body.dense-workspace .btn.primary:hover{background:#2A2320;border-color:#2A2320}
