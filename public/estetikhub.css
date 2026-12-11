@@ -594,3 +594,40 @@ body.luxury-dark .chart-contract-chip.contratado,body.luxury-dark .chart-status.
 body.luxury-dark .login-card h1{color:#3A3230}
 body.luxury-dark .workspace-signature strong{color:#F2EDE3}
 body.luxury-dark .topbar-avatar,body.luxury-dark .avatar{background:rgba(212,175,114,.2);color:#E3C98F}
+
+/* ---- Cabeçalho compacto da ficha (adendo, 11/12/2026) ----
+   Pedido da Geane: no notebook o cabeçalho ocupava quase metade da tela.
+   Só CSS, só desktop (min-width:761px): o celular já era compacto e não
+   muda. Nada é removido — avatar, nome, status, contato, classificação
+   com "Alterar", selos, botões (+ Novo atendimento, Agendar, WhatsApp,
+   "...", Voltar) e as 6 abas continuam visíveis e funcionando. */
+@media(min-width:761px){
+ /* Cabeçalho: menos respiro em cima/embaixo e entre as linhas. */
+ body:not(.luxury-dark) dialog#relationship-dialog .rel-detail-heading.ficha-head,
+ body.luxury-dark dialog#relationship-dialog .rel-detail-heading.ficha-head{padding:10px 28px 8px;gap:6px}
+ dialog#relationship-dialog .ficha-breadcrumb{font-size:12px;line-height:1.4}
+ /* Identidade e ações lado a lado numa só fileira quando couber. */
+ dialog#relationship-dialog .ficha-head-main{gap:12px;align-items:center}
+ dialog#relationship-dialog .ficha-identity{gap:12px;align-items:center;flex:1 1 380px;min-width:0}
+ /* Avatar menor (96px -> 56px) e nome menor (24px -> 20px). */
+ dialog#relationship-dialog .ficha-avatar{width:56px;height:56px;font-size:20px}
+ dialog#relationship-dialog .ficha-identity-text h2{font-size:20px;line-height:1.3}
+ /* Status e contato numa só linha, abaixo do nome. */
+ dialog#relationship-dialog .ficha-sub{display:inline;margin:0;font-size:12px}
+ dialog#relationship-dialog .ficha-contact{display:inline;margin:0 0 0 10px;font-size:12px}
+ dialog#relationship-dialog .ficha-contact::before{content:'· ';color:#C8B7A6;margin-right:2px}
+ /* Selos na linha de baixo, mais colados. */
+ dialog#relationship-dialog .ficha-identity-text .rel-seals{margin-top:4px}
+ /* Botões de ação mais baixos (44px -> 36px), numa só fileira. */
+ dialog#relationship-dialog .ficha-actions{gap:6px;flex-wrap:wrap}
+ dialog#relationship-dialog .ficha-actions .btn{min-height:36px;padding:7px 10px;font-size:12px}
+ dialog#relationship-dialog .ficha-more>summary{min-width:36px;min-height:36px}
+ /* Abas mais baixas (56px -> 34px) e coladas ao conteúdo. */
+ body:not(.luxury-dark) dialog#relationship-dialog .rel-detail-tabs,
+ body.luxury-dark dialog#relationship-dialog .rel-detail-tabs{padding:8px 28px 2px}
+ body:not(.luxury-dark) dialog#relationship-dialog .rel-detail-tabs>button,
+ body.luxury-dark dialog#relationship-dialog .rel-detail-tabs>button{min-height:34px;padding:7px 12px;font-size:13px;border-radius:10px}
+ body:not(.luxury-dark) dialog#relationship-dialog .rel-detail-tabs button svg{width:15px;height:15px;margin-right:6px}
+ body:not(.luxury-dark) dialog#relationship-dialog .rel-detail-body,
+ body.luxury-dark dialog#relationship-dialog .rel-detail-body{padding-top:14px}
+}
