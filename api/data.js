@@ -54,6 +54,12 @@ export default {async fetch(request){const url=new URL(request.url),requested=ur
  if(action.startsWith('finance-')){const result=await financeRoute(db,action,request,url,session);return result instanceof Response?result:json(result);}
  if(action.startsWith('campaign-')){const result=await campaignRoute(db,action,request,url,session);return result instanceof Response?result:json(result);}
  if(action==='patient-chart'||action.startsWith('patient-chart-')){const result=await patientChartRoute(db,action,request,url,session);return result instanceof Response?result:json(restrictClinicalData(result,session.user.role));}
+ // Hotfix Documentos + EstetikSign (11/12/2026): as ações de documentos
+ // (assinar, link remoto, assinatura física, termo aditivo, verificação
+ // e modelos) vivem em patientChartRoute — o despachante não as conhecia
+ // e todas caíam no 404 final. Mesmo tratamento da ficha: restringe os
+ // dados clínicos conforme o papel da sessão.
+ if(action.startsWith('patient-document-')||action.startsWith('document-')){const result=await patientChartRoute(db,action,request,url,session);return result instanceof Response?result:json(restrictClinicalData(result,session.user.role));}
  if(action==='relationship-ai')return json(await relationshipAiRoute(db,request));
  if(action.startsWith('clinic-'))return json(await clinicSettingsRoute(db,action,request,url,session));
  if(action.startsWith('relationship-'))return json(restrictClinicalData(await relationshipRoute(db,action,request,url,session),session.user.role));
