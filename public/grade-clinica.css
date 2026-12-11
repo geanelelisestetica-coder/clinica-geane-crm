@@ -211,12 +211,14 @@ body[data-gestao-tab="precificacao"] #priority-dashboard,body[data-gestao-tab="p
 .grade-untimed-row{width:100%;display:flex;gap:10px;align-items:baseline;border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:10px 12px;cursor:pointer;text-align:left;color:var(--ink)}
 .grade-untimed-row span{color:var(--muted);font-size:12px}
 
-/* ---- Tons dos eventos (iguais no selo do modal e na legenda) ---- */
-[data-grade-tone="confirmed"]{background:#dff6ef;color:#125c50}
-[data-grade-tone="scheduled"]{background:#e8f1ff;color:#17416a}
-[data-grade-tone="done"]{background:#f0eaff;color:#4b3875}
-[data-grade-tone="toconfirm"]{background:#fff0de;color:#794106}
-[data-grade-tone="blocked"]{background:#e8edf1;color:#4d6171}
+/* ---- Tons dos eventos (iguais no selo do modal e na legenda) ----
+   O fundo de cada tom pode ser configurado em Configurações → Agenda:
+   o JS define --tone-<tom>-bg no cartão e o var() cai no padrão. */
+[data-grade-tone="confirmed"]{background:var(--tone-confirmed-bg,#dff6ef);color:#125c50}
+[data-grade-tone="scheduled"]{background:var(--tone-scheduled-bg,#e8f1ff);color:#17416a}
+[data-grade-tone="done"]{background:var(--tone-done-bg,#f0eaff);color:#4b3875}
+[data-grade-tone="toconfirm"]{background:var(--tone-toconfirm-bg,#fff0de);color:#794106}
+[data-grade-tone="blocked"]{background:var(--tone-blocked-bg,#e8edf1);color:#4d6171}
 
 /* ---- Visão Mês: grade 7×6 com contagem de itens ---- */
 .grade-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
@@ -455,4 +457,148 @@ body.luxury-dark .avisos-item[data-severity="info"] .avisos-severity{background:
   .gestao-tabs{top:59px}
   .gestao-tabs button{padding:8px 12px}
   .pricing-supplies-table th:nth-child(2),.pricing-supplies-table td:nth-child(2){display:none}
+}
+
+/* ---- Reestruturação da Agenda (Geane, 10/12/2026) ---- */
+.grade-agenda-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.grade-agenda-head-actions{position:relative;display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.grade-new-btn{display:inline-flex;align-items:center;gap:6px}
+.grade-new-btn svg{width:16px;height:16px}
+.grade-new-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:40;min-width:250px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px rgba(21,39,64,.18);padding:6px}
+.grade-new-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;padding:10px 12px;border-radius:8px;font-size:14px;color:var(--ink);cursor:pointer;text-align:left}
+.grade-new-item:hover{background:#f2f6fa}
+.grade-new-item svg{width:18px;height:18px;color:#007b6d;flex-shrink:0}
+.grade-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.grade-kpi{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:14px 16px;display:grid;gap:2px}
+.grade-kpi strong{font-size:26px;line-height:1.1;color:var(--ink)}
+.grade-kpi span{font-size:12px;font-weight:700;color:var(--ink)}
+.grade-kpi small{font-size:11px;color:var(--muted)}
+.grade-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;padding:14px;border:1px solid var(--line);border-radius:12px;background:#f7fafc;margin:0 0 14px}
+.grade-filters label{display:grid;gap:4px;font-size:12px;color:var(--muted);min-width:150px}
+.grade-filters select,.grade-filters input{min-height:40px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;color:var(--ink);background:var(--paper)}
+.grade-filter-check{display:flex!important;flex-direction:row;align-items:center;gap:6px;min-width:0!important;font-size:13px!important;color:var(--ink)!important}
+.grade-filter-check input{min-height:0}
+.grade-slot-open{position:relative;z-index:1;border:0;border-top:1px solid var(--line);background:transparent;padding:0;margin:0;cursor:pointer;display:grid;place-items:center}
+.grade-slot-open span{opacity:0;width:20px;height:20px;border-radius:50%;background:#e1edf8;color:#10344d;font-size:14px;line-height:20px;text-align:center}
+.grade-slot-open:hover{background:#f2f6fa}
+.grade-slot-open:hover span{opacity:1}
+.grade-slot-open:focus-visible{outline:2px solid #A98548;outline-offset:-2px}
+.grade-slot-open:focus-visible span{opacity:1}
+.grade-slot-off{background:#f7fafc}
+.grade-slot-drop{background:#e1edf8!important}
+.grade-slot-drop span{opacity:1}
+.grade-allday-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;border:0;border-radius:99px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer;text-align:left}
+.grade-allday-chip svg{width:12px;height:12px;flex-shrink:0}
+.grade-allday-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grade-event-compact{justify-content:flex-start;padding-top:4px}
+.grade-event-compact .grade-event-sub,.grade-event-compact .grade-event-end,.grade-event-compact .grade-event-visit{display:none}
+.grade-event-cancelled{opacity:.65;text-decoration:line-through}
+.grade-event-cancelled .grade-event-line{ text-decoration:line-through}
+.grade-event-end{opacity:.8}
+.grade-event-visit{display:block;font-size:10px;letter-spacing:.6px;text-transform:uppercase;opacity:.75}
+.grade-event-resize{position:absolute;left:8px;right:8px;bottom:1px;height:10px;cursor:ns-resize}
+.grade-event-resize::after{content:'';position:absolute;left:50%;bottom:2px;transform:translateX(-50%);width:28px;height:3px;border-radius:99px;background:currentColor;opacity:.35}
+.grade-month-title{display:block;font-size:11px;line-height:1.4;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.grade-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.grade-list-row{width:100%;display:flex;gap:12px;align-items:center;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:12px 14px;cursor:pointer;text-align:left;color:var(--ink)}
+.grade-list-row:hover{border-color:#7b8da0}
+.grade-list-date{font-size:13px;font-weight:700;white-space:nowrap}
+.grade-list-time{font-size:13px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.grade-list-main{flex:1;min-width:0;display:grid;gap:2px}
+.grade-list-main small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grade-waitlist{margin-top:18px;border:1px solid var(--line);border-radius:16px;background:var(--paper);padding:18px 20px}
+.grade-waitlist header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.grade-waitlist h3{font-size:16px;margin:0;color:var(--ink)}
+.grade-waitlist ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.grade-waitlist li{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:10px 0}
+.grade-waitlist li:first-child{border-top:0}
+.grade-waitlist li>div{display:grid;gap:2px;min-width:0}
+.grade-waitlist li span{font-size:12px;color:var(--muted)}
+.grade-waitlist-actions{display:flex;gap:10px;align-items:center;flex-shrink:0}
+.grade-modal-wide{width:min(560px,calc(100vw - 32px))}
+.grade-form-body{display:grid;gap:12px;margin-top:6px}
+.grade-field{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--ink);min-width:0}
+.grade-field input,.grade-field select,.grade-field textarea{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px;font-weight:400;color:var(--ink);background:var(--paper);min-width:0;width:100%}
+.grade-field textarea{resize:vertical}
+.grade-form-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end}
+.grade-form-end{font-size:13px;color:var(--muted);margin:0;padding-bottom:12px}
+.grade-form-end strong{color:var(--ink)}
+.grade-check{display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:400;color:var(--ink);cursor:pointer;line-height:1.5}
+.grade-check input{margin-top:2px;flex-shrink:0;width:auto}
+.grade-radios input{width:auto;flex-shrink:0}
+.grade-checks{display:flex;flex-wrap:wrap;gap:6px 14px}
+.grade-checks label{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;color:var(--ink);cursor:pointer}
+.grade-radios{display:flex;gap:14px;flex-wrap:wrap}
+.grade-radios label{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;color:var(--ink);cursor:pointer}
+.grade-form-note{font-size:12px;line-height:1.6;color:var(--muted);margin:0}
+.grade-form-conflict{font-size:13px;line-height:1.6;color:#8a2d47;background:#faeaf0;border:1px solid #e8b9c6;border-radius:8px;padding:10px 12px;margin:0}
+.grade-form-result{font-size:13px;line-height:1.6;color:#125c50;background:#dff6ef;border:1px solid #a8dcc9;border-radius:8px;padding:10px 12px;margin:0}
+.grade-fieldset{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px}
+.grade-fieldset legend{font-size:13px;font-weight:700;color:var(--ink);padding:0 6px}
+.grade-planning{border:1px solid var(--line);border-radius:10px;background:#f7fafc;padding:12px 14px}
+.grade-planning-list{list-style:none;margin:0 0 6px;padding:0;display:grid;gap:4px;font-size:13px;line-height:1.6;color:var(--ink)}
+.grade-detail-list{margin:14px 0 0;display:grid;gap:8px}
+.grade-detail-list>div{display:flex;gap:10px;font-size:14px}
+.grade-detail-list dt{color:var(--muted);min-width:110px}
+.grade-detail-list dd{margin:0;color:var(--ink)}
+.grade-history{margin-top:14px;font-size:13px}
+.grade-history summary{cursor:pointer;font-weight:700;color:var(--ink)}
+.grade-history ul{margin:8px 0 0;padding-left:18px;color:var(--muted);line-height:1.7}
+.grade-seal-soft{background:#e8edf1!important;color:#4d6171!important}
+.grade-event-seal{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700}
+[data-grade-tone="arrived"]{background:var(--tone-arrived-bg,#e3f2fd);color:#17416a}
+[data-grade-tone="inprogress"]{background:var(--tone-inprogress-bg,#f0eaff);color:#4b3875}
+[data-grade-tone="personal"]{background:var(--tone-personal-bg,#f3e8fd);color:#5b3a8e}
+[data-grade-tone="professional"]{background:var(--tone-professional-bg,#e0f2f1);color:#0f5e5b}
+[data-grade-tone="vacation"]{background:var(--tone-vacation-bg,#f7efdd);color:#734805}
+.grade-holiday-seal{align-self:flex-start;margin-top:4px;padding:2px 8px;border-radius:99px;background:#f7efdd;color:#734805;font-size:11px;font-weight:700}
+.grade-event svg{width:12px;height:12px;flex-shrink:0}
+.grade-event-line .grade-event-end{white-space:nowrap}
+
+/* ---- Tema Luxury Dark: componentes novos da Agenda ---- */
+body.luxury-dark .grade-new-menu{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark .grade-new-item{color:#f2ede3}
+body.luxury-dark .grade-new-item:hover{background:#2a3352}
+body.luxury-dark .grade-new-item svg{color:#e3c98f}
+body.luxury-dark .grade-kpi{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark .grade-kpi strong,body.luxury-dark .grade-kpi span{color:#f2ede3}
+body.luxury-dark .grade-filters{background:#10162a;border-color:#2c3a5e}
+body.luxury-dark .grade-filters select,body.luxury-dark .grade-filters input{background:#1b2340;border-color:#2c3a5e;color:#f2ede3}
+body.luxury-dark .grade-filter-check{color:#f2ede3!important}
+body.luxury-dark .grade-slot-open{border-top-color:#2c3a5e}
+body.luxury-dark .grade-slot-open:hover{background:#2a3352}
+body.luxury-dark .grade-slot-open span{background:#2a3352;color:#f2ede3}
+body.luxury-dark .grade-slot-off{background:#10162a}
+body.luxury-dark .grade-slot-drop{background:#2a3352!important}
+body.luxury-dark .grade-list-row{background:#1b2340;border-color:#2c3a5e;color:#f2ede3}
+body.luxury-dark .grade-list-row:hover{border-color:#c9a96a}
+body.luxury-dark .grade-waitlist{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark .grade-waitlist h3{color:#f2ede3}
+body.luxury-dark .grade-waitlist li{border-top-color:#2c3a5e}
+body.luxury-dark .grade-field{color:#f2ede3}
+body.luxury-dark .grade-field input,body.luxury-dark .grade-field select,body.luxury-dark .grade-field textarea{background:#10162a;border-color:#2c3a5e;color:#f2ede3}
+body.luxury-dark .grade-check,body.luxury-dark .grade-checks label,body.luxury-dark .grade-radios label{color:#f2ede3}
+body.luxury-dark .grade-form-end strong{color:#f2ede3}
+body.luxury-dark .grade-fieldset{border-color:#2c3a5e}
+body.luxury-dark .grade-fieldset legend{color:#f2ede3}
+body.luxury-dark .grade-planning{background:#10162a;border-color:#2c3a5e}
+body.luxury-dark .grade-planning-list{color:#f2ede3}
+body.luxury-dark .grade-detail-list dd{color:#f2ede3}
+body.luxury-dark .grade-history summary{color:#f2ede3}
+body.luxury-dark .grade-seal-soft{background:#2a3352!important;color:#cfc9b8!important}
+body.luxury-dark .grade-form-conflict{background:#3d2230;color:#e59aab;border-color:#5c3040}
+body.luxury-dark .grade-form-result{background:#0f2e2a;color:#a8dcc9;border-color:#1d4a42}
+body.luxury-dark .grade-month-title{color:#b9b3a4}
+
+@media(max-width:900px){
+  .grade-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grade-form-row{grid-template-columns:1fr}
+  .grade-list-row{flex-wrap:wrap}
+  .grade-list-date{width:100%}
+}
+@media(max-width:650px){
+  .grade-agenda-head-actions{width:100%}
+  .grade-new-menu{left:0;right:auto;min-width:min(320px,calc(100vw - 64px))}
+  .grade-waitlist li{flex-direction:column;align-items:flex-start}
+  .grade-filters label{min-width:0;width:100%}
 }
