@@ -388,6 +388,7 @@ body.dense-workspace .relationship-dialog[open]>.rel-detail-tabs[hidden], .relat
 .chart-contract-status > span { color:var(--muted);font-size:12px; }
 .chart-contract-chip,.chart-origin-tag {
   display:inline-flex;
+  gap:0 4px;
   padding:3px 7px;
   border-radius:6px;
   color:var(--ink);
@@ -563,3 +564,19 @@ body.dense-workspace .relationship-dialog[open]>.rel-detail-tabs[hidden], .relat
  .planning-doc{padding:16px}
  .planning-current{padding:14px 15px}
 }
+
+/* Novo Financeiro da paciente (§04): navegação interna, listas e extrato. */
+.fin-subnav{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 18px;padding:4px;border:1px solid var(--line,#E9DDD1);border-radius:12px;background:var(--surface,#fff)}
+.fin-subnav button{flex:1 1 140px;min-height:38px;border:0;border-radius:9px;background:transparent;color:var(--muted,#8F8883);font:600 12px/1.5 var(--sans,Montserrat,sans-serif);cursor:pointer;padding:8px 10px}
+.fin-subnav button.active{background:var(--navy,#3A3230);color:#fff}
+.fin-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fin-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line,#E9DDD1);padding:10px 0;font-size:12px;line-height:1.7;color:var(--muted,#8F8883)}
+.fin-list li:last-child{border-bottom:0}
+.fin-list strong{color:var(--navy,#3A3230)}
+.fin-history{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fin-history li{font-size:12px;line-height:1.7;color:var(--muted,#8F8883);border-bottom:1px solid var(--line,#E9DDD1);padding:8px 0}
+.fin-history li:last-child{border-bottom:0}
+.fin-history strong{color:var(--navy,#3A3230)}
+.fin-statement h5{font-size:13px;margin:16px 0 6px;color:var(--navy,#3A3230)}
+.fin-statement .chart-totals{margin:10px 0}
+@media(max-width:600px){.fin-subnav button{flex:1 1 45%}.fin-list li{align-items:flex-start;flex-direction:column;gap:4px}}

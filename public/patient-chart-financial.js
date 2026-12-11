@@ -59,6 +59,9 @@
   for(const row of [...(detail.financial?.installments||[]),...(finance?.installments||[]),...(finance?.archivedItems||[]).filter(row=>row.kind==='installment')])if(row?.id)put(ledgerCandidates,row);
   for(const row of ledgerCandidates.values()){
    const d=row.data||{},linkedPerson=d.personId||row.integration?.personId,procedureId=d.chartProcedureId||d.crmProcedureId||row.integration?.crmProcedureId;
+   // A carteira de créditos não é uma contratação: o saldo livre não
+   // entra no "Valor contratado" nem no saldo devedor da paciente.
+   if(d.walletLedger===true)continue;
    if(row.id&&!row.archived&&(!personId||linkedPerson===personId||!linkedPerson&&(procedureId&&procedures.has(procedureId)||contracts.has(d.chartContractId))))put(ledgers,row);
   }
   for(const root of [...procedures.values()].map(proc=>proc.financeReceipt).concat(detail.financial?.items||[],finance?.revenue||[],(finance?.archivedItems||[]).filter(row=>row.kind==='revenue')))if(root?.id)put(rootCandidates,root);

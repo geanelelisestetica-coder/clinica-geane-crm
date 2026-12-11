@@ -207,13 +207,15 @@
    const expectedNet=receipt.expectedNet!==undefined?receipt.expectedNet:receipt.net,receivedNet=receipt.receivedNet??(receipt.receivedOn?receipt.net:null);
    const expectedFee=receipt.expectedFee!==undefined?receipt.expectedFee:receipt.fee,actualFee=receipt.actualFee??(receipt.receivedOn?receipt.fee:null);
    const difference=expectedNet!=null&&receivedNet!=null?Math.round((receivedNet-expectedNet)*100)/100:null;
+   const divergenceLabels={taxa:'Taxa da operadora',antecipacao:'Antecipação',ajuste:'Ajuste',retencao:'Retenção',outro:'Outro motivo'};
    return `<p>Previsão ${fmtDay(receipt.dueOn)} · Taxa prevista ${money(expectedFee)} · Líquido previsto ${money(expectedNet)}</p>
-    <p>Líquido recebido ${money(receivedNet)} · Taxa efetiva ${money(actualFee)} · Data real ${fmtDay(receipt.receivedOn)}${difference?' · Diferença a conferir '+money(difference):''}</p>
+    <p>Líquido recebido ${money(receivedNet)} · Taxa efetiva ${money(actualFee)} · Data real ${fmtDay(receipt.receivedOn)}${difference?' · Diferença a conferir '+money(difference):''}${receipt.divergenceKind?` · Divergência: ${esc(divergenceLabels[receipt.divergenceKind]||receipt.divergenceKind)}${receipt.divergenceReason?' — '+esc(receipt.divergenceReason):''}`:''}</p>
     <form data-card-receipt="${receipt.number}"><div class="finance-form-grid">
      ${field('Previsão de repasse',dayInput('dueOn',receipt.dueOn))}${field('Líquido previsto (R$)',number('expectedNet',expectedNet))}
      <label class="finance-check"><input type="checkbox" name="advance" ${receipt.advance?'checked':''}> Parcela antecipada</label>
      <button type="submit" value="forecast" class="btn secondary">Salvar previsão</button>
      ${field('Data real do depósito',dayInput('receivedOn',receipt.receivedOn,`max="${today()}"`))}${field('Líquido recebido (R$)',number('receivedNet',receivedNet??expectedNet))}
+     ${field('Classificação da divergência',`<select name="divergenceKind">${[['','Sem divergência'],['taxa','Taxa da operadora'],['antecipacao','Antecipação'],['ajuste','Ajuste'],['retencao','Retenção'],['outro','Outro motivo']].map(([value,label])=>`<option value="${value}" ${receipt.divergenceKind===value?'selected':''}>${label}</option>`).join('')}</select>`)}${field('Motivo da divergência',`<input type="text" name="divergenceReason" value="${esc(receipt.divergenceReason||'')}" maxlength="300" placeholder="Ex.: taxa de antecipação maior que a prevista">`)}
      <button type="submit" value="deposit" class="btn primary">${receipt.receivedOn?'Corrigir depósito confirmado':'Confirmar depósito'}</button>
     </div></form>${bankCorrections&&receipt.receivedOn?`<button type="button" class="finance-link" data-fin-bank-unconfirm="${esc(row.id)}" data-number="${receipt.number}">Desmarcar recebimento bancário</button>`:''}`;
   }
@@ -241,6 +243,8 @@
       body.receivedOn=values.get('receivedOn');
       if(!body.receivedOn||values.get('receivedNet')===''){error('Informe a data real e o valor líquido recebido.');return;}
       body.receivedNet=Number(values.get('receivedNet'));
+      body.divergenceKind=values.get('divergenceKind')||null;
+      body.divergenceReason=values.get('divergenceReason')||null;
      }else{
       if(recurring)body.operation='forecast';
       body.dueOn=values.get('dueOn')||null;
