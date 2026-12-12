@@ -631,3 +631,181 @@ body.luxury-dark .topbar-avatar,body.luxury-dark .avatar{background:rgba(212,175
  body:not(.luxury-dark) dialog#relationship-dialog .rel-detail-body,
  body.luxury-dark dialog#relationship-dialog .rel-detail-body{padding-top:14px}
 }
+
+/* ==========================================================================
+   Opção B — "Segmentos em tons terrosos" (escolha da Geane, 11/12/2026)
+   Pele visual por cima do desenho existente. Só cores e preenchimentos:
+   nenhum comportamento, dado, texto ou fluxo muda. Escopo: tema claro
+   apenas — o tema escuro (luxury-dark) fica intocado.
+   Tons da identidade oficial (neutros quentes + dourado #D4AF72, Montserrat):
+   Agenda bege #E9DDD1 · Pacientes taupe #C8B7A6 · Financeiro/Gestão
+   dourado #D4AF72 · Documentos marrom #51463C · Relacionamento cinza
+   quente #8F8883 · Avisos #B7A99B · Planos taupe #C8B7A6 · Início
+   dourado #D4AF72 (marca). O bege #E9DDD1 é claro demais para linhas e
+   pontos, então nesses casos usa-se o bege mais escuro #D9C6A8, mesma
+   família, como na página de mostra. NÃO mudam: cores funcionais do
+   kanban (8 fases), cores de status da Agenda, WhatsApp verde.
+   Correspondência completa segmento → tom:
+   Início → dourado #D4AF72 · Agenda → bege #E9DDD1 · Pacientes → taupe
+   #C8B7A6 · Relacionamento → cinza quente #8F8883 · Gestão → dourado
+   #D4AF72 · Avisos → #B7A99B · Planos de Recorrência → taupe #C8B7A6 ·
+   Configurações → marrom #51463C (o segmento de conteúdo da área é
+   Documentos; Cópias de segurança herda o marrom da área).
+   ========================================================================== */
+
+/* ---- Faixa de segmento na topbar: "você está aqui" ---- */
+body[data-screen="day"]:not(.luxury-dark) .topbar,
+body[data-screen="gestao"]:not(.luxury-dark) .topbar,
+body[data-screen="finance"]:not(.luxury-dark) .topbar,
+body[data-screen="metrics"]:not(.luxury-dark) .topbar{box-shadow:inset 0 -3px 0 #D4AF72}
+body[data-screen="agenda"]:not(.luxury-dark) .topbar{box-shadow:inset 0 -3px 0 #D9C6A8}
+body[data-screen="relationship-patients"]:not(.luxury-dark) .topbar,
+body[data-screen="relationship-clubs"]:not(.luxury-dark) .topbar{box-shadow:inset 0 -3px 0 #C8B7A6}
+body[data-screen="relationship-week"]:not(.luxury-dark) .topbar,
+body[data-screen="relationship-board"]:not(.luxury-dark) .topbar,
+body[data-screen="relationship-campaigns"]:not(.luxury-dark) .topbar,
+body[data-screen="relationship-rules"]:not(.luxury-dark) .topbar,
+body[data-screen="campaigns"]:not(.luxury-dark) .topbar{box-shadow:inset 0 -3px 0 #8F8883}
+body[data-screen="avisos"]:not(.luxury-dark) .topbar{box-shadow:inset 0 -3px 0 #B7A99B}
+body[data-screen="settings"]:not(.luxury-dark) .topbar,
+body[data-screen="backup"]:not(.luxury-dark) .topbar{box-shadow:inset 0 -3px 0 #51463C}
+
+/* ---- Navegação: ponto de cor por segmento + item ativo tingido ---- */
+body:not(.luxury-dark) .sidebar .nav-item{position:relative}
+body:not(.luxury-dark) .sidebar .nav-item[data-view="agenda"]::after,
+body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-patients"]::after,
+body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-week"]::after,
+body:not(.luxury-dark) .sidebar .nav-item[data-view="gestao"]::after,
+body:not(.luxury-dark) .sidebar .nav-item[data-view="avisos"]::after,
+body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-clubs"]::after,
+body:not(.luxury-dark) .sidebar .nav-item[data-view="settings"]::after{content:'';position:absolute;left:3px;top:50%;transform:translateY(-50%);width:8px;height:8px;border-radius:50%;border:1px solid rgba(58,50,48,.15);flex-shrink:0}
+body:not(.luxury-dark) .sidebar .nav-item[data-view="agenda"]::after{background:#D9C6A8}
+body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-patients"]::after{background:#C8B7A6}
+body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-week"]::after{background:#8F8883}
+body:not(.luxury-dark) .sidebar .nav-item[data-view="gestao"]::after{background:#D4AF72}
+body:not(.luxury-dark) .sidebar .nav-item[data-view="avisos"]::after{background:#B7A99B}
+body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-clubs"]::after{background:#C8B7A6}
+body:not(.luxury-dark) .sidebar .nav-item[data-view="settings"]::after{background:#51463C}
+body:not(.luxury-dark) .sidebar .nav-item.active::after{display:none}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="dashboard"]{box-shadow:inset 4px 0 0 #D4AF72}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="agenda"]{background:#F3EAD9;color:#3A3230;box-shadow:inset 4px 0 0 #D9C6A8}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="agenda"] svg{color:#A98548}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="relationship-patients"]{background:#F3EDE7;color:#3A3230;box-shadow:inset 4px 0 0 #C8B7A6}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="relationship-patients"] svg{color:#6E6259}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="relationship-week"]{background:#F0EFEF;color:#3A3230;box-shadow:inset 4px 0 0 #8F8883}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="relationship-week"] svg{color:#6E6259}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="gestao"]{background:#F7EFDD;color:#3A3230;box-shadow:inset 4px 0 0 #D4AF72}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="gestao"] svg{color:#A98548}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="avisos"]{background:#F2EEE9;color:#3A3230;box-shadow:inset 4px 0 0 #B7A99B}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="avisos"] svg{color:#6E6259}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="relationship-clubs"]{background:#F3EDE7;color:#3A3230;box-shadow:inset 4px 0 0 #C8B7A6}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="relationship-clubs"] svg{color:#6E6259}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="settings"]{background:#F0EDE9;color:#3A3230;box-shadow:inset 4px 0 0 #51463C}
+body:not(.luxury-dark) .sidebar .nav-item.active[data-view="settings"] svg{color:#51463C}
+
+/* ---- Legenda de cores (inserida por premium-ui.js, após a navegação) ---- */
+body:not(.luxury-dark) .nav-legend{margin:18px 12px 0;padding:12px 12px 10px;border:1px solid #EFE7DB;border-radius:12px;background:#FBF8F3}
+body:not(.luxury-dark) .nav-legend-title{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#8F8883}
+body:not(.luxury-dark) .nav-legend ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+body:not(.luxury-dark) .sidebar{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#D8C9B8 transparent}
+body:not(.luxury-dark) .sidebar::-webkit-scrollbar{width:6px}
+body:not(.luxury-dark) .sidebar::-webkit-scrollbar-thumb{background:#D8C9B8;border-radius:3px}
+body:not(.luxury-dark) .nav-legend li{display:flex;align-items:center;gap:7px;font-size:12px;color:#6E6259;white-space:nowrap}
+body:not(.luxury-dark) .nav-legend i{width:10px;height:10px;border-radius:50%;border:1px solid rgba(58,50,48,.18);flex-shrink:0}
+body:not(.luxury-dark) .nav-legend i[data-seg="agenda"]{background:#D9C6A8}
+body:not(.luxury-dark) .nav-legend i[data-seg="pacientes"]{background:#C8B7A6}
+body:not(.luxury-dark) .nav-legend i[data-seg="relacionamento"]{background:#8F8883}
+body:not(.luxury-dark) .nav-legend i[data-seg="gestao"]{background:#D4AF72}
+body:not(.luxury-dark) .nav-legend i[data-seg="avisos"]{background:#B7A99B}
+body:not(.luxury-dark) .nav-legend i[data-seg="planos"]{background:#C8B7A6}
+body:not(.luxury-dark) .nav-legend i[data-seg="documentos"]{background:#51463C}
+body.luxury-dark .nav-legend{display:none}
+
+/* ---- Caminho: faixa de segmento no cabeçalho da tela ---- */
+body[data-screen="relationship-patients"]:not(.luxury-dark) .page-heading,
+body[data-screen="relationship-clubs"]:not(.luxury-dark) .page-heading{border-top:5px solid #C8B7A6;padding-top:16px}
+body[data-screen="relationship-week"]:not(.luxury-dark) .page-heading,
+body[data-screen="relationship-board"]:not(.luxury-dark) .page-heading,
+body[data-screen="relationship-campaigns"]:not(.luxury-dark) .page-heading,
+body[data-screen="relationship-rules"]:not(.luxury-dark) .page-heading,
+body[data-screen="campaigns"]:not(.luxury-dark) .page-heading{border-top:5px solid #8F8883;padding-top:16px}
+body[data-screen="gestao"]:not(.luxury-dark) .page-heading,
+body[data-screen="finance"]:not(.luxury-dark) .page-heading{border-top:5px solid #D4AF72;padding-top:16px}
+body[data-screen="avisos"]:not(.luxury-dark) .page-heading{border-top:5px solid #B7A99B;padding-top:16px}
+
+/* ---- Início: KPIs, atenção e cartões por segmento ---- */
+body:not(.luxury-dark) .eh-home-head{border-bottom:3px solid #D4AF72;padding-bottom:14px}
+body:not(.luxury-dark) .eh-kpi[data-view="agenda"]{border-top:4px solid #D9C6A8}
+body:not(.luxury-dark) .eh-kpi[data-view="agenda"] .eh-kpi-icon{background:#E9DDD1;color:#3A3230}
+body:not(.luxury-dark) .eh-kpi[data-view="relationship-week"]{border-top:4px solid #8F8883}
+body:not(.luxury-dark) .eh-kpi[data-view="relationship-week"] .eh-kpi-icon{background:#8F8883;color:#fff}
+body:not(.luxury-dark) .eh-kpi[data-view="finance"]{border-top:4px solid #D4AF72}
+body:not(.luxury-dark) .eh-kpi[data-view="finance"] .eh-kpi-icon{background:#D4AF72;color:#3A3230}
+body:not(.luxury-dark) .eh-kpi[data-view="avisos"]{border-top:4px solid #B7A99B}
+body:not(.luxury-dark) .eh-kpi[data-view="avisos"] .eh-kpi-icon{background:#B7A99B;color:#3A3230}
+body:not(.luxury-dark) .eh-attention-row[data-view="relationship-week"] .eh-attention-icon{background:#8F8883;color:#fff}
+body:not(.luxury-dark) .eh-attention-row[data-view="relationship-patients"] .eh-attention-icon{background:#C8B7A6;color:#3A3230}
+body:not(.luxury-dark) .eh-attention-row[data-view="relationship-clubs"] .eh-attention-icon{background:#C8B7A6;color:#3A3230}
+body:not(.luxury-dark) .eh-attention-row[data-view="finance"] .eh-attention-icon{background:#D4AF72;color:#3A3230}
+body:not(.luxury-dark) .eh-agenda-card{border-top:4px solid #D9C6A8}
+body:not(.luxury-dark) .eh-attention-card{border-top:4px solid #B7A99B}
+body:not(.luxury-dark) .eh-mgmt-card{border-top:4px solid #D4AF72}
+
+/* ---- Agenda: botão principal bege, faixa no cabeçalho, vista ativa dourada ---- */
+body[data-screen="agenda"]:not(.luxury-dark) .btn.primary.grade-new-btn{background:#E9DDD1;border-color:#D9C6A8;color:#3A3230}
+body[data-screen="agenda"]:not(.luxury-dark) .btn.primary.grade-new-btn:hover{background:#D9C6A8;border-color:#D9C6A8;color:#3A3230}
+body[data-screen="agenda"]:not(.luxury-dark) .btn.secondary.grade-config-btn{background:#E9DDD1;border-color:#D9C6A8;color:#3A3230}
+body[data-screen="agenda"]:not(.luxury-dark) .btn.secondary.grade-config-btn:hover{background:#D9C6A8}
+body[data-screen="agenda"]:not(.luxury-dark) .grade-agenda-head{border-top:5px solid #D9C6A8;padding-top:12px}
+body[data-screen="agenda"]:not(.luxury-dark) .routine-segments [aria-pressed="true"]{background:#D4AF72;border-color:#D4AF72;color:#3A3230}
+
+/* ---- Pacientes: botão principal taupe, cartão com acento taupe ---- */
+body[data-screen="relationship-patients"]:not(.luxury-dark) .btn.primary[data-rel-new-patient]{background:#C8B7A6;border-color:#C8B7A6;color:#3A3230}
+body[data-screen="relationship-patients"]:not(.luxury-dark) .btn.primary[data-rel-new-patient]:hover{background:#B7A99B;border-color:#B7A99B}
+body[data-screen="relationship-patients"]:not(.luxury-dark) .rel-patient-card{box-shadow:inset 4px 0 0 #C8B7A6}
+body[data-screen="relationship-patients"]:not(.luxury-dark) .rel-patient-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:transparent;border:0;border-radius:0;overflow:visible}
+body[data-screen="relationship-patients"]:not(.luxury-dark) .rel-patient-list .routine-patient-columns{display:none}
+body[data-screen="relationship-patients"]:not(.luxury-dark) .rel-patient-list .rel-patient-card{background:#fff;border:1px solid #EFE7DB;border-radius:12px;box-shadow:0 2px 8px rgba(58,50,48,.05),inset 4px 0 0 #C8B7A6}
+
+/* ---- Ficha da paciente: cabeçalho taupe, "+ Novo atendimento" taupe, abas por segmento ---- */
+body:not(.luxury-dark) dialog#relationship-dialog[open] .rel-detail-heading.ficha-head{border-top:5px solid #C8B7A6}
+body:not(.luxury-dark) dialog#relationship-dialog[open] .btn.primary[data-rel-new-clinical-record]{background:#C8B7A6;border-color:#C8B7A6;color:#3A3230}
+body:not(.luxury-dark) dialog#relationship-dialog[open] .btn.primary[data-rel-new-clinical-record]:hover{background:#B7A99B;border-color:#B7A99B}
+body:not(.luxury-dark) dialog#relationship-dialog[open] .rel-detail-tabs button[data-rel-detail-tab="visao-geral"].active{background:#C8B7A6;border-color:#C8B7A6;color:#3A3230;box-shadow:0 2px 8px rgba(200,183,166,.45)}
+body:not(.luxury-dark) dialog#relationship-dialog[open] .rel-detail-tabs button[data-rel-detail-tab="prontuario"].active{background:#E9DDD1;border-color:#D9C6A8;color:#3A3230;box-shadow:0 2px 8px rgba(217,198,168,.45)}
+body:not(.luxury-dark) dialog#relationship-dialog[open] .rel-detail-tabs button[data-rel-detail-tab="planejamento"].active{background:#D4AF72;border-color:#D4AF72;color:#3A3230;box-shadow:0 2px 8px rgba(212,175,114,.45)}
+body:not(.luxury-dark) dialog#relationship-dialog[open] .rel-detail-tabs button[data-rel-detail-tab="financeiro"].active{background:#D4AF72;border-color:#D4AF72;color:#3A3230;box-shadow:0 2px 8px rgba(212,175,114,.45)}
+body:not(.luxury-dark) dialog#relationship-dialog[open] .rel-detail-tabs button[data-rel-detail-tab="documentos"].active{background:#51463C;border-color:#51463C;color:#fff;box-shadow:0 2px 8px rgba(81,70,60,.45)}
+body:not(.luxury-dark) dialog#relationship-dialog[open] .rel-detail-tabs button[data-rel-detail-tab="relacionamento"].active{background:#8F8883;border-color:#8F8883;color:#fff;box-shadow:0 2px 8px rgba(143,136,131,.45)}
+
+/* ---- Relacionamento: navegação de contexto ativa em cinza quente ---- */
+body[data-screen="relationship-week"]:not(.luxury-dark) .routine-context-nav [aria-current="page"],
+body[data-screen="relationship-board"]:not(.luxury-dark) .routine-context-nav [aria-current="page"],
+body[data-screen="relationship-campaigns"]:not(.luxury-dark) .routine-context-nav [aria-current="page"],
+body[data-screen="relationship-rules"]:not(.luxury-dark) .routine-context-nav [aria-current="page"]{background:#8F8883;border-color:#8F8883;color:#fff}
+
+/* ---- Gestão: aba ativa dourada ---- */
+body[data-screen="gestao"]:not(.luxury-dark) .gestao-tabs button[aria-pressed="true"],
+body[data-screen="finance"]:not(.luxury-dark) .gestao-tabs button[aria-pressed="true"],
+body[data-screen="metrics"]:not(.luxury-dark) .gestao-tabs button[aria-pressed="true"]{background:#D4AF72;color:#3A3230;box-shadow:0 1px 3px rgba(58,50,48,.25)}
+
+/* ---- Planos de Recorrência: cartão de clube com acento taupe ---- */
+body[data-screen="relationship-clubs"]:not(.luxury-dark) .rel-club-card{box-shadow:inset 4px 0 0 #C8B7A6}
+
+/* ---- Avisos: botão principal em greige, item com acento greige ---- */
+body[data-screen="avisos"]:not(.luxury-dark) .btn.secondary[data-avisos-refresh]{background:#B7A99B;border-color:#B7A99B;color:#3A3230}
+body[data-screen="avisos"]:not(.luxury-dark) .btn.secondary[data-avisos-refresh]:hover{background:#C8B7A6;border-color:#C8B7A6}
+body[data-screen="avisos"]:not(.luxury-dark) .avisos-item{box-shadow:inset 4px 0 0 #B7A99B}
+
+/* ---- Configurações: botão principal marrom, aba ativa marrom, faixa no cabeçalho ---- */
+body[data-screen="settings"]:not(.luxury-dark) .settings-heading{border-bottom:3px solid #51463C;padding-bottom:12px}
+body[data-screen="settings"]:not(.luxury-dark) .settings-heading .btn.primary{background:#51463C;border-color:#51463C;color:#fff}
+body[data-screen="settings"]:not(.luxury-dark) .settings-heading .btn.primary:hover{background:#3A3230;border-color:#3A3230}
+body[data-screen="settings"]:not(.luxury-dark) .settings-tabs .active{background:#51463C;border-color:#51463C;color:#fff}
+
+/* ---- Celular: sem legenda e sem pontos na navegação ---- */
+@media(max-width:760px){
+ body:not(.luxury-dark) .nav-legend{display:none}
+ body:not(.luxury-dark) .sidebar .nav-item::after{display:none}
+ body[data-screen="relationship-patients"]:not(.luxury-dark) .rel-patient-list{grid-template-columns:minmax(0,1fr)}
+}
