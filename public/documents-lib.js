@@ -635,6 +635,78 @@ function defaultDocumentTemplates(){
  return DEFAULT_DOCUMENT_TEMPLATES.map(row=>({...validateDocumentTemplate(row),id:row.id,version:row.version}));
 }
 
+// Anexar arquivo ao modelo (Geane 12/12/2026): o texto de um arquivo .txt,
+// .md ou .docx (Word) vira o "Texto do modelo", para a clínica aproveitar
+// os contratos, termos e anamneses que já tem prontos sem redigitar. O
+// arquivo é lido no navegador e só o texto entra no modelo — nada do
+// arquivo é guardado. PDF ainda não é lido automaticamente (o texto de um
+// PDF não dá para extrair sem biblioteca externa, e o sistema não carrega
+// scripts de fora): nesse caso a Geane manda o PDF no chat.
+// O .docx é um zip: lê o diretório central, descompacta word/document.xml
+// (deflate) e tira o texto dos parágrafos (<w:t>), sem depender de
+// biblioteca externa. Função pura e assíncrona: dá para testar em Node.
+const MODEL_FILE_LIMIT=2*1024*1024;
+const MODEL_FILE_BODY_LIMIT=200000;
+function checkModelFileText(text){
+ const clean=String(text||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+ if(!clean)fail('Não encontrei texto neste arquivo.');
+ if(clean.length>MODEL_FILE_BODY_LIMIT)fail('O texto do arquivo passa de 200 mil caracteres. Divida o arquivo em partes menores.');
+ return clean;
+}
+function docxXmlToText(xml){
+ const decode=text=>text.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(_,code)=>String.fromCodePoint(Number(code))).replace(/&#x([0-9a-fA-F]+);/g,(_,code)=>String.fromCodePoint(parseInt(code,16))).replace(/&amp;/g,'&');
+ const lines=String(xml||'').split(/<\/w:p>/i).map(part=>{
+  let text='';
+  part.replace(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab[^>]*\/>|<w:br[^>]*\/>/gi,(match,run)=>{
+   if(run!==undefined)text+=decode(run);
+   else if(/^<w:tab/i.test(match))text+='\t';
+   else text+='\n';
+   return match;
+  });
+  return text;
+ });
+ return lines.join('\n\n').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+}
+async function extractDocxText(buffer){
+ if(buffer.byteLength<22)fail('Não foi possível ler este arquivo Word.');
+ const view=new DataView(buffer);
+ let eocd=-1;
+ for(let i=buffer.byteLength-22;i>=Math.max(0,buffer.byteLength-65557);i--){if(view.getUint32(i,true)===0x06054b50){eocd=i;break;}}
+ if(eocd<0)fail('Não foi possível ler este arquivo Word.');
+ const entries=view.getUint16(eocd+10,true);
+ let offset=view.getUint32(eocd+16,true),xml=null;
+ for(let n=0;n<entries;n++){
+  if(offset+46>buffer.byteLength||view.getUint32(offset,true)!==0x02014b50)break;
+  const method=view.getUint16(offset+10,true),compressedSize=view.getUint32(offset+20,true);
+  const nameLength=view.getUint16(offset+28,true),extraLength=view.getUint16(offset+30,true),commentLength=view.getUint16(offset+32,true);
+  const localOffset=view.getUint32(offset+42,true);
+  const entryName=new TextDecoder().decode(new Uint8Array(buffer,offset+46,nameLength));
+  offset+=46+nameLength+extraLength+commentLength;
+  if(entryName!=='word/document.xml')continue;
+  if(localOffset+30>buffer.byteLength||view.getUint32(localOffset,true)!==0x04034b50)fail('Não foi possível ler este arquivo Word.');
+  const dataStart=localOffset+30+view.getUint16(localOffset+26,true)+view.getUint16(localOffset+28,true);
+  if(dataStart+compressedSize>buffer.byteLength)fail('Não foi possível ler este arquivo Word.');
+  let bytes=new Uint8Array(buffer,dataStart,compressedSize);
+  if(method===8){
+   if(typeof DecompressionStream==='undefined')fail('Este navegador não consegue ler arquivos Word. Envie um .txt ou mande o arquivo no chat.');
+   const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+   bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+  }else if(method!==0)fail('Não foi possível ler este arquivo Word.');
+  xml=new TextDecoder().decode(bytes);
+  break;
+ }
+ if(!xml)fail('Não encontrei o texto neste arquivo Word.');
+ return docxXmlToText(xml);
+}
+async function extractModelFileText(file){
+ if(!file||typeof file.name!=='string'||!(file.arrayBuffer instanceof ArrayBuffer))fail('Escolha um arquivo .txt, .md ou .docx.');
+ if(file.arrayBuffer.byteLength>MODEL_FILE_LIMIT)fail('O arquivo deve ter até 2 MB.');
+ const name=file.name.toLowerCase();
+ if(name.endsWith('.txt')||name.endsWith('.md'))return checkModelFileText(new TextDecoder('utf-8',{fatal:false}).decode(file.arrayBuffer));
+ if(name.endsWith('.docx'))return checkModelFileText(await extractDocxText(file.arrayBuffer));
+ fail('Envie um arquivo .txt, .md ou .docx. PDF ainda não é lido automaticamente — envie o PDF no chat que eu crio o modelo para você.');
+}
+
   globalThis.GeaneDocumentsLib = {
     // Internos, usados pelo lib Node (hash, assinatura, link remoto).
     own,
@@ -674,6 +746,8 @@ function defaultDocumentTemplates(){
     renderDocumentBody,
     validateDocumentTemplate,
     defaultDocumentTemplates,
+    extractModelFileText,
+    MODEL_FILE_LIMIT,
     buildContractDocument,
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,
