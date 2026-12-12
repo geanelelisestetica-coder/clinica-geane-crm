@@ -297,7 +297,13 @@ BEGIN
  before_value:=to_jsonb(source);previous_flag:=current_setting('geane.proposal_contract',true);PERFORM set_config('geane.proposal_contract',b->'contract'->>'id',true);
  child_answer:=apply_chart_contract('patient-chart-contract',b->'contract');
  SELECT jsonb_agg(CASE WHEN value->>'id'=b->>'itemId' THEN value||jsonb_build_object('contractId',child_answer->>'id') ELSE value END ORDER BY ord) INTO items FROM jsonb_array_elements(source.data->'items') WITH ORDINALITY rows(value,ord);
- UPDATE patient_chart_entries SET data=jsonb_set(data,'{items}',items),version=version+1,updated_at=now() WHERE id=source.id RETURNING * INTO source;
+ -- Aprovar ja vai pra contratada (Geane, 12/12/2026): quando todos os itens
+ -- estao contratados, realizados ou removidos, a proposta vira "Contratada".
+ IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(items) AS v WHERE NOT (v ? 'contractId' OR v ? 'procedureId' OR v->>'status' IN ('performed','completed','cancelled'))) THEN
+  UPDATE patient_chart_entries SET data=jsonb_set(jsonb_set(data,'{items}',items),'{status}','"contracted"'::jsonb),version=version+1,updated_at=now() WHERE id=source.id RETURNING * INTO source;
+ ELSE
+  UPDATE patient_chart_entries SET data=jsonb_set(data,'{items}',items),version=version+1,updated_at=now() WHERE id=source.id RETURNING * INTO source;
+ END IF;
  PERFORM set_config('geane.proposal_contract',coalesce(previous_flag,''),true);
  answer:=child_answer||jsonb_build_object('proposalId',source.id,'itemId',b->>'itemId','proposalVersion',source.version);
  INSERT INTO relationship_events(id,person_id,kind,actor_id,actor_name,payload) VALUES((b->>'eventId')::uuid,p,'chart:proposal-contract',(b->>'actorId')::uuid,coalesce(b->>'actorName','Equipe'),jsonb_build_object('before',before_value,'after',to_jsonb(source),'result',answer));
@@ -339,7 +345,13 @@ BEGIN
  answer:=apply_chart_contract('patient-chart-contract',child);
  SELECT jsonb_agg(CASE WHEN chosen ? (value->>'id') THEN value||jsonb_build_object('contractId',answer->>'id') ELSE value END ORDER BY ord) INTO new_items
  FROM jsonb_array_elements(src.data->'items') WITH ORDINALITY x(value,ord);
- UPDATE patient_chart_entries SET data=jsonb_set(data,'{items}',new_items),version=version+1,updated_at=now() WHERE id=src.id RETURNING * INTO src;
+ -- Aprovar ja vai pra contratada (Geane, 12/12/2026): quando todos os itens
+ -- estao contratados, realizados ou removidos, a proposta vira "Contratada".
+ IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(new_items) AS v WHERE NOT (v ? 'contractId' OR v ? 'procedureId' OR v->>'status' IN ('performed','completed','cancelled'))) THEN
+  UPDATE patient_chart_entries SET data=jsonb_set(jsonb_set(data,'{items}',new_items),'{status}','"contracted"'::jsonb),version=version+1,updated_at=now() WHERE id=src.id RETURNING * INTO src;
+ ELSE
+  UPDATE patient_chart_entries SET data=jsonb_set(data,'{items}',new_items),version=version+1,updated_at=now() WHERE id=src.id RETURNING * INTO src;
+ END IF;
  PERFORM set_config('geane.proposal_contract',coalesce(flag,''),true);
  answer:=answer||jsonb_build_object('proposalId',src.id,'itemIds',chosen,'proposalVersion',src.version);
  INSERT INTO relationship_events(id,person_id,kind,actor_id,actor_name,payload) VALUES((b->>'eventId')::uuid,p,'chart:proposal-contract',(b->>'actorId')::uuid,coalesce(b->>'actorName','Equipe'),jsonb_build_object('before',before_value,'after',to_jsonb(src),'result',answer));

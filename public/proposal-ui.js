@@ -1,7 +1,7 @@
 /* A proposal is a plan for the patient. Saving it never records a sale or care. */
 (function(){
  'use strict';
- const STATES=[['draft','Rascunho'],['presented','Apresentado'],['approved','Aprovado'],['cancelled','Cancelado']],PLANNED=[['planned','Planejado'],['in_progress','Em andamento'],['completed','Concluído'],['cancelled','Cancelado']];
+ const STATES=[['draft','Rascunho'],['presented','Apresentado'],['approved','Aprovado'],['contracted','Contratada'],['cancelled','Cancelado']],PLANNED=[['planned','Planejado'],['in_progress','Em andamento'],['completed','Concluído'],['cancelled','Cancelado']];
  globalThis.GeaneProposalUI={install(B){
   const $=id=>document.getElementById(id),esc=B.esc,money=B.money,fmt=B.fmt,field=B.field,O=()=>globalThis.GeaneOfferEditorUI;
   const input=(name,value='',type='text',extra='')=>`<input name="${name}" type="${type}" value="${esc(value??'')}" ${extra}>`,number=(name,value='',extra='')=>input(name,value,'number','min="0" step="0.01" inputmode="decimal" '+extra),options=(values,selected)=>values.map(([value,label])=>`<option value="${value}" ${value===selected?'selected':''}>${label}</option>`).join('');

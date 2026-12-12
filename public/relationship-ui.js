@@ -125,7 +125,7 @@ globalThis.GeaneRelationshipUI={install(B){
   // Painel lateral do Prontuário (mockup): escolhe o contratado e abre o
   // mesmo formulário do picker; "Outro registro clínico" abre sem pré-seleção.
   const railStart=event.target.closest('[data-rail-start-record]');
-  if(railStart){const checked=dialog.querySelector('input[name="ficha-rail-pick"]:checked');if(!checked){notice('Escolha um tratamento contratado ou "Outro registro clínico".');return;}if(checked.value==='other'){newClinicalRecordModal();return;}const item=contractedPickerItems().find(row=>row.key===checked.value);newClinicalRecordModal(item?item.title:null);return;}
+  if(railStart){const checked=dialog.querySelector('input[name="ficha-rail-pick"]:checked');if(!checked){notice('Escolha um tratamento contratado ou "Outro registro clínico".');return;}if(checked.value==='other'){newClinicalRecordModal();return;}const item=contractedPickerItems().find(row=>row.key===checked.value);newClinicalRecordModal(item?item.key:null);return;}
   const railBack=event.target.closest('[data-rail-protocol-back]');
   if(railBack){dialog.querySelector('.ficha-pront-protocols')?.scrollIntoView({block:'nearest'});return;}
   const preNone=event.target.closest('[data-prontuario-pre-none]');
@@ -902,7 +902,36 @@ globalThis.GeaneRelationshipUI={install(B){
    })});
   }
   for(const balance of balances){
-   cards.push({kind:'quantidade',icon:'target',title:balance.name,sub:'Contratado por quantidade'+(balance.region?' · '+balance.region:''),done:balance.executed,total:balance.contracted,unit:balance.unit,summary:balance.planned!=null?('Planejado: '+fmtUnit(balance.planned,balance.unit)+' · Contratado: '+fmtUnit(balance.contracted,balance.unit)+' · Executado: '+fmtUnit(balance.executed,balance.unit)+' · Saldo contratado: '+fmtUnit(balance.remaining,balance.unit)+(balance.plannedNotContracted?' · Planejado não contratado: '+fmtUnit(balance.plannedNotContracted,balance.unit):'')):('Contratado: '+fmtUnit(balance.contracted,balance.unit)+' · Executado: '+fmtUnit(balance.executed,balance.unit)+' · Saldo: '+fmtUnit(balance.remaining,balance.unit)),sessions:[],action:balance.remaining>0?{kind:'new-quantity',name:balance.name,label:'Registrar aplicação'}:null});
+   cards.push({kind:'quantidade',icon:'target',title:balance.name,sub:'Contratado por quantidade'+(balance.region?' · '+balance.region:''),done:balance.executed,total:balance.contracted,unit:balance.unit,summary:balance.planned!=null?('Planejado: '+fmtUnit(balance.planned,balance.unit)+' · Contratado: '+fmtUnit(balance.contracted,balance.unit)+' · Executado: '+fmtUnit(balance.executed,balance.unit)+' · Saldo contratado: '+fmtUnit(balance.remaining,balance.unit)+(balance.plannedNotContracted?' · Planejado não contratado: '+fmtUnit(balance.plannedNotContracted,balance.unit):'')):('Contratado: '+fmtUnit(balance.contracted,balance.unit)+' · Executado: '+fmtUnit(balance.executed,balance.unit)+' · Saldo: '+fmtUnit(balance.remaining,balance.unit)),sessions:[],action:balance.remaining>0?{kind:'new-quantity',name:balance.name,label:'Registrar aplicação',key:'quantity:'+fold(balance.name)}:null});
+  }
+  // Contratos avulsos e pacotes (ex.: pacote capilar contratado pela
+  // proposta): sem grupo de combo, sem volume em mL e sem clube, eles não
+  // aparecem em nenhum cartão acima — o pacote sumia do Prontuário mesmo
+  // contratado (caso Gislene, 12/12/2026). O cartão mostra o saldo
+  // contratado − realizado mesmo com pagamento pendente; o saldo devedor
+  // não esconde o contrato, só aparece no subtítulo e no resumo.
+  const groupProcedureIds=new Set(groups.flatMap(group=>group.procedures.map(proc=>proc.id)));
+  const balanceProcedureIds=new Set(balances.map(balance=>balance.procedureId).filter(Boolean));
+  for(const control of data.contracts||[]){
+   if(control.club)continue;
+   const procedureIds=control.procedureIds||[];
+   if(procedureIds.some(id=>groupProcedureIds.has(id)||balanceProcedureIds.has(id)))continue;
+   const total=control.count,used=control.used||0;
+   if(total==null)continue;
+   const pending=Math.max(0,total-used);
+   if(pending<=0)continue;
+   const performed=[...(control.uses||[])].filter(use=>use.on).sort((a,b)=>String(a.on).localeCompare(String(b.on)));
+   const sessions=[];
+   for(let n=1;n<=total;n++){
+    if(n<=used){const use=performed[n-1];sessions.push({label:'Sessão '+n+' de '+total,date:use?.on||null,status:'Realizado',action:use?.procedureId?{kind:'procedure',id:use.procedureId,label:'Ver registro'}:null});}
+    else sessions.push({label:'Sessão '+n+' de '+total,date:null,status:control.releaseHold==='awaiting-payment'?'Aguardando pagamento':'A realizar',action:null});
+   }
+   const balance=Number(control.balance||0);
+   // A pré-seleção usa a chave do item, não o título: dois itens podem
+   // ter o mesmo nome (ex.: Lumina no combo e no pacote) e o título
+   // marcaria os dois no picker (12/12/2026).
+   const firstPending=(control.items||[]).find(item=>Math.max(0,(item.quantity??0)-(item.used??0))>0);
+   cards.push({kind:'contrato',icon:'board',title:control.title,sub:'Pacote contratado'+(balance>0?' · Saldo a receber':' · Pago — a executar'),done:used,total,unit:'sessões',summary:'Contratado: '+total+' sessões · Executado: '+used+' · Saldo: '+pending+' sessões'+(balance>0?' · A receber: '+money(balance):''),sessions,action:{name:control.title,label:'Registrar sessão',key:'contract:'+control.targetId+':'+(firstPending?.id||'primary')}});
   }
   return cards;
  }
@@ -954,7 +983,7 @@ globalThis.GeaneRelationshipUI={install(B){
    const percent=card.total?Math.round(card.done/card.total*100):0;
    const barWidth=Math.round(percent/5)*5; // CSP bloqueia style inline: a largura vem de data-bar-width, como nas barras de meta do Meu dia
    const sessionRows=protocolSessionRows(card);
-   return `<details class="ficha-pront-protocol${card===featured?' ficha-pront-protocol-featured':''}"><summary><span class="ficha-pront-protocol-icon" aria-hidden="true">${B.icon(card.icon)}</span><span class="ficha-pront-protocol-text"><strong>${esc(card.title)}</strong><small>${esc(card.sub)}</small></span><span class="ficha-pront-protocol-progress"><strong>${card.done} de ${card.total} ${esc(card.unit)} · ${percent}%</strong><span class="ficha-pront-bar"><span data-bar-width="${barWidth}"></span></span></span></summary><div class="ficha-pront-protocol-body">${card.summary?`<p class="rel-muted">${esc(card.summary)}</p>`:''}${sessionRows?`<ul class="ficha-pront-sessions">${sessionRows}</ul>`:''}${card.action?`<button type="button" class="btn secondary" data-prontuario-new data-prontuario-preselect="${esc(card.action.name||'')}">${esc(card.action.label)}</button>`:''}</div></details>`;
+   return `<details class="ficha-pront-protocol${card===featured?' ficha-pront-protocol-featured':''}"><summary><span class="ficha-pront-protocol-icon" aria-hidden="true">${B.icon(card.icon)}</span><span class="ficha-pront-protocol-text"><strong>${esc(card.title)}</strong><small>${esc(card.sub)}</small></span><span class="ficha-pront-protocol-progress"><strong>${card.done} de ${card.total} ${esc(card.unit)} · ${percent}%</strong><span class="ficha-pront-bar"><span data-bar-width="${barWidth}"></span></span></span></summary><div class="ficha-pront-protocol-body">${card.summary?`<p class="rel-muted">${esc(card.summary)}</p>`:''}${sessionRows?`<ul class="ficha-pront-sessions">${sessionRows}</ul>`:''}${card.action?`<button type="button" class="btn secondary" data-prontuario-new data-prontuario-preselect="${esc(card.action.key||card.action.name||'')}">${esc(card.action.label)}</button>`:''}</div></details>`;
   }).join('')||'<p class="rel-muted">Nenhum protocolo ou contratação com saldo.</p>';
   const railNew=`<section class="ficha-card ficha-rail-new"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('file')}</span><h3>Novo Registro Clínico</h3></header>
    <p><strong>O que será realizado hoje?</strong></p>
@@ -1029,6 +1058,23 @@ globalThis.GeaneRelationshipUI={install(B){
    if(balance.remaining<=0)continue;
    items.push({key:'quantity:'+fold(balance.name),type:'quantity',category:'quantidade',title:balance.name,sub:'Saldo contratado: '+fmtUnit(balance.remaining,balance.unit),unit:balance.unit,max:balance.remaining,contracted:balance.contracted,procedureKey:balance.procedureKey,name:balance.name});
   }
+  // Pacotes contratados (mesmo critério dos cartões acima): entram no
+  // "Novo Registro Clínico" quando ainda há sessões contratadas a
+  // realizar, mesmo com saldo devedor — nesse caso o registro pede a
+  // confirmação do aviso, sem bloquear (Geane, 12/12/2026).
+  const groupProcedureIds=new Set(groups.flatMap(group=>group.procedures.map(proc=>proc.id)));
+  const balanceProcedureIds=new Set(balances.map(balance=>balance.procedureId).filter(Boolean));
+  for(const control of data.contracts||[]){
+   if(control.club)continue;
+   const procedureIds=control.procedureIds||[];
+   if(procedureIds.some(id=>groupProcedureIds.has(id)||balanceProcedureIds.has(id)))continue;
+   for(const item of control.items||[]){
+    const pending=item.quantity==null?null:Math.max(0,item.quantity-item.used);
+    if(pending==null||pending<=0)continue;
+    const openBalance=(Number(control.balance)>0||Number(control.ledgerBalance)>0)&&!control.paidInFullByCard;
+    items.push({key:'contract:'+control.targetId+':'+item.id,type:'contract',category:'contratos',title:control.items.length>1?item.name:control.title,sub:'Saldo contratado: '+pending+' '+(pending===1?'sessão':'sessões')+(openBalance?' · Saldo em aberto — registra com aviso':''),targetType:control.targetType,targetId:control.targetId,itemId:item.id,procedureKey:item.procedureKey||'other',control});
+   }
+  }
   return items;
  }
  function newClinicalRecordModal(preselect){
@@ -1037,11 +1083,12 @@ globalThis.GeaneRelationshipUI={install(B){
   const itemRow=item=>{
    if(item.disabled||item.disabledReason)return `<label class="ficha-pront-pick ficha-pront-pick-disabled"><input type="checkbox" disabled><span><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small>${item.disabledReason?`<small>${esc(item.disabledReason)}</small>`:''}</span></label>`;
    const qty=item.type==='quantity'?`<label class="ficha-pront-qty"><span>Quantidade a executar</span><input type="number" name="qty-${esc(item.key)}" min="0.01" max="${esc(item.max)}" step="0.01" value="${esc(item.max)}"> ${esc(item.unit)}</label>`:'';
-   return `<label class="ficha-pront-pick"><input type="checkbox" name="item" value="${esc(item.key)}" ${preselect&&fold(preselect)===fold(item.title)?'checked':''}><span><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${qty}</label>`;
+   return `<label class="ficha-pront-pick"><input type="checkbox" name="item" value="${esc(item.key)}" ${preselect&&(preselect===item.key||fold(preselect)===fold(item.title))?'checked':''}><span><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${qty}</label>`;
   };
   const categoryBlock=(label,rows,empty)=>`<section class="ficha-pront-pick-group"><h4>${label}</h4>${rows.length?rows.map(itemRow).join(''):`<p class="rel-muted">${empty}</p>`}</section>`;
   if(modal('Novo registro clínico',`<form id="prontuario-picker-form"><p><strong>O que será realizado hoje?</strong></p><p class="rel-muted">Tratamentos contratados disponíveis. Só aparece o que ainda tem saldo para executar — o planejado não aparece como contratado.</p>
    ${categoryBlock('Protocolos e pacotes',byCategory('protocolos'),'Nenhum protocolo com sessão disponível.')}
+   ${categoryBlock('Pacotes contratados',byCategory('contratos'),'Nenhum pacote contratado com saldo.')}
    ${categoryBlock('Planos de recorrência',byCategory('recorrencia'),'Nenhum plano de recorrência com aplicação disponível.')}
    ${categoryBlock('Procedimentos contratados por quantidade',byCategory('quantidade'),'Nenhum procedimento por quantidade com saldo.')}
    ${categoryBlock('Procedimentos avulsos','', 'Nenhum procedimento avulso contratado com saldo.')}
@@ -1116,6 +1163,14 @@ globalThis.GeaneRelationshipUI={install(B){
      }else if(item.type==='quantity'){
       const qty=Number(item.qty)||Number(f.get('qtyExecuted'))||0;
       await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),procedureKey:item.procedureKey,performedOn,maintenanceOn:f.get('returnOn')||null,amount:null,notes,chartData:{name:item.name,quantity:item.contracted,volumeMl:qty>0?qty:undefined,product:products[0]?.name||'',lot:products[0]?.lot||'',professional:f.get('professional')||'',returnOn:f.get('returnOn')||null,performedTime}});
+     }else if(item.type==='contract'){
+      // Sessão de pacote contratado: com saldo devedor aparece só o aviso
+      // e o registro segue (Geane, 12/12/2026) — nunca bloqueia.
+      const control=item.control;
+      const openBalance=(Number(control.balance)>0||Number(control.ledgerBalance)>0)&&!control.paidInFullByCard;
+      const due=Math.max(Number(control.balance||0),0);
+      if(openBalance&&!(await askConfirm('Essa paciente tem um saldo em aberto'+(due>0?' de '+money(due):'')+'. Registrar a sessão mesmo assim?','Registrar mesmo assim')))return;
+      await B.api('patient-chart-contract-session',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),targetType:control.targetType,targetId:control.targetId,itemId:item.itemId,controlVersion:control.controlVersion,targetVersion:control.targetVersion,mode:'record',performedOn,notes:notes||('Sessão de '+f.get('procedureName')),procedureKey:['botox','filler','biostimulator','cleansing','peeling','microneedling','hair','other'].includes(item.procedureKey)?item.procedureKey:'other',volumeMl:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):null,...(openBalance?{confirmOpenInstallment:true}:{})});
      }
     }
     if(selection.otherType||!selection.items.length){

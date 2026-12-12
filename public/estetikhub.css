@@ -809,3 +809,34 @@ body[data-screen="settings"]:not(.luxury-dark) .settings-tabs .active{background
  body:not(.luxury-dark) .sidebar .nav-item::after{display:none}
  body[data-screen="relationship-patients"]:not(.luxury-dark) .rel-patient-list{grid-template-columns:minmax(0,1fr)}
 }
+
+/* ---- Negociação e contratação enxutas (adendo, 12/12/2026) ----
+   Pedido da Geane (11/12): na tela de orçamento/negociação o cabeçalho era
+   gigante e os botões imensos. Mesmo tratamento do cabeçalho compacto da
+   ficha: só CSS, só desktop (min-width:761px). Nada é removido — subnav,
+   títulos, botões e formulários continuam visíveis e funcionando, só com
+   menos respiro e botões menores numa só fileira. Vale para Propostas e
+   negociações, Negociar, Personalizar, Revisão/Contratar e os editores de
+   contratação. */
+@media(min-width:761px){
+ /* Subnav do Planejamento mais baixa (38px -> 32px). */
+ dialog#relationship-dialog .planning-subnav{gap:6px;margin-bottom:10px}
+ dialog#relationship-dialog .planning-subnav button{min-height:32px;padding:5px 10px;font-size:12px}
+ /* Títulos de seção com menos respiro. */
+ dialog#relationship-dialog .chart-section>h3, dialog#relationship-dialog .chart-section h3{margin:8px 0 6px;font-size:14px}
+ dialog#relationship-dialog .chart-section{padding:10px 14px}
+ /* Botões das fileiras de ação mais baixos (44px -> 36px). */
+ dialog#relationship-dialog .chart-row-actions{gap:6px}
+ dialog#relationship-dialog .chart-row-actions .btn{min-height:36px;padding:7px 12px;font-size:12px}
+ dialog#relationship-dialog .planning-form .rel-form-actions .btn{min-height:36px;padding:7px 14px;font-size:12px}
+ dialog#relationship-dialog .planning-form .rel-form-actions{margin-top:10px}
+ /* Linhas da negociação mais coladas. */
+ dialog#relationship-dialog .planning-neg-line{padding:8px 0}
+ dialog#relationship-dialog .planning-neg-line .chart-form-grid{gap:8px}
+ dialog#relationship-dialog .chart-proposal-summary{gap:8px;padding:8px 0}
+}
+
+/* ---- Contratação: data, valor e forma de pagamento lado a lado ---- */
+@media(min-width:761px){
+ .chart-contract-top{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
