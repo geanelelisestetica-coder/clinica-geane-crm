@@ -1000,6 +1000,7 @@ globalThis.GeaneRelationshipUI={install(B){
    <section class="ficha-card ficha-pront-head"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('file')}</span><div><h3>Prontuário clínico</h3><p>Histórico de atendimentos, procedimentos e protocolos.</p></div><button type="button" class="btn primary" data-rel-new-clinical-record>${B.icon('plus')}Novo registro clínico</button></header>
     <div class="ficha-pront-filters"><label class="ficha-pront-search"><span class="sr-only">Buscar no prontuário</span><input type="search" data-prontuario-query placeholder="Buscar no prontuário…" maxlength="200"></label><label class="ficha-filter"><span>Tipo</span><select data-prontuario-type>${PRONTUARIO_TYPES.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label><label class="ficha-filter"><span>Período</span><select data-prontuario-period>${PRONTUARIO_PERIODS.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label></div>
    </section>
+   <div class="ficha-pront-duo">
    <section class="ficha-card ficha-pront-alerts"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('warning')}</span><h3>Alertas clínicos</h3><span class="ficha-seal">${B.icon('file')}Informações filtradas da anamnese</span></header>
     <p>${alertSummary?esc(alertSummary):'Nenhum alerta registrado na anamnese.'}</p>
     <p class="ficha-alert-source">Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''} · Nenhuma condição é, por si só, uma contraindicação absoluta.</p>
@@ -1010,6 +1011,7 @@ globalThis.GeaneRelationshipUI={install(B){
     ${last?`<p class="ficha-alert-source">Última confirmação: ${last.kind==='Confirmação'?'sem alterações':'atualização registrada'} em ${esc(last.date)}.</p>`:'<p class="ficha-alert-source">Nenhuma confirmação registrada ainda.</p>'}
     <div class="ficha-pront-pre-actions"><button type="button" class="btn primary" data-prontuario-pre-none>Sem alterações</button><button type="button" class="btn secondary" data-prontuario-pre-change>Sim, mudou algo</button></div>
    </section>
+   </div>
    ${drafts.length?`<section class="ficha-card"><header><h3>Rascunhos de registro clínico</h3></header><p class="rel-muted">Rascunhos não consomem sessões ou quantidades contratadas.</p><ul class="ficha-actions-list">${drafts.map(draft=>`<li><strong>${esc(draft.title)}</strong><span>Salvo em ${esc(fmt(draft.createdOn))}</span><span><button type="button" class="rel-link" data-prontuario-draft-continue="${esc(draft.id)}">Continuar</button> · <button type="button" class="rel-link" data-prontuario-draft-discard="${esc(draft.id)}">Descartar</button></span></li>`).join('')}</ul></section>`:''}
    <div class="ficha-pront-layout"><div class="ficha-pront-main"><div class="ficha-pront-cols">
     <section class="ficha-card"><header><h3>Protocolos e contratações</h3></header><div class="ficha-pront-protocols">${protocolCards}</div>

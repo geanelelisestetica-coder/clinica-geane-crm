@@ -840,3 +840,20 @@ body[data-screen="settings"]:not(.luxury-dark) .settings-tabs .active{background
 @media(min-width:761px){
  .chart-contract-top{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* ---- Prontuário: alertas e pré-atendimento lado a lado, busca menor (adendo, 12/12/2026) ----
+   Pedido da Geane (12/12, com foto da tela): "Alertas clínicos" e "Atualização
+   pré-atendimento" lado a lado em formato quadrado, e a barra de pesquisa do
+   prontuário menor — o foco da tela é o conteúdo clínico, não a busca.
+   Só CSS + o wrapper .ficha-pront-duo no markup (relationship-ui.js). Nada
+   removido, nenhum texto mudado, nenhuma função alterada. No celular os dois
+   cartões continuam empilhados. */
+.ficha-pront-duo{display:grid;gap:16px}
+@media(min-width:761px){
+ /* Dois cartões lado a lado, mesma altura (stretch), formato mais quadrado. */
+ .ficha-pront-duo{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+ /* Busca mais estreita e mais baixa; Tipo e Período acompanham na mesma linha. */
+ .ficha-pront-search{flex:0 1 320px;min-width:0}
+ .ficha-pront-search input{min-height:36px;padding:8px 12px;font-size:13px}
+ .ficha-pront-filters .ficha-filter select{min-height:36px}
+}
