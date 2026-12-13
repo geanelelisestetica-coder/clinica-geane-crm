@@ -1353,6 +1353,11 @@ function financeCardRows(){
  }
  for(const root of finance?.revenue||[]){
   const d=root.data||{};
+  // Só compras da dona da ficha: finance-state traz todas as pacientes.
+  // Vínculo por ID; sem vínculo, só entra se o nome for o dela (legado).
+  const ownerId=root.integration?.personId||d.personId||null;
+  const foldName=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+  if(root.archived||(ownerId?ownerId!==person()?.id:foldName(d.patient)!==foldName(person()?.name)))continue;
   if(!d.receiptPlan||!['monthly','advance'].includes(d.receiptPlan.mode)||seen.has(root.id))continue;
   const receipts=(finance?.receipts||[]).filter(row=>row.rootId===root.id);
   if(!receipts.length)continue;

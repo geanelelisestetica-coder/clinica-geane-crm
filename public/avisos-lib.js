@@ -69,7 +69,10 @@
         personId: member.personId, personName: member.personName || '', date: member.endOn,
       });
     }
-    for (const row of (input.receivables || []).filter(item => item.dueOn && item.dueOn < today && item.status !== 'paid')) {
+    // Recebíveis reais têm status open/received/declined (finance-receivables);
+    // recebido ou recusado nunca é "vencido" — era isso que listava valor
+    // já pago (ex.: Roberta, Vanessa, Layza) como vencido nos Avisos.
+    for (const row of (input.receivables || []).filter(item => item.dueOn && item.dueOn < today && !['paid', 'received', 'declined'].includes(item.status))) {
       push({
         id: 'recebivel-vencido:' + row.id, kind: 'recebivel-vencido', severity: 'alta',
         title: 'Recebível vencido: ' + (row.label || 'pagamento'),
