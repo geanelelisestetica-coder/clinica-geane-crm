@@ -1322,3 +1322,348 @@ body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) [data-fin-pay]{back
 body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-scrollbar,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-navigation{display:none}
 body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-item::before{content:none;display:none}}
 @media(min-width:901px){body.dense-workspace:not(.luxury-dark) .sidebar .nav-item svg{display:none!important}}
+/* Grade de horários da Agenda (referência da Geane, 13/12/2026):
+   eixo de horas, colunas por dia, bloco proporcional à duração e
+   horário livre como espaço vazio clicável. Identidade terrosa. */
+body:not(.luxury-dark) .ag-grid{display:grid;grid-template-columns:52px repeat(5,minmax(150px,1fr));gap:8px;align-items:start;overflow-x:auto;padding-bottom:4px}
+body:not(.luxury-dark) .ag-grid-day{grid-template-columns:52px minmax(0,1fr)}
+body:not(.luxury-dark) .ag-gaxis-body{position:relative}
+body:not(.luxury-dark) .ag-ghour{position:absolute;right:6px;transform:translateY(-50%);font-size:11px;font-weight:800;color:#A07C3F;white-space:nowrap}
+body:not(.luxury-dark) .ag-gcol{background:#FBF7F0;border:1px solid #E9DDD1;border-radius:14px;padding:8px 6px 6px;min-width:0}
+body:not(.luxury-dark) .ag-gcol.today{outline:2px solid #D4AF72;outline-offset:-2px}
+body:not(.luxury-dark) .ag-gcol.grade-slot-drop{outline:2px dashed #B08D4F;outline-offset:-2px}
+body:not(.luxury-dark) .ag-gdh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8A6420;padding:2px 4px 7px;min-height:34px}
+body:not(.luxury-dark) .ag-gdh-axis{min-height:34px}
+body:not(.luxury-dark) .ag-gcount{background:#51463C;color:#F9F6F2;border-radius:999px;padding:0 7px;font-size:10.5px;line-height:17px}
+body:not(.luxury-dark) .ag-dh-free{width:100%;font-size:10.5px;font-weight:700;letter-spacing:0;text-transform:none;color:#8F8883}
+body:not(.luxury-dark) .ag-chips{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}
+body:not(.luxury-dark) .ag-chip{background:#EFE3D2;border:0;border-left:4px solid #C8B7A6;border-radius:8px;padding:5px 8px;font:700 11.5px 'Montserrat',sans-serif;color:var(--brown);text-align:left;cursor:pointer;overflow-wrap:anywhere}
+body:not(.luxury-dark) .ag-gbody{position:relative;border-top:1px solid #E9DDD1;background-image:linear-gradient(to bottom,#E9DDD1 1px,transparent 1px);background-repeat:repeat-y}
+body:not(.luxury-dark) .ag-gslot{position:absolute;left:0;right:0;background:transparent;border:0;padding:0;cursor:pointer;border-radius:8px}
+body:not(.luxury-dark) .ag-gslot:hover{background:rgba(212,175,114,.22);outline:1.5px dashed #B08D4F;outline-offset:-3px}
+body:not(.luxury-dark) .ag-gblock{position:absolute;background:#FFFDF9;border-left:5px solid #C8B7A6;border-radius:9px;box-shadow:0 3px 9px rgba(81,70,60,.10);overflow:hidden;z-index:2}
+body:not(.luxury-dark) .ag-gblock:hover{z-index:3;box-shadow:0 6px 16px rgba(81,70,60,.18)}
+body:not(.luxury-dark) .ag-gblock.ok{border-left-color:#2E7D5B;background:#EFF6F0}
+body:not(.luxury-dark) .ag-gblock.wait{border-left-color:#C9932B;background:#FBF3E0}
+body:not(.luxury-dark) .ag-gblock.new{border-left-color:#2E6FB7;background:#EDF3FA}
+body:not(.luxury-dark) .ag-gblock.cancelled{opacity:.55}
+body:not(.luxury-dark) .ag-gblock.cancelled b{text-decoration:line-through}
+body:not(.luxury-dark) .ag-gmain{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;width:100%;height:100%;background:none;border:0;padding:5px 8px;text-align:left;font-family:'Montserrat',sans-serif;color:var(--brown);cursor:pointer;overflow:hidden}
+body:not(.luxury-dark) .ag-ghour-label{display:block;font-size:10.5px;font-weight:800;color:#A07C3F;line-height:1.25;white-space:nowrap}
+body:not(.luxury-dark) .ag-gmain b{display:block;font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+body:not(.luxury-dark) .ag-gblock.short .ag-gmain{padding:3px 7px;flex-direction:row;flex-wrap:wrap;align-content:flex-start;column-gap:5px}
+body:not(.luxury-dark) .ag-gblock.short .ag-ghour-label{display:inline;margin-right:5px}
+body:not(.luxury-dark) .ag-gblock.short .ag-gmain b{display:inline;font-size:11px}
+body:not(.luxury-dark) .ag-gsub{display:block;font-size:11px;color:#8F8883;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+body:not(.luxury-dark) .ag-gact{position:absolute;right:6px;bottom:6px;background:#1FA855;color:#fff;border-radius:999px;padding:3px 10px;font:800 11px 'Montserrat',sans-serif;text-decoration:none}
+body:not(.luxury-dark) .ag-i-free{background:#FBF7F0;border:1.5px dashed #B08D4F}
+@media(max-width:900px){body:not(.luxury-dark) .ag-grid{grid-template-columns:44px repeat(5,minmax(132px,1fr))}body:not(.luxury-dark) .ag-grid-day{grid-template-columns:44px minmax(0,1fr)}}
+
+/* Posicionamento da grade sem style inline (CSP): unidade = 30 min. */
+body:not(.luxury-dark) .ag-grid{--ag-slot:30px}
+body:not(.luxury-dark) .ag-grid-day{--ag-slot:36px}
+body:not(.luxury-dark) .ag-gbody{background-size:100% calc(var(--ag-slot)*2)}
+body:not(.luxury-dark) .ag-gslot{height:var(--ag-slot)}
+body:not(.luxury-dark) .ag-grid[data-cols="1"]{grid-template-columns:52px repeat(1,minmax(150px,1fr))}
+@media(max-width:900px){body:not(.luxury-dark) .ag-grid[data-cols="1"]{grid-template-columns:44px repeat(1,minmax(132px,1fr))}}
+body:not(.luxury-dark) .ag-grid[data-cols="2"]{grid-template-columns:52px repeat(2,minmax(150px,1fr))}
+@media(max-width:900px){body:not(.luxury-dark) .ag-grid[data-cols="2"]{grid-template-columns:44px repeat(2,minmax(132px,1fr))}}
+body:not(.luxury-dark) .ag-grid[data-cols="3"]{grid-template-columns:52px repeat(3,minmax(150px,1fr))}
+@media(max-width:900px){body:not(.luxury-dark) .ag-grid[data-cols="3"]{grid-template-columns:44px repeat(3,minmax(132px,1fr))}}
+body:not(.luxury-dark) .ag-grid[data-cols="4"]{grid-template-columns:52px repeat(4,minmax(150px,1fr))}
+@media(max-width:900px){body:not(.luxury-dark) .ag-grid[data-cols="4"]{grid-template-columns:44px repeat(4,minmax(132px,1fr))}}
+body:not(.luxury-dark) .ag-grid[data-cols="5"]{grid-template-columns:52px repeat(5,minmax(150px,1fr))}
+@media(max-width:900px){body:not(.luxury-dark) .ag-grid[data-cols="5"]{grid-template-columns:44px repeat(5,minmax(132px,1fr))}}
+body:not(.luxury-dark) .ag-grid[data-cols="6"]{grid-template-columns:52px repeat(6,minmax(150px,1fr))}
+@media(max-width:900px){body:not(.luxury-dark) .ag-grid[data-cols="6"]{grid-template-columns:44px repeat(6,minmax(132px,1fr))}}
+body:not(.luxury-dark) .ag-grid[data-cols="7"]{grid-template-columns:52px repeat(7,minmax(150px,1fr))}
+@media(max-width:900px){body:not(.luxury-dark) .ag-grid[data-cols="7"]{grid-template-columns:44px repeat(7,minmax(132px,1fr))}}
+body:not(.luxury-dark) .ag-grid-day[data-cols="1"]{grid-template-columns:52px minmax(0,1fr)}
+body:not(.luxury-dark) [data-gtop="0"]{top:calc(var(--ag-slot)*0)}
+body:not(.luxury-dark) [data-gtop="1"]{top:calc(var(--ag-slot)*1)}
+body:not(.luxury-dark) [data-gtop="2"]{top:calc(var(--ag-slot)*2)}
+body:not(.luxury-dark) [data-gtop="3"]{top:calc(var(--ag-slot)*3)}
+body:not(.luxury-dark) [data-gtop="4"]{top:calc(var(--ag-slot)*4)}
+body:not(.luxury-dark) [data-gtop="5"]{top:calc(var(--ag-slot)*5)}
+body:not(.luxury-dark) [data-gtop="6"]{top:calc(var(--ag-slot)*6)}
+body:not(.luxury-dark) [data-gtop="7"]{top:calc(var(--ag-slot)*7)}
+body:not(.luxury-dark) [data-gtop="8"]{top:calc(var(--ag-slot)*8)}
+body:not(.luxury-dark) [data-gtop="9"]{top:calc(var(--ag-slot)*9)}
+body:not(.luxury-dark) [data-gtop="10"]{top:calc(var(--ag-slot)*10)}
+body:not(.luxury-dark) [data-gtop="11"]{top:calc(var(--ag-slot)*11)}
+body:not(.luxury-dark) [data-gtop="12"]{top:calc(var(--ag-slot)*12)}
+body:not(.luxury-dark) [data-gtop="13"]{top:calc(var(--ag-slot)*13)}
+body:not(.luxury-dark) [data-gtop="14"]{top:calc(var(--ag-slot)*14)}
+body:not(.luxury-dark) [data-gtop="15"]{top:calc(var(--ag-slot)*15)}
+body:not(.luxury-dark) [data-gtop="16"]{top:calc(var(--ag-slot)*16)}
+body:not(.luxury-dark) [data-gtop="17"]{top:calc(var(--ag-slot)*17)}
+body:not(.luxury-dark) [data-gtop="18"]{top:calc(var(--ag-slot)*18)}
+body:not(.luxury-dark) [data-gtop="19"]{top:calc(var(--ag-slot)*19)}
+body:not(.luxury-dark) [data-gtop="20"]{top:calc(var(--ag-slot)*20)}
+body:not(.luxury-dark) [data-gtop="21"]{top:calc(var(--ag-slot)*21)}
+body:not(.luxury-dark) [data-gtop="22"]{top:calc(var(--ag-slot)*22)}
+body:not(.luxury-dark) [data-gtop="23"]{top:calc(var(--ag-slot)*23)}
+body:not(.luxury-dark) [data-gtop="24"]{top:calc(var(--ag-slot)*24)}
+body:not(.luxury-dark) [data-gtop="25"]{top:calc(var(--ag-slot)*25)}
+body:not(.luxury-dark) [data-gtop="26"]{top:calc(var(--ag-slot)*26)}
+body:not(.luxury-dark) [data-gtop="27"]{top:calc(var(--ag-slot)*27)}
+body:not(.luxury-dark) [data-gtop="28"]{top:calc(var(--ag-slot)*28)}
+body:not(.luxury-dark) [data-gtop="29"]{top:calc(var(--ag-slot)*29)}
+body:not(.luxury-dark) [data-gtop="30"]{top:calc(var(--ag-slot)*30)}
+body:not(.luxury-dark) [data-gtop="31"]{top:calc(var(--ag-slot)*31)}
+body:not(.luxury-dark) [data-gtop="32"]{top:calc(var(--ag-slot)*32)}
+body:not(.luxury-dark) [data-gtop="33"]{top:calc(var(--ag-slot)*33)}
+body:not(.luxury-dark) [data-gtop="34"]{top:calc(var(--ag-slot)*34)}
+body:not(.luxury-dark) [data-gtop="35"]{top:calc(var(--ag-slot)*35)}
+body:not(.luxury-dark) [data-gtop="36"]{top:calc(var(--ag-slot)*36)}
+body:not(.luxury-dark) [data-gtop="37"]{top:calc(var(--ag-slot)*37)}
+body:not(.luxury-dark) [data-gtop="38"]{top:calc(var(--ag-slot)*38)}
+body:not(.luxury-dark) [data-gtop="39"]{top:calc(var(--ag-slot)*39)}
+body:not(.luxury-dark) [data-gtop="40"]{top:calc(var(--ag-slot)*40)}
+body:not(.luxury-dark) .ag-gbody[data-grows="1"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="1"]{height:calc(var(--ag-slot)*1)}
+body:not(.luxury-dark) .ag-gbody[data-grows="2"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="2"]{height:calc(var(--ag-slot)*2)}
+body:not(.luxury-dark) .ag-gbody[data-grows="3"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="3"]{height:calc(var(--ag-slot)*3)}
+body:not(.luxury-dark) .ag-gbody[data-grows="4"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="4"]{height:calc(var(--ag-slot)*4)}
+body:not(.luxury-dark) .ag-gbody[data-grows="5"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="5"]{height:calc(var(--ag-slot)*5)}
+body:not(.luxury-dark) .ag-gbody[data-grows="6"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="6"]{height:calc(var(--ag-slot)*6)}
+body:not(.luxury-dark) .ag-gbody[data-grows="7"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="7"]{height:calc(var(--ag-slot)*7)}
+body:not(.luxury-dark) .ag-gbody[data-grows="8"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="8"]{height:calc(var(--ag-slot)*8)}
+body:not(.luxury-dark) .ag-gbody[data-grows="9"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="9"]{height:calc(var(--ag-slot)*9)}
+body:not(.luxury-dark) .ag-gbody[data-grows="10"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="10"]{height:calc(var(--ag-slot)*10)}
+body:not(.luxury-dark) .ag-gbody[data-grows="11"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="11"]{height:calc(var(--ag-slot)*11)}
+body:not(.luxury-dark) .ag-gbody[data-grows="12"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="12"]{height:calc(var(--ag-slot)*12)}
+body:not(.luxury-dark) .ag-gbody[data-grows="13"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="13"]{height:calc(var(--ag-slot)*13)}
+body:not(.luxury-dark) .ag-gbody[data-grows="14"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="14"]{height:calc(var(--ag-slot)*14)}
+body:not(.luxury-dark) .ag-gbody[data-grows="15"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="15"]{height:calc(var(--ag-slot)*15)}
+body:not(.luxury-dark) .ag-gbody[data-grows="16"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="16"]{height:calc(var(--ag-slot)*16)}
+body:not(.luxury-dark) .ag-gbody[data-grows="17"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="17"]{height:calc(var(--ag-slot)*17)}
+body:not(.luxury-dark) .ag-gbody[data-grows="18"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="18"]{height:calc(var(--ag-slot)*18)}
+body:not(.luxury-dark) .ag-gbody[data-grows="19"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="19"]{height:calc(var(--ag-slot)*19)}
+body:not(.luxury-dark) .ag-gbody[data-grows="20"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="20"]{height:calc(var(--ag-slot)*20)}
+body:not(.luxury-dark) .ag-gbody[data-grows="21"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="21"]{height:calc(var(--ag-slot)*21)}
+body:not(.luxury-dark) .ag-gbody[data-grows="22"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="22"]{height:calc(var(--ag-slot)*22)}
+body:not(.luxury-dark) .ag-gbody[data-grows="23"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="23"]{height:calc(var(--ag-slot)*23)}
+body:not(.luxury-dark) .ag-gbody[data-grows="24"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="24"]{height:calc(var(--ag-slot)*24)}
+body:not(.luxury-dark) .ag-gbody[data-grows="25"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="25"]{height:calc(var(--ag-slot)*25)}
+body:not(.luxury-dark) .ag-gbody[data-grows="26"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="26"]{height:calc(var(--ag-slot)*26)}
+body:not(.luxury-dark) .ag-gbody[data-grows="27"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="27"]{height:calc(var(--ag-slot)*27)}
+body:not(.luxury-dark) .ag-gbody[data-grows="28"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="28"]{height:calc(var(--ag-slot)*28)}
+body:not(.luxury-dark) .ag-gbody[data-grows="29"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="29"]{height:calc(var(--ag-slot)*29)}
+body:not(.luxury-dark) .ag-gbody[data-grows="30"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="30"]{height:calc(var(--ag-slot)*30)}
+body:not(.luxury-dark) .ag-gbody[data-grows="31"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="31"]{height:calc(var(--ag-slot)*31)}
+body:not(.luxury-dark) .ag-gbody[data-grows="32"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="32"]{height:calc(var(--ag-slot)*32)}
+body:not(.luxury-dark) .ag-gbody[data-grows="33"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="33"]{height:calc(var(--ag-slot)*33)}
+body:not(.luxury-dark) .ag-gbody[data-grows="34"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="34"]{height:calc(var(--ag-slot)*34)}
+body:not(.luxury-dark) .ag-gbody[data-grows="35"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="35"]{height:calc(var(--ag-slot)*35)}
+body:not(.luxury-dark) .ag-gbody[data-grows="36"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="36"]{height:calc(var(--ag-slot)*36)}
+body:not(.luxury-dark) .ag-gbody[data-grows="37"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="37"]{height:calc(var(--ag-slot)*37)}
+body:not(.luxury-dark) .ag-gbody[data-grows="38"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="38"]{height:calc(var(--ag-slot)*38)}
+body:not(.luxury-dark) .ag-gbody[data-grows="39"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="39"]{height:calc(var(--ag-slot)*39)}
+body:not(.luxury-dark) .ag-gbody[data-grows="40"],body:not(.luxury-dark) .ag-gaxis-body[data-grows="40"]{height:calc(var(--ag-slot)*40)}
+body:not(.luxury-dark) .ag-gblock[data-gspan="1"]{height:max(40px,calc(var(--ag-slot)*1 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="2"]{height:max(40px,calc(var(--ag-slot)*2 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="3"]{height:max(40px,calc(var(--ag-slot)*3 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="4"]{height:max(40px,calc(var(--ag-slot)*4 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="5"]{height:max(40px,calc(var(--ag-slot)*5 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="6"]{height:max(40px,calc(var(--ag-slot)*6 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="7"]{height:max(40px,calc(var(--ag-slot)*7 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="8"]{height:max(40px,calc(var(--ag-slot)*8 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="9"]{height:max(40px,calc(var(--ag-slot)*9 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="10"]{height:max(40px,calc(var(--ag-slot)*10 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="11"]{height:max(40px,calc(var(--ag-slot)*11 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="12"]{height:max(40px,calc(var(--ag-slot)*12 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="13"]{height:max(40px,calc(var(--ag-slot)*13 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="14"]{height:max(40px,calc(var(--ag-slot)*14 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="15"]{height:max(40px,calc(var(--ag-slot)*15 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="16"]{height:max(40px,calc(var(--ag-slot)*16 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-glanes="1"][data-glane="0"]{left:calc(0.0000% + 2px);width:calc(100.0000% - 4px)}
+body:not(.luxury-dark) .ag-gblock[data-glanes="2"][data-glane="0"]{left:calc(0.0000% + 2px);width:calc(50.0000% - 4px)}
+body:not(.luxury-dark) .ag-gblock[data-glanes="2"][data-glane="1"]{left:calc(50.0000% + 2px);width:calc(50.0000% - 4px)}
+body:not(.luxury-dark) .ag-gblock[data-glanes="3"][data-glane="0"]{left:calc(0.0000% + 2px);width:calc(33.3333% - 4px)}
+body:not(.luxury-dark) .ag-gblock[data-glanes="3"][data-glane="1"]{left:calc(33.3333% + 2px);width:calc(33.3333% - 4px)}
+body:not(.luxury-dark) .ag-gblock[data-glanes="3"][data-glane="2"]{left:calc(66.6667% + 2px);width:calc(33.3333% - 4px)}
+body:not(.luxury-dark) .ag-gblock[data-glanes="4"][data-glane="0"]{left:calc(0.0000% + 2px);width:calc(25.0000% - 4px)}
+body:not(.luxury-dark) .ag-gblock[data-glanes="4"][data-glane="1"]{left:calc(25.0000% + 2px);width:calc(25.0000% - 4px)}
+body:not(.luxury-dark) .ag-gblock[data-glanes="4"][data-glane="2"]{left:calc(50.0000% + 2px);width:calc(25.0000% - 4px)}
+body:not(.luxury-dark) .ag-gblock[data-glanes="4"][data-glane="3"]{left:calc(75.0000% + 2px);width:calc(25.0000% - 4px)}
+
+/* Unidade de posicionamento da grade: 10 min (horário quebrado, ex. 16h40). */
+body:not(.luxury-dark) [data-gtop="0"]{top:calc(var(--ag-slot)/3*0)}
+body:not(.luxury-dark) [data-gtop="1"]{top:calc(var(--ag-slot)/3*1)}
+body:not(.luxury-dark) [data-gtop="2"]{top:calc(var(--ag-slot)/3*2)}
+body:not(.luxury-dark) [data-gtop="3"]{top:calc(var(--ag-slot)/3*3)}
+body:not(.luxury-dark) [data-gtop="4"]{top:calc(var(--ag-slot)/3*4)}
+body:not(.luxury-dark) [data-gtop="5"]{top:calc(var(--ag-slot)/3*5)}
+body:not(.luxury-dark) [data-gtop="6"]{top:calc(var(--ag-slot)/3*6)}
+body:not(.luxury-dark) [data-gtop="7"]{top:calc(var(--ag-slot)/3*7)}
+body:not(.luxury-dark) [data-gtop="8"]{top:calc(var(--ag-slot)/3*8)}
+body:not(.luxury-dark) [data-gtop="9"]{top:calc(var(--ag-slot)/3*9)}
+body:not(.luxury-dark) [data-gtop="10"]{top:calc(var(--ag-slot)/3*10)}
+body:not(.luxury-dark) [data-gtop="11"]{top:calc(var(--ag-slot)/3*11)}
+body:not(.luxury-dark) [data-gtop="12"]{top:calc(var(--ag-slot)/3*12)}
+body:not(.luxury-dark) [data-gtop="13"]{top:calc(var(--ag-slot)/3*13)}
+body:not(.luxury-dark) [data-gtop="14"]{top:calc(var(--ag-slot)/3*14)}
+body:not(.luxury-dark) [data-gtop="15"]{top:calc(var(--ag-slot)/3*15)}
+body:not(.luxury-dark) [data-gtop="16"]{top:calc(var(--ag-slot)/3*16)}
+body:not(.luxury-dark) [data-gtop="17"]{top:calc(var(--ag-slot)/3*17)}
+body:not(.luxury-dark) [data-gtop="18"]{top:calc(var(--ag-slot)/3*18)}
+body:not(.luxury-dark) [data-gtop="19"]{top:calc(var(--ag-slot)/3*19)}
+body:not(.luxury-dark) [data-gtop="20"]{top:calc(var(--ag-slot)/3*20)}
+body:not(.luxury-dark) [data-gtop="21"]{top:calc(var(--ag-slot)/3*21)}
+body:not(.luxury-dark) [data-gtop="22"]{top:calc(var(--ag-slot)/3*22)}
+body:not(.luxury-dark) [data-gtop="23"]{top:calc(var(--ag-slot)/3*23)}
+body:not(.luxury-dark) [data-gtop="24"]{top:calc(var(--ag-slot)/3*24)}
+body:not(.luxury-dark) [data-gtop="25"]{top:calc(var(--ag-slot)/3*25)}
+body:not(.luxury-dark) [data-gtop="26"]{top:calc(var(--ag-slot)/3*26)}
+body:not(.luxury-dark) [data-gtop="27"]{top:calc(var(--ag-slot)/3*27)}
+body:not(.luxury-dark) [data-gtop="28"]{top:calc(var(--ag-slot)/3*28)}
+body:not(.luxury-dark) [data-gtop="29"]{top:calc(var(--ag-slot)/3*29)}
+body:not(.luxury-dark) [data-gtop="30"]{top:calc(var(--ag-slot)/3*30)}
+body:not(.luxury-dark) [data-gtop="31"]{top:calc(var(--ag-slot)/3*31)}
+body:not(.luxury-dark) [data-gtop="32"]{top:calc(var(--ag-slot)/3*32)}
+body:not(.luxury-dark) [data-gtop="33"]{top:calc(var(--ag-slot)/3*33)}
+body:not(.luxury-dark) [data-gtop="34"]{top:calc(var(--ag-slot)/3*34)}
+body:not(.luxury-dark) [data-gtop="35"]{top:calc(var(--ag-slot)/3*35)}
+body:not(.luxury-dark) [data-gtop="36"]{top:calc(var(--ag-slot)/3*36)}
+body:not(.luxury-dark) [data-gtop="37"]{top:calc(var(--ag-slot)/3*37)}
+body:not(.luxury-dark) [data-gtop="38"]{top:calc(var(--ag-slot)/3*38)}
+body:not(.luxury-dark) [data-gtop="39"]{top:calc(var(--ag-slot)/3*39)}
+body:not(.luxury-dark) [data-gtop="40"]{top:calc(var(--ag-slot)/3*40)}
+body:not(.luxury-dark) [data-gtop="41"]{top:calc(var(--ag-slot)/3*41)}
+body:not(.luxury-dark) [data-gtop="42"]{top:calc(var(--ag-slot)/3*42)}
+body:not(.luxury-dark) [data-gtop="43"]{top:calc(var(--ag-slot)/3*43)}
+body:not(.luxury-dark) [data-gtop="44"]{top:calc(var(--ag-slot)/3*44)}
+body:not(.luxury-dark) [data-gtop="45"]{top:calc(var(--ag-slot)/3*45)}
+body:not(.luxury-dark) [data-gtop="46"]{top:calc(var(--ag-slot)/3*46)}
+body:not(.luxury-dark) [data-gtop="47"]{top:calc(var(--ag-slot)/3*47)}
+body:not(.luxury-dark) [data-gtop="48"]{top:calc(var(--ag-slot)/3*48)}
+body:not(.luxury-dark) [data-gtop="49"]{top:calc(var(--ag-slot)/3*49)}
+body:not(.luxury-dark) [data-gtop="50"]{top:calc(var(--ag-slot)/3*50)}
+body:not(.luxury-dark) [data-gtop="51"]{top:calc(var(--ag-slot)/3*51)}
+body:not(.luxury-dark) [data-gtop="52"]{top:calc(var(--ag-slot)/3*52)}
+body:not(.luxury-dark) [data-gtop="53"]{top:calc(var(--ag-slot)/3*53)}
+body:not(.luxury-dark) [data-gtop="54"]{top:calc(var(--ag-slot)/3*54)}
+body:not(.luxury-dark) [data-gtop="55"]{top:calc(var(--ag-slot)/3*55)}
+body:not(.luxury-dark) [data-gtop="56"]{top:calc(var(--ag-slot)/3*56)}
+body:not(.luxury-dark) [data-gtop="57"]{top:calc(var(--ag-slot)/3*57)}
+body:not(.luxury-dark) [data-gtop="58"]{top:calc(var(--ag-slot)/3*58)}
+body:not(.luxury-dark) [data-gtop="59"]{top:calc(var(--ag-slot)/3*59)}
+body:not(.luxury-dark) [data-gtop="60"]{top:calc(var(--ag-slot)/3*60)}
+body:not(.luxury-dark) [data-gtop="61"]{top:calc(var(--ag-slot)/3*61)}
+body:not(.luxury-dark) [data-gtop="62"]{top:calc(var(--ag-slot)/3*62)}
+body:not(.luxury-dark) [data-gtop="63"]{top:calc(var(--ag-slot)/3*63)}
+body:not(.luxury-dark) [data-gtop="64"]{top:calc(var(--ag-slot)/3*64)}
+body:not(.luxury-dark) [data-gtop="65"]{top:calc(var(--ag-slot)/3*65)}
+body:not(.luxury-dark) [data-gtop="66"]{top:calc(var(--ag-slot)/3*66)}
+body:not(.luxury-dark) [data-gtop="67"]{top:calc(var(--ag-slot)/3*67)}
+body:not(.luxury-dark) [data-gtop="68"]{top:calc(var(--ag-slot)/3*68)}
+body:not(.luxury-dark) [data-gtop="69"]{top:calc(var(--ag-slot)/3*69)}
+body:not(.luxury-dark) [data-gtop="70"]{top:calc(var(--ag-slot)/3*70)}
+body:not(.luxury-dark) [data-gtop="71"]{top:calc(var(--ag-slot)/3*71)}
+body:not(.luxury-dark) [data-gtop="72"]{top:calc(var(--ag-slot)/3*72)}
+body:not(.luxury-dark) [data-gtop="73"]{top:calc(var(--ag-slot)/3*73)}
+body:not(.luxury-dark) [data-gtop="74"]{top:calc(var(--ag-slot)/3*74)}
+body:not(.luxury-dark) [data-gtop="75"]{top:calc(var(--ag-slot)/3*75)}
+body:not(.luxury-dark) [data-gtop="76"]{top:calc(var(--ag-slot)/3*76)}
+body:not(.luxury-dark) [data-gtop="77"]{top:calc(var(--ag-slot)/3*77)}
+body:not(.luxury-dark) [data-gtop="78"]{top:calc(var(--ag-slot)/3*78)}
+body:not(.luxury-dark) [data-gtop="79"]{top:calc(var(--ag-slot)/3*79)}
+body:not(.luxury-dark) [data-gtop="80"]{top:calc(var(--ag-slot)/3*80)}
+body:not(.luxury-dark) [data-gtop="81"]{top:calc(var(--ag-slot)/3*81)}
+body:not(.luxury-dark) [data-gtop="82"]{top:calc(var(--ag-slot)/3*82)}
+body:not(.luxury-dark) [data-gtop="83"]{top:calc(var(--ag-slot)/3*83)}
+body:not(.luxury-dark) [data-gtop="84"]{top:calc(var(--ag-slot)/3*84)}
+body:not(.luxury-dark) [data-gtop="85"]{top:calc(var(--ag-slot)/3*85)}
+body:not(.luxury-dark) [data-gtop="86"]{top:calc(var(--ag-slot)/3*86)}
+body:not(.luxury-dark) [data-gtop="87"]{top:calc(var(--ag-slot)/3*87)}
+body:not(.luxury-dark) [data-gtop="88"]{top:calc(var(--ag-slot)/3*88)}
+body:not(.luxury-dark) [data-gtop="89"]{top:calc(var(--ag-slot)/3*89)}
+body:not(.luxury-dark) [data-gtop="90"]{top:calc(var(--ag-slot)/3*90)}
+body:not(.luxury-dark) [data-gtop="91"]{top:calc(var(--ag-slot)/3*91)}
+body:not(.luxury-dark) [data-gtop="92"]{top:calc(var(--ag-slot)/3*92)}
+body:not(.luxury-dark) [data-gtop="93"]{top:calc(var(--ag-slot)/3*93)}
+body:not(.luxury-dark) [data-gtop="94"]{top:calc(var(--ag-slot)/3*94)}
+body:not(.luxury-dark) [data-gtop="95"]{top:calc(var(--ag-slot)/3*95)}
+body:not(.luxury-dark) [data-gtop="96"]{top:calc(var(--ag-slot)/3*96)}
+body:not(.luxury-dark) [data-gtop="97"]{top:calc(var(--ag-slot)/3*97)}
+body:not(.luxury-dark) [data-gtop="98"]{top:calc(var(--ag-slot)/3*98)}
+body:not(.luxury-dark) [data-gtop="99"]{top:calc(var(--ag-slot)/3*99)}
+body:not(.luxury-dark) [data-gtop="100"]{top:calc(var(--ag-slot)/3*100)}
+body:not(.luxury-dark) [data-gtop="101"]{top:calc(var(--ag-slot)/3*101)}
+body:not(.luxury-dark) [data-gtop="102"]{top:calc(var(--ag-slot)/3*102)}
+body:not(.luxury-dark) [data-gtop="103"]{top:calc(var(--ag-slot)/3*103)}
+body:not(.luxury-dark) [data-gtop="104"]{top:calc(var(--ag-slot)/3*104)}
+body:not(.luxury-dark) [data-gtop="105"]{top:calc(var(--ag-slot)/3*105)}
+body:not(.luxury-dark) [data-gtop="106"]{top:calc(var(--ag-slot)/3*106)}
+body:not(.luxury-dark) [data-gtop="107"]{top:calc(var(--ag-slot)/3*107)}
+body:not(.luxury-dark) [data-gtop="108"]{top:calc(var(--ag-slot)/3*108)}
+body:not(.luxury-dark) [data-gtop="109"]{top:calc(var(--ag-slot)/3*109)}
+body:not(.luxury-dark) [data-gtop="110"]{top:calc(var(--ag-slot)/3*110)}
+body:not(.luxury-dark) [data-gtop="111"]{top:calc(var(--ag-slot)/3*111)}
+body:not(.luxury-dark) [data-gtop="112"]{top:calc(var(--ag-slot)/3*112)}
+body:not(.luxury-dark) [data-gtop="113"]{top:calc(var(--ag-slot)/3*113)}
+body:not(.luxury-dark) [data-gtop="114"]{top:calc(var(--ag-slot)/3*114)}
+body:not(.luxury-dark) [data-gtop="115"]{top:calc(var(--ag-slot)/3*115)}
+body:not(.luxury-dark) [data-gtop="116"]{top:calc(var(--ag-slot)/3*116)}
+body:not(.luxury-dark) [data-gtop="117"]{top:calc(var(--ag-slot)/3*117)}
+body:not(.luxury-dark) [data-gtop="118"]{top:calc(var(--ag-slot)/3*118)}
+body:not(.luxury-dark) [data-gtop="119"]{top:calc(var(--ag-slot)/3*119)}
+body:not(.luxury-dark) [data-gtop="120"]{top:calc(var(--ag-slot)/3*120)}
+body:not(.luxury-dark) [data-gtop="121"]{top:calc(var(--ag-slot)/3*121)}
+body:not(.luxury-dark) [data-gtop="122"]{top:calc(var(--ag-slot)/3*122)}
+body:not(.luxury-dark) [data-gtop="123"]{top:calc(var(--ag-slot)/3*123)}
+body:not(.luxury-dark) [data-gtop="124"]{top:calc(var(--ag-slot)/3*124)}
+body:not(.luxury-dark) [data-gtop="125"]{top:calc(var(--ag-slot)/3*125)}
+body:not(.luxury-dark) [data-gtop="126"]{top:calc(var(--ag-slot)/3*126)}
+body:not(.luxury-dark) [data-gtop="127"]{top:calc(var(--ag-slot)/3*127)}
+body:not(.luxury-dark) [data-gtop="128"]{top:calc(var(--ag-slot)/3*128)}
+body:not(.luxury-dark) [data-gtop="129"]{top:calc(var(--ag-slot)/3*129)}
+body:not(.luxury-dark) [data-gtop="130"]{top:calc(var(--ag-slot)/3*130)}
+body:not(.luxury-dark) .ag-gblock[data-gspan="1"]{height:max(40px,calc(var(--ag-slot)/3*1 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="2"]{height:max(40px,calc(var(--ag-slot)/3*2 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="3"]{height:max(40px,calc(var(--ag-slot)/3*3 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="4"]{height:max(40px,calc(var(--ag-slot)/3*4 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="5"]{height:max(40px,calc(var(--ag-slot)/3*5 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="6"]{height:max(40px,calc(var(--ag-slot)/3*6 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="7"]{height:max(40px,calc(var(--ag-slot)/3*7 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="8"]{height:max(40px,calc(var(--ag-slot)/3*8 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="9"]{height:max(40px,calc(var(--ag-slot)/3*9 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="10"]{height:max(40px,calc(var(--ag-slot)/3*10 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="11"]{height:max(40px,calc(var(--ag-slot)/3*11 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="12"]{height:max(40px,calc(var(--ag-slot)/3*12 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="13"]{height:max(40px,calc(var(--ag-slot)/3*13 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="14"]{height:max(40px,calc(var(--ag-slot)/3*14 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="15"]{height:max(40px,calc(var(--ag-slot)/3*15 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="16"]{height:max(40px,calc(var(--ag-slot)/3*16 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="17"]{height:max(40px,calc(var(--ag-slot)/3*17 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="18"]{height:max(40px,calc(var(--ag-slot)/3*18 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="19"]{height:max(40px,calc(var(--ag-slot)/3*19 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="20"]{height:max(40px,calc(var(--ag-slot)/3*20 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="21"]{height:max(40px,calc(var(--ag-slot)/3*21 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="22"]{height:max(40px,calc(var(--ag-slot)/3*22 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="23"]{height:max(40px,calc(var(--ag-slot)/3*23 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="24"]{height:max(40px,calc(var(--ag-slot)/3*24 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="25"]{height:max(40px,calc(var(--ag-slot)/3*25 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="26"]{height:max(40px,calc(var(--ag-slot)/3*26 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="27"]{height:max(40px,calc(var(--ag-slot)/3*27 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="28"]{height:max(40px,calc(var(--ag-slot)/3*28 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="29"]{height:max(40px,calc(var(--ag-slot)/3*29 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="30"]{height:max(40px,calc(var(--ag-slot)/3*30 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="31"]{height:max(40px,calc(var(--ag-slot)/3*31 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="32"]{height:max(40px,calc(var(--ag-slot)/3*32 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="33"]{height:max(40px,calc(var(--ag-slot)/3*33 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="34"]{height:max(40px,calc(var(--ag-slot)/3*34 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="35"]{height:max(40px,calc(var(--ag-slot)/3*35 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="36"]{height:max(40px,calc(var(--ag-slot)/3*36 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="37"]{height:max(40px,calc(var(--ag-slot)/3*37 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="38"]{height:max(40px,calc(var(--ag-slot)/3*38 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="39"]{height:max(40px,calc(var(--ag-slot)/3*39 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="40"]{height:max(40px,calc(var(--ag-slot)/3*40 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="41"]{height:max(40px,calc(var(--ag-slot)/3*41 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="42"]{height:max(40px,calc(var(--ag-slot)/3*42 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="43"]{height:max(40px,calc(var(--ag-slot)/3*43 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="44"]{height:max(40px,calc(var(--ag-slot)/3*44 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="45"]{height:max(40px,calc(var(--ag-slot)/3*45 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="46"]{height:max(40px,calc(var(--ag-slot)/3*46 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="47"]{height:max(40px,calc(var(--ag-slot)/3*47 - 2px))}
+body:not(.luxury-dark) .ag-gblock[data-gspan="48"]{height:max(40px,calc(var(--ag-slot)/3*48 - 2px))}

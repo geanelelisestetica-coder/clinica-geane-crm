@@ -333,62 +333,83 @@ globalThis.GeaneDashboardUI={install(B){
   else body=agendaWeekColumns();
   host.innerHTML=head+nav+`<section class="ag-body" aria-label="Agenda">${body}</section>${clinical?agendaWaitlist():''}<div class="grade-slot-modal hidden" id="grade-slot-modal" role="dialog" aria-modal="true" aria-labelledby="grade-slot-title"></div>`;
  }
+ // Grade de horários (referência da Geane, 13/12/2026): eixo de horas
+ // à esquerda, colunas por dia, bloco com altura proporcional à
+ // duração e o horário livre como espaço vazio da grade — clicar no
+ // vazio abre o agendamento naquele dia/hora. Identidade terrosa:
+ // status pela cor do bloco, nome inteiro legível.
+ function agendaFreeLabel(minutes){
+  const h=Math.floor(minutes/60),m=minutes%60;
+  return h&&m?`${h}h${String(m).padStart(2,'0')}`:h?`${h}h`:`${m}min`;
+ }
+ function agendaTimeGrid(days,{dayView=false}={}){
+  const G=globalThis.GeaneAgendaGrade;
+  const settings=agendaSettings();
+  const write=B.canWrite?.()!==false;
+  const visible=agendaExpandDays(agendaVisibleRows(),days);
+  const all=agendaExpandDays(agendaRows(),days);
+  // Expediente configurado, expandindo se houver atendimento fora dele.
+  let start=settings.startMinutes,end=settings.endMinutes;
+  for(const row of visible){const t=G?G.parseTime(row.time):null;if(t!==null){start=Math.min(start,t);end=Math.max(end,t+(G?G.eventDurationMinutes(row):60));}}
+  start=Math.floor(start/60)*60;end=Math.ceil(end/60)*60;
+  
+  const today=dayKey();
+  const weekdays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  const hours=[];
+  for(let m=start;m<end;m+=60)hours.push(`<span class="ag-ghour" data-gtop="${(m-start)/10}">${String(Math.floor(m/60)).padStart(2,'0')}h00</span>`);
+  const cols=days.map(on=>{
+   const date=new Date(on+'T12:00:00Z');
+   const dow=date.getUTCDay();
+   const holiday=settings.holidays.includes(on);
+   const working=settings.workingDays.includes(dow)&&!holiday;
+   const dayRows=visible.filter(row=>row.on===on);
+   const timed=dayRows.filter(row=>!row.allDay&&row.time);
+   const untimed=dayRows.filter(row=>row.allDay||!row.time);
+   const free=working&&G?G.freeIntervals(all,on,{startMinutes:settings.startMinutes,endMinutes:settings.endMinutes,minMinutes:settings.slotMinutes||30}):[];
+   const freeTotal=free.reduce((sum,item)=>sum+item.minutes,0);
+   const chips=untimed.map(row=>`<button type="button" class="ag-chip ${agendaCardTone(row)}" data-grade-slot="${esc(row.id)}" title="${esc(row.patient||row.title)} · ${esc(row.title)}">${esc(row.allDay?'Dia todo · ':'')}${esc(row.patient||row.title)}</button>`).join('');
+   // Camada clicável dos espaços livres (blocos de 30 min do expediente).
+   let slots='';
+   if(write&&working){
+    for(let m=settings.startMinutes;m<settings.endMinutes;m+=30){
+     const time=G.minutesLabel(m);
+     slots+=`<button type="button" class="ag-gslot" data-gtop="${(m-start)/10}" data-grade-slot-open data-grade-slot-on="${on}" data-grade-slot-time="${time}" aria-label="Horário livre ${time} — agendar" title="Livre · ${time.replace(':','h')} — clique para agendar"></button>`;
+    }
+   }
+   const blocks=(G?G.gridLayout(timed,on,{startMinutes:start,endMinutes:end}):[]).map(block=>{
+    const row=block.row,tone=agendaCardTone(row);
+    const statusLabel=row.kind==='appointment'?(agendaStatus[row.status]||'A conferir'):(G?G.eventToneLabel(row):'');
+    const extra=(row.procedures||[]).length>1?` +${(row.procedures||[]).length-1}`:'';
+    const range=`${block.startTime.replace(':','h')}–${block.endTime.replace(':','h')}`;
+    const name=row.patient||row.title;
+    const sub=row.patient?row.title:statusLabel;
+    const short=block.height<45;
+    const patient=(clinical?.patients||[]).find(p=>p.id===row.personId);
+    const needsWhats=dayView&&row.kind==='appointment'&&row.status==='scheduled'&&patient?.phone;
+    const whats=needsWhats&&G.whatsappLink?G.whatsappLink(patient.phone,`Olá, ${row.patient}! Confirmando seu atendimento de hoje${row.time?` às ${row.time}`:''} — ${row.title}.`):null;
+    const action=whats?`<a class="ag-gact" href="${esc(whats)}" target="_blank" rel="noopener">WhatsApp</a>`:'';
+    return `<div class="ag-gblock ${tone}${short?' short':''}" draggable="true" data-grade-event-id="${esc(row.id)}" data-gtop="${Math.round(block.top/10)}" data-gspan="${Math.max(1,Math.round(block.height/10))}" data-glane="${Math.min(3,block.lane)}" data-glanes="${Math.min(4,block.lanes)}" title="${esc(range)} · ${esc(name)} · ${esc(sub)} · ${esc(statusLabel)}"><button type="button" class="ag-gmain" data-grade-slot="${esc(row.id)}" aria-label="${esc(range)} · ${esc(name)} · ${esc(sub)} · ${esc(statusLabel)}"><span class="ag-ghour-label">${esc(range)}</span><b>${esc(name)}</b>${short?'':`<span class="ag-gsub">${esc(sub)}${extra}</span>`}</button>${action}</div>`;
+   }).join('');
+   const freeNote=working?`<span class="ag-dh-free">${freeTotal?`${agendaFreeLabel(freeTotal)} livres`:'sem horário livre'}</span>`:`<span class="ag-dh-free">${holiday?'feriado':'folga'}</span>`;
+   return `<div class="ag-gcol${on===today?' today':''}" data-agenda-daycol="${on}"><div class="ag-gdh"><span>${weekdays[dow]} · ${date.getUTCDate()}${on===today?' · hoje':''}</span><span class="ag-gcount">${timed.length+untimed.length}</span>${freeNote}</div>${chips?`<div class="ag-chips">${chips}</div>`:''}<div class="ag-gbody" data-grows="${(end-start)/30}">${slots}${blocks}</div></div>`;
+  }).join('');
+  return `<div class="ag-grid${dayView?' ag-grid-day':''}" data-cols="${days.length}"><div class="ag-gaxis"><div class="ag-gdh ag-gdh-axis"></div><div class="ag-gaxis-body" data-grows="${(end-start)/30}">${hours.join('')}</div></div>${cols}</div><footer class="ag-legend"><span><i class="ag-i-ok"></i>Confirmado</span><span><i class="ag-i-wait"></i>Aguardando confirmação</span><span><i class="ag-i-new"></i>Primeira vez</span><span><i class="ag-i-free"></i>Livre — clique no espaço vazio para agendar</span></footer>`;
+ }
  function agendaWeekColumns(){
   const G=globalThis.GeaneAgendaGrade;
   const settings=agendaSettings();
   const first=G?G.weekFirstDay(agendaOn):agendaOn;
   const allDays=Array.from({length:7},(_,index)=>G?G.changeDay(first,index):first);
   const rows=agendaExpandDays(agendaVisibleRows(),allDays);
-  // Colunas seg–sex como no compilado; sábado/domingo só aparecem se
-  // tiverem atendimento ou forem dias de trabalho configurados.
   const days=allDays.filter(on=>{
    const dow=new Date(on+'T12:00:00Z').getUTCDay();
    return settings.workingDays.includes(dow)||rows.some(row=>row.on===on);
   });
-  const today=dayKey();
-  const weekdays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-  const cols=days.map(on=>{
-   const date=new Date(on+'T12:00:00Z');
-   const dayRows=rows.filter(row=>row.on===on).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
-   const holiday=settings.holidays.includes(on);
-   const cards=dayRows.map(row=>{
-    const tone=agendaCardTone(row);
-    const statusLabel=row.kind==='appointment'?(agendaStatus[row.status]||'A conferir'):(G?G.eventToneLabel(row):'');
-    const extra=(row.procedures||[]).length>1?` +${(row.procedures||[]).length-1}`:'';
-    return `<button type="button" class="ag-appt ${tone}" draggable="true" data-grade-slot="${esc(row.id)}" data-grade-event-id="${esc(row.id)}" aria-label="${esc(row.time||'Sem horário')} · ${esc(row.patient||row.title)} · ${esc(row.title)} · ${esc(statusLabel)}"><span class="ag-hour">${esc(agendaHourLabel(row))}</span><b>${esc(row.patient||row.title)}</b><span class="ag-sub">${esc(row.patient?row.title:statusLabel)}${extra}</span></button>`;
-   }).join('');
-   const empty=dayRows.length?'':`<div class="ag-free">${holiday?'Feriado — sem atendimentos.':'Dia livre — bom para gravar conteúdo e organizar a clínica.'}</div>`;
-   return `<div class="ag-daycol${on===today?' today':''}" data-agenda-daycol="${on}"><div class="ag-dh"><span>${weekdays[date.getUTCDay()]} · ${date.getUTCDate()}${on===today?' · hoje':''}${holiday?' · feriado':''}</span><span>${dayRows.length}</span></div>${cards}${empty}</div>`;
-  }).join('');
-  return `<div class="ag-week" data-cols="${days.length}">${cols}</div><footer class="ag-legend"><span><i class="ag-i-ok"></i>Confirmado</span><span><i class="ag-i-wait"></i>Aguardando confirmação</span><span><i class="ag-i-new"></i>Primeira vez</span><span>A cor do cartão já informa o status — sem texto repetido.</span></footer>`;
+  return agendaTimeGrid(days);
  }
  function agendaDayTimeline(){
-  const G=globalThis.GeaneAgendaGrade;
-  const rows=agendaExpandDays(agendaVisibleRows(),[agendaOn]).filter(row=>row.on===agendaOn).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
-  if(!rows.length)return '<div class="ag-free ag-free-day">Dia livre — bom para gravar conteúdo e organizar a clínica.</div>';
-  const sealOf=row=>{
-   if((row.kind||'appointment')!=='appointment')return {label:G?G.eventToneLabel(row):'',color:'neutral'};
-   if(row.status==='scheduled')return {label:'Confirmar',color:'wait'};
-   if(G&&G.visitTypeOf&&G.visitTypeOf(row)==='first'&&!['cancelled','no_show','missed'].includes(row.status))return {label:'Primeira vez',color:'new'};
-   if(['confirmed','arrived','in_progress'].includes(row.status))return {label:agendaStatus[row.status],color:'ok'};
-   return {label:agendaStatus[row.status]||'A conferir',color:'neutral'};
-  };
-  const items=rows.map(row=>{
-   const tone=agendaCardTone(row);
-   const seal=sealOf(row);
-   const patient=(clinical?.patients||[]).find(p=>p.id===row.personId);
-   const phone=patient?.phone||'';
-   const needsWhats=row.kind==='appointment'&&(row.status==='scheduled'||(G&&G.visitTypeOf&&G.visitTypeOf(row)==='first'))&&!['cancelled','no_show','missed','completed','attended'].includes(row.status);
-   const whats=needsWhats&&phone&&G&&G.whatsappLink?G.whatsappLink(phone,`Olá, ${row.patient}! Confirmando seu atendimento de hoje${row.time?` às ${row.time}`:''} — ${row.title}.`):null;
-   const action=whats?`<a class="btn btn-wa ag-act" href="${esc(whats)}" target="_blank" rel="noopener">WhatsApp</a>`:(row.personId?`<button type="button" class="btn secondary ag-act" data-day-patient="${esc(row.personId)}" data-day-tab="visao-geral" data-appointment-id="${esc(row.id)}">Abrir ficha</button>`:'');
-   const duration=row.durationMinutes?` · ${row.durationMinutes} min`:'';
-   const visitLabel=G&&G.visitTypeLabel&&row.kind==='appointment'&&G.visitTypeOf(row)!=='patient'?G.visitTypeLabel(row).toLowerCase():'';
-   const visit=visitLabel&&!String(row.title||'').toLowerCase().includes(visitLabel)?` · ${visitLabel}`:'';
-   return `<div class="ag-tl"><div class="ag-tl-hour">${esc(row.allDay?'Dia todo':agendaHourLabel(row))}</div><div class="ag-appt ag-tl-card ${tone}"><button type="button" class="ag-who" data-grade-slot="${esc(row.id)}" aria-label="Abrir detalhe de ${esc(row.patient||row.title)}"><b>${esc(row.patient||row.title)}</b><span class="ag-sub">${esc(row.patient?row.title:seal.label)}${visit}${duration}</span></button><span class="ag-seal"><span class="ag-dot ag-i-${seal.color}"></span>${esc(seal.label)}</span>${action}</div></div>`;
-  }).join('');
-  return `<div class="ag-timeline">${items}</div>`;
+  return agendaTimeGrid([agendaOn],{dayView:true});
  }
-
  function agendaNewMenu(){
   const on=agendaMenu?.on||agendaOn,time=agendaMenu?.time||'';
   const item=(kind,label,icn)=>`<button type="button" role="menuitem" class="grade-new-item" data-agenda-new-kind="${kind}" data-agenda-new-on="${esc(on)}" data-agenda-new-time="${esc(time)}">${icon(icn)}<span>${label}</span></button>`;

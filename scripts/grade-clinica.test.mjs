@@ -11,7 +11,7 @@ import { procedurePlan } from '../lib/relationship-engine.js';
 await import('../public/avisos-lib.js');
 const { buildAvisos, countAvisos, unreadAvisos, unreadCount, markAllReadIds } = globalThis.GeaneAvisosLib;
 await import('../public/agenda-grade-lib.js');
-const { slotIndex, eventDurationMinutes, eventSlotSpan, eventTone, eventToneLabel, weekFirstDay, monthCells, intervalLabel, addMonths, greeting, nextAppointment, initials, whatsappLink, isDay, addMinutes, endTime, agendaEventEnd, VISIT_TYPES, visitTypeOf, visitTypeLabel, overlaps, findConflicts, expandRecurrence, applyAgendaPrivacy, freeSlots, AGENDA_EVENT_KINDS, normalizeAgendaEvent } = globalThis.GeaneAgendaGrade;
+const { slotIndex, eventDurationMinutes, eventSlotSpan, eventTone, eventToneLabel, weekFirstDay, monthCells, intervalLabel, addMonths, greeting, nextAppointment, initials, whatsappLink, isDay, addMinutes, endTime, agendaEventEnd, VISIT_TYPES, visitTypeOf, visitTypeLabel, overlaps, findConflicts, expandRecurrence, applyAgendaPrivacy, freeSlots, freeIntervals, gridLayout, AGENDA_EVENT_KINDS, normalizeAgendaEvent } = globalThis.GeaneAgendaGrade;
 await import('../public/session-progress-lib.js');
 const { formatSessionProgress } = globalThis.GeaneSessionProgress;
 import { JSDOM } from 'jsdom';
@@ -472,19 +472,19 @@ test('agenda: formato do compilado sem estilos inline (CSP style-src self)', asy
   const end = js.indexOf('function agendaNewMenu(');
   const body = js.slice(start, end);
   assert.equal(body.includes('style="'), false, 'agenda ainda usa style inline, bloqueado pela CSP');
-  for (const attr of ['data-cols', 'data-agenda-daycol', 'ag-appt', 'ag-legend', 'ag-timeline']) assert.ok(body.includes(attr), `agenda sem ${attr}`);
+  for (const attr of ['data-cols', 'data-agenda-daycol', 'ag-gblock', 'ag-legend', 'ag-grid', 'data-grade-slot-open']) assert.ok(body.includes(attr), `agenda sem ${attr}`);
   const css = await readFile('public/estetikhub.css', 'utf8');
-  assert.ok(css.includes('.ag-week[data-cols="7"]'));
-  assert.ok(css.includes('.ag-appt.ok'));
-  assert.ok(css.includes('.ag-appt.wait'));
-  assert.ok(css.includes('.ag-appt.new'));
+  assert.ok(css.includes('.ag-grid[data-cols="7"]'));
+  assert.ok(css.includes('.ag-gblock.ok'));
+  assert.ok(css.includes('.ag-gblock.wait'));
+  assert.ok(css.includes('.ag-gblock.new'));
 });
 
-test('agenda: semana em colunas e dia em linha do tempo, status só pela cor', async () => {
+test('agenda: semana e dia em grade de horários, status só pela cor', async () => {
   const js = await readFile('public/dashboard-ui.js', 'utf8');
   assert.equal(js.includes('function timeGrid('), false, 'grade de horários antiga ainda existe');
   assert.equal(js.includes('grade-kpis'), false, 'KPIs da agenda antiga ainda existem');
-  for (const text of ['Semana de ', 'A cor do cartão já informa o status', 'Dia livre — bom para gravar conteúdo', '+ Agendar', 'Abrir ficha', 'WhatsApp']) assert.ok(js.includes(text), `agenda sem "${text}"`);
+  for (const text of ['Semana de ', 'Livre — clique no espaço vazio para agendar', 'livres', '+ Agendar', 'WhatsApp']) assert.ok(js.includes(text), `agenda sem "${text}"`);
   const css = await readFile('public/grade-clinica.css', 'utf8');
   assert.ok(css.includes('.grade-new-menu'));
   assert.ok(css.includes('.grade-waitlist'));
@@ -670,4 +670,31 @@ test('nomes das tarefas: display_name humano no Meu dia, nos Avisos e nos Contat
   assert.ok(!rel.includes("${esc(t.step_label||t.step_key||'Próximo contato')}"));
   assert.ok(rel.includes("esc(next.display_name||next.reason||next.step_label||'Contato')"));
   assert.ok(rel.includes("esc(t.display_name||t.reason||'Contato de relacionamento')"));
+});
+
+
+test('agenda: intervalos livres e grade de horários', () => {
+  const rows = [
+    { id: 'a', kind: 'appointment', on: '2026-12-14', time: '10:00', durationMinutes: 120, status: 'confirmed' },
+    { id: 'lunch', kind: 'block', on: '2026-12-14', time: '12:00', durationMinutes: 60, status: 'active' },
+    { id: 'b', kind: 'appointment', on: '2026-12-14', time: '15:00', durationMinutes: 60, status: 'scheduled' },
+    { id: 'c', kind: 'appointment', on: '2026-12-14', time: '13:30', durationMinutes: 30, status: 'cancelled' },
+  ];
+  // Expediente 09–18: livre 09–10, 13–15 (almoço fora), 16–18.
+  assert.deepEqual(freeIntervals(rows, '2026-12-14').map(i => [i.startTime, i.endTime, i.minutes]),
+    [['09:00', '10:00', 60], ['13:00', '15:00', 120], ['16:00', '18:00', 120]]);
+  // Dia vazio: expediente inteiro livre. Dia cheio/férias: nada livre.
+  assert.deepEqual(freeIntervals([], '2026-12-15').map(i => [i.startTime, i.endTime]), [['09:00', '18:00']]);
+  assert.deepEqual(freeIntervals([{ id: 'v', kind: 'vacation', on: '2026-12-16', allDay: true, status: 'active' }], '2026-12-16'), []);
+  assert.deepEqual(freeIntervals([{ id: 'f', kind: 'appointment', on: '2026-12-17', time: '09:00', durationMinutes: 240, status: 'confirmed' },
+    { id: 'g', kind: 'appointment', on: '2026-12-17', time: '13:00', durationMinutes: 240, status: 'confirmed' },
+    { id: 'h', kind: 'appointment', on: '2026-12-17', time: '17:00', durationMinutes: 60, status: 'confirmed' }], '2026-12-17'), []);
+  // Grade: altura proporcional e faixas na sobreposição.
+  const layout = gridLayout([
+    { id: 'x', kind: 'appointment', on: '2026-12-14', time: '09:00', durationMinutes: 120, status: 'confirmed' },
+    { id: 'y', kind: 'appointment', on: '2026-12-14', time: '09:30', durationMinutes: 30, status: 'scheduled' },
+    { id: 'z', kind: 'appointment', on: '2026-12-14', time: '14:00', durationMinutes: 60, status: 'confirmed' },
+  ], '2026-12-14');
+  assert.deepEqual(layout.map(b => [b.row.id, b.top, b.height, b.lane, b.lanes]),
+    [['x', 0, 120, 0, 2], ['y', 30, 30, 1, 2], ['z', 300, 60, 0, 1]]);
 });

@@ -316,6 +316,79 @@
     return free;
   }
 
+  function minutesLabel(minutes) {
+    const total = Math.max(0, Math.min(24 * 60, Math.round(minutes)));
+    return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+  }
+
+  // Intervalos livres de um dia dentro do expediente: o que sobra entre
+  // atendimentos e bloqueios ativos (almoço/bloqueio é evento e não
+  // conta como livre). Cancelado/não compareceu libera. Dia inteiro
+  // ocupado (férias/bloqueio allDay) → nenhum intervalo.
+  function freeIntervals(rows, on, { startMinutes = 540, endMinutes = 1080, minMinutes = 30 } = {}) {
+    const dayRows = (rows || []).filter(row => row && String(row.on) === on
+      && !['cancelled', 'no_show', 'missed'].includes(String(row.status || '').toLowerCase())
+      && row.blocksAvailability !== false);
+    if (dayRows.some(row => row.allDay)) return [];
+    const busy = dayRows.map(row => {
+      const start = parseTime(row.time);
+      return start === null ? null : [start, start + eventDurationMinutes(row)];
+    }).filter(Boolean).sort((a, b) => a[0] - b[0]);
+    const out = [];
+    let cursor = startMinutes;
+    for (const [start, end] of busy) {
+      if (start > cursor && Math.min(start, endMinutes) - cursor >= minMinutes) {
+        out.push({ start: cursor, end: Math.min(start, endMinutes) });
+      }
+      cursor = Math.max(cursor, end);
+      if (cursor >= endMinutes) break;
+    }
+    if (endMinutes - cursor >= minMinutes) out.push({ start: cursor, end: endMinutes });
+    return out.map(item => ({
+      ...item,
+      minutes: item.end - item.start,
+      startTime: minutesLabel(item.start),
+      endTime: minutesLabel(item.end),
+    }));
+  }
+
+  // Grade de horários (referência da Geane, 13/12/2026): posição e
+  // altura proporcionais à duração, com faixas lado a lado quando há
+  // sobreposição. Retorna blocos com top/height em minutos desde o
+  // início da grade, lane/lanes para a largura.
+  function gridLayout(rows, on, { startMinutes = 540, endMinutes = 1080 } = {}) {
+    const blocks = (rows || []).filter(row => row && String(row.on) === on && !row.allDay && parseTime(row.time) !== null)
+      .map(row => {
+        const start = parseTime(row.time);
+        return { row, start, end: start + eventDurationMinutes(row), lane: 0, lanes: 1 };
+      }).sort((a, b) => a.start - b.start || a.end - b.end);
+    // Agrupa sobrepostos e distribui em faixas.
+    let group = [], groupEnd = -1;
+    const flush = () => {
+      const laneEnds = [];
+      for (const block of group) {
+        let lane = laneEnds.findIndex(end => end <= block.start);
+        if (lane === -1) { lane = laneEnds.length; laneEnds.push(block.end); } else laneEnds[lane] = block.end;
+        block.lane = lane;
+      }
+      for (const block of group) block.lanes = Math.max(1, laneEnds.length);
+      group = []; groupEnd = -1;
+    };
+    for (const block of blocks) {
+      if (group.length && block.start >= groupEnd) flush();
+      group.push(block);
+      groupEnd = Math.max(groupEnd, block.end);
+    }
+    if (group.length) flush();
+    return blocks.map(block => ({
+      ...block,
+      top: block.start - startMinutes,
+      height: Math.max(20, block.end - block.start),
+      startTime: minutesLabel(block.start),
+      endTime: minutesLabel(block.end),
+    }));
+  }
+
   const AGENDA_EVENT_KINDS = ['block', 'personal', 'professional', 'vacation'];
 
   function normalizeAgendaEvent(value) {
@@ -368,6 +441,7 @@
     isDay, addMinutes, endTime, agendaEventEnd,
     VISIT_TYPES, visitTypeOf, visitTypeLabel,
     overlaps, findConflicts, expandRecurrence, applyAgendaPrivacy, freeSlots,
+    minutesLabel, freeIntervals, gridLayout,
     AGENDA_EVENT_KINDS, normalizeAgendaEvent,
   };
 })();
