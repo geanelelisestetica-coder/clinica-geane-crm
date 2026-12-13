@@ -1678,3 +1678,14 @@ body:not(.luxury-dark) .ag-gblock[data-gspan="48"]{height:max(40px,calc(var(--ag
 @media(max-width:640px){.grade-slot-modal{padding:8px}.grade-modal{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);padding:18px}}
 /* Fundo travado com a janela aberta: quem rola é o formulário. */
 body.grade-modal-open{overflow:hidden}
+/* Sugestões de paciente ao digitar no Novo atendimento (13/12/2026). */
+.grade-patient-combo{position:relative;display:block}
+.grade-patient-suggestions{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;margin:0;padding:4px;list-style:none;background:#FFFDF9;border:1px solid #DCC9AE;border-radius:10px;box-shadow:0 12px 32px rgba(81,70,60,.18);max-height:260px;overflow-y:auto}
+.grade-patient-suggestions li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 10px;border-radius:7px;cursor:pointer;font-size:14px;font-weight:400;color:#51463C}
+.grade-patient-suggestions li small{color:#8F8883;white-space:nowrap}
+.grade-patient-suggestions li[aria-selected="true"],.grade-patient-suggestions li:hover{background:#EFE3D2}
+.grade-patient-suggestions li.grade-patient-new{color:#A98548;font-weight:600;justify-content:flex-start}
+.grade-patient-suggestions li.grade-patient-empty{cursor:default;color:#8F8883}
+body.luxury-dark .grade-patient-suggestions{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark .grade-patient-suggestions li{color:#f2ede3}
+body.luxury-dark .grade-patient-suggestions li[aria-selected="true"],body.luxury-dark .grade-patient-suggestions li:hover{background:#2c3a5e}

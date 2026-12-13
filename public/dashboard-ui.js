@@ -503,6 +503,54 @@ globalThis.GeaneDashboardUI={install(B){
    catch(error){B.toast?.(error.message||'Não foi possível atualizar.');}
   }
  }
+ // Busca de paciente com sugestões ao digitar (pedido da Geane,
+ // 13/12/2026): campo único, a janela nunca fecha sozinha durante a
+ // digitação/seleção; nome novo vira cadastro rápido ao salvar.
+ function setupPatientSearch(form,patients){
+  const search=form.querySelector('#grade-form-patient-search');
+  if(!search)return;
+  const hiddenId=form.querySelector('#grade-form-patient');
+  const hiddenNew=form.querySelector('#grade-form-new-patient');
+  const hiddenName=form.querySelector('#grade-form-new-name');
+  const list=form.querySelector('#grade-form-patient-list');
+  const note=form.querySelector('#grade-form-patient-note');
+  const newFields=form.querySelector('#grade-form-new-fields');
+  const plan=form.querySelector('#grade-form-planning');
+  let highlight=-1,options=[];
+  const setNote=text=>{if(note)note.textContent=text;};
+  const hideList=()=>{list.hidden=true;list.innerHTML='';options=[];highlight=-1;search.setAttribute('aria-expanded','false');};
+  const clearSelection=()=>{hiddenId.value='';hiddenNew.value='';hiddenName.value='';if(newFields)newFields.hidden=true;if(plan)plan.innerHTML='';};
+  const selectPatient=patient=>{hiddenId.value=patient.id;hiddenNew.value='';hiddenName.value='';search.value=patient.name;if(newFields)newFields.hidden=true;if(plan)plan.innerHTML=agendaPatientPlanning(patient.id);setNote('Paciente selecionada. Para trocar, apague e digite outro nome.');hideList();search.focus();};
+  const selectNew=name=>{hiddenId.value='';hiddenNew.value='1';hiddenName.value=name;search.value=name;if(newFields)newFields.hidden=false;if(plan)plan.innerHTML='';setNote('Nova paciente: será criada ao salvar o atendimento, sem sair da Agenda.');hideList();form.querySelector('[name="newPhone"]')?.focus();};
+  const render=()=>{
+   const query=search.value.trim(),folded=fold(query);
+   if(!folded){hideList();return;}
+   const digits=query.replace(/\D/g,'');
+   const matches=patients.filter(p=>fold(p.name).includes(folded)||(digits.length>=4&&String(p.phone||'').replace(/\D/g,'').includes(digits)))
+    .sort((a,b)=>(fold(a.name).startsWith(folded)?0:1)-(fold(b.name).startsWith(folded)?0:1)||a.name.localeCompare(b.name,'pt-BR')).slice(0,8);
+   const exact=matches.some(p=>fold(p.name)===folded);
+   options=[...matches.map(p=>({type:'patient',patient:p})),...(exact?[]:[{type:'new',name:query}])];
+   highlight=options.length?0:-1;
+   list.innerHTML=(matches.length?matches.map((p,i)=>`<li role="option" id="grade-patient-option-${i}" data-patient-option="${i}" aria-selected="${i===highlight}"><strong>${esc(p.name)}</strong>${p.phone?`<small>${esc(p.phone)}</small>`:''}</li>`).join(''):'<li class="grade-patient-empty">Nenhuma paciente encontrada com esse nome.</li>')
+    +(exact?'':`<li role="option" class="grade-patient-new" data-patient-option="${matches.length}" aria-selected="${highlight===matches.length}">+ Nova paciente: <strong>${esc(query)}</strong></li>`);
+   list.hidden=false;search.setAttribute('aria-expanded','true');
+  };
+  const choose=index=>{const option=options[index];if(!option)return;if(option.type==='patient')selectPatient(option.patient);else selectNew(option.name);};
+  search.addEventListener('input',()=>{
+   if(hiddenNew.value==='1'){hiddenName.value=search.value.trim();render();return;}
+   if(hiddenId.value){const selected=patients.find(p=>p.id===hiddenId.value);if(!selected||search.value!==selected.name){clearSelection();setNote('Digite o nome e escolha nas sugestões — ou cadastre uma nova, sem sair da Agenda.');}}
+   render();
+  });
+  // Clicar/focar no campo não abre lista nenhuma: sugestões só ao digitar.
+  search.addEventListener('keydown',event=>{
+   if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();if(list.hidden){render();return;}if(!options.length)return;highlight=(highlight+(event.key==='ArrowDown'?1:-1)+options.length)%options.length;[...list.querySelectorAll('[data-patient-option]')].forEach(el=>el.setAttribute('aria-selected',String(Number(el.dataset.patientOption)===highlight)));try{list.querySelector(`[data-patient-option="${highlight}"]`)?.scrollIntoView({block:'nearest'});}catch{}}
+   else if(event.key==='Enter'&&!list.hidden&&highlight>=0){event.preventDefault();choose(highlight);}
+   else if(event.key==='Escape'&&!list.hidden){event.preventDefault();event.stopPropagation();hideList();}
+   else if(event.key==='Tab'){hideList();}
+  });
+  list.addEventListener('mousedown',event=>{const item=event.target.closest('[data-patient-option]');if(!item)return;event.preventDefault();choose(Number(item.dataset.patientOption));});
+  form.addEventListener('mousedown',event=>{if(!event.target.closest('.grade-patient-combo'))hideList();});
+ }
  function openEventForm(kind,preset={},existing=null){
   closeAgendaMenu();
   const modal=$('grade-slot-modal');
@@ -514,6 +562,7 @@ globalThis.GeaneDashboardUI={install(B){
   const time=preset.time||row?.time||'09:00';
   const isAppointment=kind==='appointment';
   const patients=[...(clinical?.patients||[])].filter(p=>!p.archived).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+  const currentPatient=patients.find(p=>p.id===row?.personId)||null;
   const catalog=(clinical?.procedure_catalog||[]).map(item=>item.label||item.name).filter(Boolean);
   const procedures=row?.procedures||[];
   const title=isAppointment?(row?.title||procedures[0]||''):(row?.title||'');
@@ -523,9 +572,9 @@ globalThis.GeaneDashboardUI={install(B){
   const input=(name,value,attrs)=>`<input name="${name}" value="${esc(value??'')}" ${attrs||''}>`;
   const select=(name,options,current)=>`<select name="${name}">${options.map(([v,l])=>`<option value="${esc(v)}"${String(v)===String(current)?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
   const formFields=isAppointment?`
-   ${`<div class="grade-field"><span>Paciente *</span><select name="personId" id="grade-form-patient">${patients.map(p=>`<option value="${esc(p.id)}"${row?.personId===p.id?' selected':''}>${esc(p.name)}${p.phone?` · ${esc(p.phone)}`:''}</option>`).join('')}</select><label class="grade-check"><input type="checkbox" id="grade-form-new-patient"> Nova paciente (cadastro rápido, sem sair da Agenda)</label><span id="grade-form-new-fields" hidden>${input('newName','','placeholder="Nome da nova paciente" maxlength="120"')} ${input('newPhone','','placeholder="Telefone (opcional)" maxlength="20"')}</span></div>`}
+   ${`<div class="grade-field grade-patient-field"><span>Paciente *</span><span class="grade-patient-combo"><input type="text" id="grade-form-patient-search" value="${esc(currentPatient?.name||'')}" placeholder="Digite o nome da paciente" autocomplete="off" maxlength="120" role="combobox" aria-expanded="false" aria-controls="grade-form-patient-list" aria-autocomplete="list"><input type="hidden" name="personId" id="grade-form-patient" value="${esc(currentPatient?.id||'')}"><input type="hidden" name="newName" id="grade-form-new-name" value=""><input type="hidden" id="grade-form-new-patient" value=""><ul class="grade-patient-suggestions" id="grade-form-patient-list" role="listbox" hidden></ul></span><span class="grade-form-note" id="grade-form-patient-note">${currentPatient?'Paciente selecionada. Para trocar, apague e digite outro nome.':'Digite o nome e escolha nas sugestões — ou cadastre uma nova, sem sair da Agenda.'}</span><span id="grade-form-new-fields" hidden>${input('newPhone','','placeholder="Telefone da nova paciente (opcional)" maxlength="20"')}<span class="grade-form-note">Cadastro rápido: a paciente será criada ao salvar o atendimento.</span></span></div>`}
    ${row?`<input type="hidden" name="status" value="${esc(row.status)}">`:''}
-   <div id="grade-form-planning" class="grade-planning">${agendaPatientPlanning(row?.personId||patients[0]?.id)}</div>
+   <div id="grade-form-planning" class="grade-planning">${agendaPatientPlanning(row?.personId||'')}</div>
    ${field('Tipo de atendimento',`<span class="grade-radios">${[['first','Primeira consulta'],['return','Retorno'],['patient','Paciente']].map(([v,l])=>`<label><input type="radio" name="visitType" value="${v}"${(row?.visitType||'patient')===v?' checked':''}> ${l}</label>`).join('')}</span><span class="grade-form-note">Sem marcar nada, é paciente que já faz tratamento.</span>`)}
    ${field('Procedimentos',catalog.length?`<span class="grade-checks">${catalog.map(name=>`<label><input type="checkbox" name="procedures" value="${esc(name)}"${procedures.includes(name)?' checked':''}> ${esc(name)}</label>`).join('')}</span>`:'<span class="grade-form-note">Catálogo indisponível.</span>')}
    ${field('Título do atendimento',input('title',title,'maxlength="200"'))}
@@ -554,16 +603,15 @@ globalThis.GeaneDashboardUI={install(B){
   const form=$('grade-event-form');
   agendaFormCtx={kind,existingId:row?.id||null};
   form.addEventListener('change',event=>{
-   if(event.target.name==='personId'){const box=$('grade-form-planning');if(box)box.innerHTML=agendaPatientPlanning(event.target.value);}
    if(event.target.name==='time'||event.target.name==='durationMinutes'){const endEl=form.querySelector('[data-agenda-end-preview]');if(endEl&&G.endTime){const endV=G.endTime(form.elements.time?.value,Number(form.elements.durationMinutes?.value||60));endEl.textContent=endV||'—';}}
    if(event.target.name==='recurrenceFrequency'){const box=form.querySelector('[data-agenda-weekdays]');if(box)box.hidden=!['weekly','biweekly','custom'].includes(event.target.value);}
-   if(event.target.id==='grade-form-new-patient'){const box=$('grade-form-new-fields');if(box)box.hidden=!event.target.checked;const sel=$('grade-form-patient');if(sel)sel.disabled=event.target.checked;const plan=$('grade-form-planning');if(plan)plan.innerHTML=event.target.checked?'<p class="grade-form-note">Cadastro rápido: a paciente será criada ao salvar o atendimento.</p>':agendaPatientPlanning(sel?.value);}
   });
   form.addEventListener('input',event=>{
    if(event.target.name==='procedures'){const checked=[...form.querySelectorAll('input[name="procedures"]:checked')].map(n=>n.value);const titleEl=form.elements.title;if(titleEl&&checked.length)titleEl.value=checked[0]+(checked.length>1?` +${checked.length-1}`:'');}
   });
   form.onsubmit=async event=>{event.preventDefault();await submitAgendaForm(form);};
-  form.querySelector('[name="personId"],[name="title"],[name="on"],[name="time"]')?.focus();
+  setupPatientSearch(form,patients);
+  form.querySelector('#grade-form-patient-search,[name="title"],[name="on"],[name="time"]')?.focus();
  }
  async function submitAgendaForm(form){
   const kind=form.dataset.agendaKind,existingId=form.dataset.agendaExisting||null;
@@ -576,12 +624,16 @@ globalThis.GeaneDashboardUI={install(B){
    submitBtn.disabled=true;
    if(kind==='appointment'){
     let personId=values.get('personId');
-    if(form.querySelector('#grade-form-new-patient')?.checked){
+    if(form.querySelector('#grade-form-new-patient')?.value==='1'){
      const name=String(values.get('newName')||'').trim();
-     if(!name){B.toast?.('Informe o nome da nova paciente.');return;}
+     if(!name){B.toast?.('Informe o nome da nova paciente.');form.querySelector('#grade-form-patient-search')?.focus();return;}
      const record=await B.api('create',{cells:['Agendados',name,String(values.get('newPhone')||''),'Cadastro rápido pela Agenda.','',''],crmStage:'scheduled'});
      personId=record.person_id||record.id;
      await loadClinical(true);
+    }else if(!personId){
+     B.toast?.('Escolha a paciente nas sugestões ou cadastre uma nova.');
+     form.querySelector('#grade-form-patient-search')?.focus();
+     return;
     }
     const procedures=[...form.querySelectorAll('input[name="procedures"]:checked')].map(n=>n.value);
     const status=form.elements.confirmNow?.checked?'confirmed':(values.get('status')||'scheduled');
