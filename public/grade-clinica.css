@@ -650,3 +650,59 @@ body.luxury-dark .grade-fab{box-shadow:0 10px 24px rgba(0,0,0,.5)}
   .grade-fab svg{width:26px;height:26px}
   .grade-fab-wrap .grade-new-menu{top:auto;bottom:calc(100% + 10px);right:0;left:auto}
 }
+/* ---- Agenda: nomes completos na Semana do computador (Geane, 11/12/2026)
+   Na Semana as colunas são estreitas e o cartão de 30 min (1 slot = 28px)
+   só cabia uma linha cortada ("09:00 — Mari…"). Na Semana do computador
+   cada slot passa a ter 44px: cabe hora + nome inteiro (até 2 linhas) +
+   procedimento (o status fica só na cor do cartão). Dia, Mês, Lista e o celular (max-width:650px)
+   não mudam. */
+@media(min-width:651px){
+  .grade-grid[data-grade-days="7"] .grade-time-gutter{height:792px}
+  .grade-grid[data-grade-days="7"] .grade-hour-label[data-hour="9"]{top:0}
+  .grade-grid[data-grade-days="7"] .grade-hour-label[data-hour="10"]{top:88px}
+  .grade-grid[data-grade-days="7"] .grade-hour-label[data-hour="11"]{top:176px}
+  .grade-grid[data-grade-days="7"] .grade-hour-label[data-hour="12"]{top:264px}
+  .grade-grid[data-grade-days="7"] .grade-hour-label[data-hour="13"]{top:352px}
+  .grade-grid[data-grade-days="7"] .grade-hour-label[data-hour="14"]{top:440px}
+  .grade-grid[data-grade-days="7"] .grade-hour-label[data-hour="15"]{top:528px}
+  .grade-grid[data-grade-days="7"] .grade-hour-label[data-hour="16"]{top:616px}
+  .grade-grid[data-grade-days="7"] .grade-hour-label[data-hour="17"]{top:704px}
+  .grade-grid[data-grade-days="7"] .grade-hour-label[data-hour="18"]{top:792px}
+  .grade-grid[data-grade-days="7"] .grade-day-col{grid-template-rows:repeat(18,44px);min-height:792px}
+  .grade-grid[data-grade-days="7"] .grade-event{padding:4px 7px;font-size:11.5px;line-height:1.3;justify-content:flex-start}
+  .grade-grid[data-grade-days="7"] .grade-event-line{flex-wrap:wrap}
+  .grade-grid[data-grade-days="7"] .grade-event-line:first-child>span:last-child{flex:1 1 60px;min-width:0;white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:ellipsis}
+  .grade-grid[data-grade-days="7"] .grade-event-line .grade-event-end{display:none}
+  .grade-grid[data-grade-days="7"] .grade-event-compact .grade-event-sub{display:flex}
+  .grade-grid[data-grade-days="7"] .grade-event-sub{font-size:11px}
+  .grade-grid[data-grade-days="7"] .grade-event-sub>span:first-child{flex:1 1 auto;min-width:0}
+  .grade-grid[data-grade-days="7"] .grade-event-sub>span:last-child{flex-shrink:0}
+}
+
+/* ---- Agenda: status só pela cor no cartão (Geane, 11/12/2026)
+   O texto do status ("Confirmado", "Agendado"...) não aparece mais nos
+   cartões da grade (Dia, Semana, Mês e Lista): a cor do cartão já informa
+   o status. Na Lista, o selo vazio vira uma bolinha com a cor do status.
+   O detalhe do atendimento (modal) continua mostrando o status em texto. */
+.grade-event-seal:empty{width:12px;height:12px;padding:0;flex-shrink:0}
+
+/* ---- Agenda: cabeçalho enxuto no computador (Geane, 11/12/2026)
+   Título, cartões de indicadores e controles mais baixos e colados, para a
+   grade começar mais para cima. Nada removido: título, subtítulo,
+   indicadores, navegação, seletor de visão, filtros, "+ Novo" e
+   "Configurar agenda" continuam visíveis. Celular (max-width:650px) não muda. */
+@media(min-width:651px){
+  .grade-agenda-head{gap:12px}
+  /* O h1 da agenda carrega também a classe routine-heading, e o routine.css
+     define o tamanho com clamp de especificidade maior (com ID); por isso
+     o seletor aqui precisa do #routine-agenda para vencer. */
+  body.dense-workspace #routine-agenda .grade-agenda-head h1{font-size:24px;margin:2px 0}
+  body.dense-workspace #routine-agenda .grade-agenda-head p{font-size:13px;line-height:1.4}
+  body.dense-workspace #routine-agenda .grade-agenda-eyebrow{font-size:10px}
+  .grade-agenda-head-actions .btn{min-height:36px;padding:8px 12px;font-size:13px}
+  .grade-kpis{margin:0 0 8px;gap:10px}
+  .grade-kpi{padding:8px 12px}
+  .grade-kpi strong{font-size:20px}
+  .routine-agenda-controls{padding:0 0 8px;margin:0 0 8px}
+  .routine-agenda-controls .btn{min-height:36px}
+}

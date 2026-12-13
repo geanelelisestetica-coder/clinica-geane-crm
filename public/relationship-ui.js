@@ -616,7 +616,7 @@ globalThis.GeaneRelationshipUI={install(B){
    planejamento:()=>rich?chart.planning():detailPanel('quotes','Planos apresentados e aprovação',approvalPanel(),true),
    financeiro:()=>rich?chart.finance():'',
    documentos:()=>rich?chart.documents():'',
-   relacionamento:()=>relationshipPanel(),
+   relacionamento:()=>rich?chart.relationship():relationshipPanel(),
    edit:()=>editWorkspace(),
   }[detailTab]?.()||'';
   // Linha de contato do cabeçalho, como no mockup: idade · telefone · e-mail.
@@ -627,6 +627,7 @@ globalThis.GeaneRelationshipUI={install(B){
   bindProntuario();if(detailTab==='planejamento')chart?.bindPlanning?.();
   if(detailTab==='financeiro')chart?.bindFinance?.();
   if(detailTab==='documentos')chart?.bindDocuments?.();
+  if(detailTab==='relacionamento')chart?.bindRelationship?.();
   if(detailSection){const panel=dialog.querySelector('[data-detail-section="'+detailSection+'"]');panel?.scrollIntoView?.({block:'start'});detailSection=null;}
  }
  function patientInitials(name){return String(name||'').trim().split(/\s+/).filter(Boolean).filter((_,index,parts)=>index===0||index===parts.length-1).map(part=>part[0]).join('').toUpperCase().slice(0,2)||'P';}
@@ -785,6 +786,7 @@ globalThis.GeaneRelationshipUI={install(B){
   for(const task of (detail.tasks||[]).filter(t=>t.status==='pending'))nextActionRows.push(`<li><strong>${esc(task.display_name||task.reason||task.step_label||'Contato')} — ${esc(fmt(task.scheduled_on))}</strong><button type="button" class="rel-link" data-rel-detail-tab="relacionamento">Ver contato</button></li>`);
   for(const cycle of data.pendingClubCycles.filter(cycle=>cycle.status==='locked'))nextActionRows.push(`<li><strong>${esc(data.club.title)} — ${cycle.cycle}ª aplicação</strong><span>Aguardando ${cycle.requiredPaid}ª parcela do clube</span></li>`);
   for(const pending of (chart?.documentPendingItems?.()||[]).slice(0,3))nextActionRows.push(`<li><strong>Documento — ${esc(pending.label)}</strong><span>${esc(pending.detail||'')}</span><button type="button" class="rel-link" data-rel-detail-tab="documentos">Ver em Documentos</button></li>`);
+  for(const action of (chart?.relationshipNextActions?.()||[]).slice(0,3))nextActionRows.push(`<li><strong>Relacionamento — ${esc(action.label)}</strong><span>${esc(action.detail||'')}</span><button type="button" class="rel-link" data-rel-detail-tab="relacionamento">Ver em Relacionamento</button></li>`);
   const nextActionsHtml=nextActionRows.join('')||'<li class="rel-muted">Nada pendente: sessões e pagamentos em dia.</li>';
   return `<div class="ficha-overview">
   <div class="ficha-overview-top">
@@ -1206,12 +1208,12 @@ globalThis.GeaneRelationshipUI={install(B){
   if(modal('Registro clínico — '+firstTitle,`<form id="prontuario-record-form">
    <p class="ficha-alert-note"><strong>Alertas da anamnese:</strong> ${alertText?esc(alertText):'nenhum alerta registrado.'} Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''}.</p>
    <div class="chart-form-grid">${field('Data *',dateInput('performedOn',values.performedOn||today(),'required max="'+today()+'"'))}${field('Horário',`<input type="time" name="performedTime" value="${val('performedTime')}">`)}${field('Executor / profissional responsável *','<input name="professional" required maxlength="200" value="'+(values.professional||'Dra. Geane Lelis')+'">')}${field('Procedimento realizado *','<input name="procedureName" required maxlength="240" value="'+esc(values.procedureName||firstTitle)+'">')}${field('Região tratada','<input name="region" maxlength="240" value="'+val('region')+'" placeholder="Ex.: Terço superior da face">')}${field('Quantidade executada'+(unit?' ('+esc(unit)+')':''),`<input name="qtyExecuted" type="number" min="0.01" step="0.01" value="${val('qtyExecuted')}">`)}</div>
-   ${field('Descrição da técnica',`<textarea name="technique" rows="3" maxlength="5000">${val('technique')}</textarea>`)}
+   ${field('Descrição da técnica',`<textarea name="technique" rows="2" maxlength="5000">${val('technique')}</textarea>`)}
    <section><h4>Produtos utilizados</h4><div id="prontuario-products">${productRowHtml()}</div><button type="button" class="btn secondary" data-prontuario-add-product>Adicionar produto</button><p class="rel-muted">Vários produtos e lotes podem ser registrados no mesmo atendimento.</p></section>
    ${field('Intercorrências',`<textarea name="incidents" rows="2" maxlength="5000" placeholder="O que aconteceu de diferente durante o atendimento, se houve.">${val('incidents')}</textarea>`)}
    ${field('Condutas adotadas',`<textarea name="conduct" rows="2" maxlength="5000">${val('conduct')}</textarea>`)}
-   ${field('Orientações entregues (pós-procedimento)',`<textarea name="postCare" rows="3" maxlength="5000">${val('postCare')}</textarea>`)}
-   ${field('Evolução clínica',`<textarea name="evolution" rows="3" maxlength="5000" placeholder="Como a paciente evoluiu neste atendimento.">${val('evolution')}</textarea>`)}
+   ${field('Orientações entregues (pós-procedimento)',`<textarea name="postCare" rows="2" maxlength="5000">${val('postCare')}</textarea>`)}
+   ${field('Evolução clínica',`<textarea name="evolution" rows="2" maxlength="5000" placeholder="Como a paciente evoluiu neste atendimento.">${val('evolution')}</textarea>`)}
    <div class="chart-form-grid">${field('Retorno previsto',dateInput('returnOn',values.returnOn||''))}${field('Fotografias e anexos (opcional)','<input type="file" name="photos" multiple accept="image/*,.pdf">')}</div>
    <p class="rel-muted">As fotografias ficam armazenadas internamente e não aparecem na tela principal do prontuário. Na prévia, o arquivo não é enviado — só o nome é registrado. O registro clínico não gera venda ou cobrança.</p>
    <div class="rel-form-actions"><button type="button" class="btn secondary" data-prontuario-back-picker>Voltar</button><button type="button" class="btn secondary" data-prontuario-save-draft>Salvar rascunho</button><button class="btn primary">Confirmar registro clínico</button></div></form>`)===false)return;
