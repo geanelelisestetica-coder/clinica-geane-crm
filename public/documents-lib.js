@@ -125,6 +125,137 @@ const FIELD_PATTERN=/\{\{\s*([a-zA-Z]+)\s*\}\}/g;
 const documentTemplateFields=body=>[...new Set([...String(body||'').matchAll(FIELD_PATTERN)].map(match=>match[1]))];
 const moneyBRL=value=>Number(value||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const fmtDay=value=>{if(!value)return '';const [year,month,day]=String(value).slice(0,10).split('-');return year&&month&&day?day+'/'+month+'/'+year:String(value);};
+// Documentos migrados (Geane, 13/12/2026): Agenda HOF e Clinicorp entram
+// como histórico assinado preservado, nunca como documento novo do
+// EstetikHub. O arquivo original não é recomprimido nem reescrito, porque
+// qualquer alteração quebraria o hash/evidência da assinatura de origem.
+// historicalOnly e countsForAnnualCycle são estruturais: mesmo uma
+// anamnese ou termo antigo assinado continua pedindo assinatura nova no
+// retorno, pelo ciclo anual.
+const HISTORICAL_DOCUMENT_CATEGORIES=[
+ ['anamnesis','Anamnese'],
+ ['consent-toxin','Termo de toxina'],
+ ['consent-filler','Termo de preenchimentos'],
+ ['custom','Documento personalizado'],
+ ['other','Outro documento'],
+];
+const HISTORICAL_DOCUMENT_CATEGORY_IDS=HISTORICAL_DOCUMENT_CATEGORIES.map(([id])=>id);
+const historicalDocumentCategoryLabel=id=>HISTORICAL_DOCUMENT_CATEGORIES.find(([key])=>key===id)?.[1]||'Documento migrado';
+const HISTORICAL_SOURCE_SYSTEMS=[
+ ['agenda-hof','Agenda HOF'],
+ ['clinicorp','Clinicorp'],
+];
+const HISTORICAL_SOURCE_SYSTEM_IDS=HISTORICAL_SOURCE_SYSTEMS.map(([id])=>id);
+const historicalSourceSystemLabel=id=>HISTORICAL_SOURCE_SYSTEMS.find(([key])=>key===id)?.[1]||id||'Sistema anterior';
+const HISTORICAL_SIGNATURE_STATUSES=[
+ ['signed','Assinado'],
+ ['awaiting-signature','Aguardando assinatura'],
+ ['unsigned','Sem assinatura'],
+ ['cancelled','Cancelado'],
+ ['unknown','Assinatura a conferir'],
+];
+const historicalSignatureStatusLabel=id=>HISTORICAL_SIGNATURE_STATUSES.find(([key])=>key===id)?.[1]||'Assinatura a conferir';
+const HISTORICAL_SIGNATURE_METHODS=[
+ ['selfie-hash','Selfie + hash'],
+ ['gov-br','Gov.br'],
+ ['electronic','Assinatura eletrônica'],
+ ['handwritten-scan','Assinatura manuscrita digitalizada'],
+ ['paper','Papel digitalizado'],
+ ['none','Sem assinatura'],
+ ['unknown','Forma a conferir'],
+];
+const historicalSignatureMethodLabel=id=>HISTORICAL_SIGNATURE_METHODS.find(([key])=>key===id)?.[1]||'Forma a conferir';
+const HISTORICAL_METADATA_FIELDS=['category','originalDocumentOn','originalCreatedOn','originalSignedOn','originalSignedAt','signatureStatus','signatureMethod','sourceSystem','sourcePatientId','sourceDocumentId','sourceHash','migratedOn','historicalOnly','countsForAnnualCycle','procedureKeys'];
+const isHistoricalDocumentData=data=>Boolean(data&&(data.historicalOnly===true||data.sourceSystem||data.migratedOn||data.sourceDocumentId||data.sourceHash));
+const historicalDateTime=value=>{
+ if(value===null||value===undefined||value==='')return null;
+ if(typeof value!=='string'||value.length>40)return false;
+ const match=value.match(/^(\d{4}-\d{2}-\d{2})[T ]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(?:\.\d{1,3})?(Z|[+-]\d{2}:?\d{2})?$/);
+ if(!match||!day(match[1]))return false;
+ return {date:match[1],time:match[2]+':'+match[3],value};
+};
+function validateHistoricalDocumentMetadata(data,{today=null}={}){
+ if(!own(data)||!isHistoricalDocumentData(data))return null;
+ const d=plain(data);
+ if(d.historicalOnly!==true||d.countsForAnnualCycle===true)fail('Documento migrado é somente histórico e não conta para o ciclo anual.');
+ if(!HISTORICAL_DOCUMENT_CATEGORY_IDS.includes(d.category))fail('Informe a categoria do documento migrado.');
+ if(!HISTORICAL_SOURCE_SYSTEM_IDS.includes(d.sourceSystem))fail('Informe se o documento migrado veio do Agenda HOF ou do Clinicorp.');
+ if(!day(d.migratedOn)||today&&day(today)&&d.migratedOn>today)fail('Informe a data da migração do documento.');
+ const originalDocumentOn=d.originalDocumentOn||d.originalCreatedOn||null;
+ if(originalDocumentOn&&(!day(originalDocumentOn)||originalDocumentOn>d.migratedOn))fail('Confira a data original do documento migrado.');
+ const signedAt=historicalDateTime(d.originalSignedAt);
+ if(signedAt===false)fail('Confira a data e a hora originais da assinatura.');
+ const originalSignedOn=d.originalSignedOn||signedAt?.date||null;
+ if(originalSignedOn&&(!day(originalSignedOn)||originalSignedOn>d.migratedOn||signedAt&&signedAt.date!==originalSignedOn))fail('Confira a data original da assinatura.');
+ const signatureStatus=d.signatureStatus||(originalSignedOn?'signed':'unknown');
+ const signatureMethod=d.signatureMethod||(signatureStatus==='signed'?'unknown':'none');
+ if(!HISTORICAL_SIGNATURE_STATUSES.some(([id])=>id===signatureStatus))fail('Confira a situação da assinatura do documento migrado.');
+ if(!HISTORICAL_SIGNATURE_METHODS.some(([id])=>id===signatureMethod))fail('Confira a forma da assinatura do documento migrado.');
+ if(signatureStatus==='signed'&&(!originalSignedOn||signatureMethod==='none'))fail('Documento migrado assinado precisa da data e da forma da assinatura.');
+ if(signatureStatus!=='signed'&&originalSignedOn)fail('Confira a situação da assinatura: há data de assinatura registrada.');
+ for(const key of ['sourcePatientId','sourceDocumentId'])if(d[key]!==undefined&&d[key]!==null&&d[key]!==''&&!required(String(d[key]),200))fail('Confira os identificadores de origem do documento migrado.');
+ if(d.sourceHash!==undefined&&d.sourceHash!==null&&d.sourceHash!==''&&!/^[a-f\d]{32,128}$/i.test(String(d.sourceHash).trim()))fail('Confira o hash de origem do documento migrado.');
+ let procedureKeys=Array.isArray(d.procedureKeys)?[...new Set(d.procedureKeys.map(key=>String(key).trim()).filter(Boolean))]:[];
+ if(d.procedureKeys!==undefined&&(!Array.isArray(d.procedureKeys)||procedureKeys.length>20||procedureKeys.some(key=>!/^[a-z][a-z0-9-]{0,49}$/.test(key))))fail('Confira os procedimentos vinculados ao documento migrado.');
+ if(!procedureKeys.length&&d.category==='consent-toxin')procedureKeys=['botox'];
+ if(!procedureKeys.length&&d.category==='consent-filler')procedureKeys=['filler'];
+ return {
+  category:d.category,
+  ...(originalDocumentOn?{originalDocumentOn}:{}),
+  ...(originalSignedOn?{originalSignedOn}:{}),
+  ...(signedAt?{originalSignedAt:signedAt.value}:{}),
+  signatureStatus,signatureMethod,sourceSystem:d.sourceSystem,
+  ...(d.sourcePatientId?{sourcePatientId:String(d.sourcePatientId).trim()}:{}),
+  ...(d.sourceDocumentId?{sourceDocumentId:String(d.sourceDocumentId).trim()}:{}),
+  ...(d.sourceHash?{sourceHash:String(d.sourceHash).trim().toLowerCase()}:{}),
+  migratedOn:d.migratedOn,historicalOnly:true,countsForAnnualCycle:false,
+  ...(procedureKeys.length?{procedureKeys}:{}),
+ };
+}
+function historicalDocumentDedupKeys(data,{personId=''}={}){
+ if(!isHistoricalDocumentData(data))return [];
+ const prefix=personId?personId+':':'',keys=[];
+ if(data.sourceDocumentId)keys.push(prefix+'source-id:'+data.sourceSystem+':'+String(data.sourceDocumentId).trim());
+ if(data.sourceHash)keys.push(prefix+'source-hash:'+data.sourceSystem+':'+String(data.sourceHash).trim().toLowerCase());
+ if(data.sha256)keys.push(prefix+'content-sha256:'+String(data.sha256).trim().toLowerCase());
+ return keys;
+}
+function groupHistoricalDocuments(rows=[]){
+ const groups=new Map(HISTORICAL_SOURCE_SYSTEMS.map(([id,label])=>[id,{sourceSystem:id,label,rows:[]}]));
+ for(const row of rows||[]){
+  const data=row?.data||row;
+  if(!isHistoricalDocumentData(data)||row?.archived)continue;
+  if(!groups.has(data.sourceSystem))groups.set(data.sourceSystem,{sourceSystem:data.sourceSystem,label:historicalSourceSystemLabel(data.sourceSystem),rows:[]});
+  groups.get(data.sourceSystem).rows.push(row);
+ }
+ for(const group of groups.values())group.rows.sort((a,b)=>{
+  const da=a.data||a,db=b.data||b;
+  return String(db.originalSignedOn||db.originalDocumentOn||db.migratedOn||'').localeCompare(String(da.originalSignedOn||da.originalDocumentOn||da.migratedOn||''))
+   ||String(da.title||da.filename||'').localeCompare(String(db.title||db.filename||''),'pt-BR');
+ });
+ return [...groups.values()].filter(group=>group.rows.length);
+}
+function historicalCycleNotes(rows=[]){
+ const latest=new Map();
+ for(const row of rows||[]){
+  const data=row?.data||row;
+  if(!isHistoricalDocumentData(data)||row?.archived||data.signatureStatus!=='signed'||!data.originalSignedOn)continue;
+  const targets=data.category==='anamnesis'?['anamnesis']:(data.procedureKeys||[]);
+  for(const target of targets){
+   const current=latest.get(target),currentData=current?.data||current;
+   if(!current||String(data.originalSignedOn)>String(currentData.originalSignedOn))latest.set(target,row);
+  }
+ }
+ return [...latest.entries()].map(([target,row])=>{
+  const data=row.data||row,source=historicalSourceSystemLabel(data.sourceSystem);
+  return {
+   target,documentId:row.id||null,title:data.title||historicalDocumentCategoryLabel(data.category),
+   category:data.category,sourceSystem:data.sourceSystem,sourceLabel:source,
+   signedOn:data.originalSignedOn,migratedOn:data.migratedOn||null,
+   note:`Histórico assinado em ${fmtDay(data.originalSignedOn)} (${source}); não substitui ${target==='anamnesis'?'a anamnese nova':'o termo novo'} — colher assinatura no retorno.`,
+  };
+ }).sort((a,b)=>String(a.target).localeCompare(String(b.target)));
+}
 const formatFieldValue=(key,value)=>{
  if(value===null||value===undefined||value==='')return '';
  if(key==='birthDate'||key==='contractedOn'||key==='executionDeadline'||(key==='sessionValidity'&&/^\d{4}-\d{2}-\d{2}/.test(String(value))))return fmtDay(value);
@@ -314,7 +445,7 @@ function annualDocumentStatus(doc,today){
  const daysLeft=day(today)?Math.round((Date.parse(expiresOn+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000):null;
  return {state:daysLeft===null?'current':daysLeft<0?'expired':daysLeft<=30?'expiring':'current',signedOn,expiresOn,daysLeft,documentId:doc.id||null,title:doc.title||''};
 }
-function annualDocumentCycle({documents=[],procedureKeys=[],today}={}){
+function annualDocumentCycle({documents=[],historicalDocuments=[],procedureKeys=[],today}={}){
  const docs=(documents||[]).filter(row=>!row.archived&&!['cancelled','superseded','archived'].includes(row.data?.status||row.status));
  const dataOf=row=>row.data||row;
  const latest=(rows)=>rows.sort((a,b)=>String(documentSignedOn(dataOf(b))||b.created_at||'').localeCompare(String(documentSignedOn(dataOf(a))||a.created_at||'')))[0]||null;
@@ -327,7 +458,7 @@ function annualDocumentCycle({documents=[],procedureKeys=[],today}={}){
   const status=annualDocumentStatus(signedRow?{...dataOf(signedRow),id:signedRow.id}:null,today);
   return {procedureKey,...status,awaitingDocumentId:awaitingRow?.id||null,needsTerm:!awaitingRow&&['missing','unsigned','expired','expiring'].includes(status.state)};
  });
- return {anamnesis,consents};
+ return {anamnesis,consents,historicalNotes:historicalCycleNotes(historicalDocuments)};
 }
 
 // §12 — termos de consentimento necessários conforme os procedimentos
@@ -581,7 +712,12 @@ function remoteLinkExpired(document,today){
 // §19 — assinatura física: PDF gerado, impresso, assinado no papel,
 // digitalizado e anexado, com data e responsável pela conferência. Nunca
 // atribui evidências eletrônicas a quem não passou pelo processo.
-function documentPendingItems({documents=[],authorizations=[],anamnesis=null,contracts=[],plans=[],appointments=[],today}={}){
+// Regra da Geane (13/12/2026): pedir nova assinatura é assunto da ficha
+// aberta e do registro da sessão, nunca alerta/pendência global. Por isso
+// o escopo padrão é 'global' e exclui anamnese/termo/contrato/autorização
+// e link de assinatura; a ficha pede explicitamente scope:'chart'.
+const SIGNATURE_PENDING_KINDS=['anamnesis','consent','contract','image-authorization','remote-link'];
+function documentPendingItems({documents=[],historicalDocuments=[],authorizations=[],anamnesis=null,contracts=[],plans=[],appointments=[],today,scope='global'}={}){
  const items=[];
  const docs=(documents||[]).filter(row=>!row.archived);
  const active=docs.filter(row=>!['cancelled','superseded','archived'].includes(row.data?.status));
@@ -590,7 +726,7 @@ function documentPendingItems({documents=[],authorizations=[],anamnesis=null,con
  const contractedKeys=new Set();
  for(const contract of contracts||[])for(const item of contract.items||[])if(item.procedureKey)contractedKeys.add(item.procedureKey);
  for(const plan of plans||[])for(const item of plan.items||[])if(item.procedureKey)contractedKeys.add(item.procedureKey);
- const cycle=annualDocumentCycle({documents:docs,procedureKeys:[...contractedKeys],today});
+ const cycle=annualDocumentCycle({documents:docs,historicalDocuments,procedureKeys:[...contractedKeys],today});
  const signedConsent=new Set(cycle.consents.filter(row=>['current','expiring'].includes(row.state)).map(row=>row.procedureKey));
  // Anamnese: ciclo anual — ausente, sem assinatura, vencendo ou vencida.
  if(!anamnesis)items.push({kind:'anamnesis',label:'Anamnese ainda não preenchida',detail:'Preencha e assine antes da próxima avaliação. A anamnese vale por 1 ano.',action:'anamnesis'});
@@ -625,7 +761,7 @@ function documentPendingItems({documents=[],authorizations=[],anamnesis=null,con
  for(const row of active)if(row.data.status==='needs-update')items.push({kind:'document',label:`Documento necessita atualização — ${row.data.title}`,detail:'Os valores ou condições mudaram desde a emissão.',documentId:row.id,action:'review'});
  // Links remotos expirados.
  for(const row of active)if(row.data.remoteLink?.status==='active'&&remoteLinkExpired(row.data,today))items.push({kind:'remote-link',label:`Link de assinatura remota expirado — ${row.data.title}`,detail:'Envie um novo link com código de uso único.',documentId:row.id,action:'remote'});
- return items;
+ return scope==='chart'?items:items.filter(item=>!SIGNATURE_PENDING_KINDS.includes(item.kind));
 }
 
 // §9 + §30.5 — divergência entre o documento emitido e a contratação atual:
@@ -1381,6 +1517,23 @@ async function extractModelFileText(file){
     consumeRemoteLink,
     remoteLinkExpired,
     documentPendingItems,
+    SIGNATURE_PENDING_KINDS,
+    HISTORICAL_DOCUMENT_CATEGORIES,
+    HISTORICAL_DOCUMENT_CATEGORY_IDS,
+    historicalDocumentCategoryLabel,
+    HISTORICAL_SOURCE_SYSTEMS,
+    HISTORICAL_SOURCE_SYSTEM_IDS,
+    historicalSourceSystemLabel,
+    HISTORICAL_SIGNATURE_STATUSES,
+    historicalSignatureStatusLabel,
+    HISTORICAL_SIGNATURE_METHODS,
+    historicalSignatureMethodLabel,
+    HISTORICAL_METADATA_FIELDS,
+    isHistoricalDocumentData,
+    validateHistoricalDocumentMetadata,
+    historicalDocumentDedupKeys,
+    groupHistoricalDocuments,
+    historicalCycleNotes,
     checkContractDivergences,
     validateDocumentAction,
   };

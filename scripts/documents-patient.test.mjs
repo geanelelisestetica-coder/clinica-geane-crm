@@ -229,7 +229,7 @@ test('o termo aditivo preserva o original e vincula as alterações',()=>{
  assert.throws(()=>buildAddendumDocument({original,changes:[],today}),/ao menos uma alteração/);
 });
 
-test('o bloco de pendências identifica anamnese, contrato, termos, imagem e orientações',()=>{
+test('na ficha, o bloco de pendências identifica anamnese, contrato, termos, imagem e orientações',()=>{
  const items=documentPendingItems({
   documents:[
    {id:'d1',archived:false,data:{category:'contract',status:'awaiting-signature',title:'Contrato — Carla'}},
@@ -237,7 +237,7 @@ test('o bloco de pendências identifica anamnese, contrato, termos, imagem e ori
   ],
   authorizations:[], anamnesis:null,
   contracts:[{items:[{procedureKey:'filler',name:'Preenchimento labial'},{procedureKey:'botox',name:'Botox'}]}],
-  plans:[], appointments:[{id:'a1',data:{title:'Botox',status:'confirmed',scheduledOn:'2026-11-10'}}], today,
+  plans:[], appointments:[{id:'a1',data:{title:'Botox',status:'confirmed',scheduledOn:'2026-11-10'}}], today, scope:'chart',
  });
  const kinds=items.map(item=>item.kind);
  assert.ok(kinds.includes('anamnesis'));
@@ -351,7 +351,7 @@ test('termo vencido ou procedimento novo pede termo; vigente não duplica; mudan
  assert.deepEqual(suggestConsentTerms({contractedProcedureKeys:['botox'],templates,documents:awaiting,today:'2026-12-13',forceRenew:true}),[]);
 });
 
-test('pendências avisam anamnese e termo vencidos do ciclo anual',()=>{
+test('na ficha, pendências avisam anamnese e termo vencidos do ciclo anual',()=>{
  const items=documentPendingItems({
   documents:[
    {id:'a1',archived:false,data:{category:'anamnesis',status:'signed',title:'Anamnese',signatures:[{role:'patient',signedOn:'2025-01-10'}]}},
@@ -360,7 +360,7 @@ test('pendências avisam anamnese e termo vencidos do ciclo anual',()=>{
   authorizations:[{data:{status:'active'}}],
   anamnesis:{id:'a1',data:{category:'anamnesis',status:'signed'}},
   contracts:[{items:[{procedureKey:'botox',name:'Botox'}]}],
-  plans:[],appointments:[],today:'2026-12-13',
+  plans:[],appointments:[],today:'2026-12-13',scope:'chart',
  });
  assert.ok(items.some(item=>item.kind==='anamnesis'&&/vencida/i.test(item.label)));
  assert.ok(items.some(item=>item.kind==='consent'&&/vencido/i.test(item.label)));

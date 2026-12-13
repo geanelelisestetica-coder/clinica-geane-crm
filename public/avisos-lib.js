@@ -22,6 +22,18 @@
     return `${day}/${month}/${year}`;
   };
 
+  // Regra da Geane (13/12/2026): vencimento/renovação de anamnese ou termo
+  // e pedido de nova assinatura aparecem só na ficha aberta e ao registrar
+  // sessão — nunca em Avisos/sino/pendências globais, para não alertar de
+  // paciente que não vem há anos. Mesmo que uma tarefa antiga desse tipo
+  // exista, ela não entra aqui.
+  const isSignatureAviso = item => {
+    const kind = String(item?.kind || item?.step_key || '');
+    if (['anamnesis', 'consent', 'signature', 'document-signature'].includes(kind)) return true;
+    const label = String(item?.display_name || item?.step_label || item?.title || item?.label || '');
+    return /(anamnese|termo).*(venc|assin)|assinatura.*(venc|renov|nova|pendente)/i.test(label);
+  };
+
   function buildAvisos(input = {}) {
     const today = input.today || new Date().toISOString().slice(0, 10);
     const list = [];
@@ -30,7 +42,7 @@
       title: item.title, detail: item.detail || '',
       personId: item.personId || null, personName: item.personName || '', date: item.date || null,
     });
-    for (const task of (input.tasks || []).filter(task => task.status === 'pending' && task.scheduled_on && task.scheduled_on < today)) {
+    for (const task of (input.tasks || []).filter(task => task.status === 'pending' && task.scheduled_on && task.scheduled_on < today && !isSignatureAviso(task))) {
       push({
         id: 'tarefa-vencida:' + task.id, kind: 'tarefa-vencida', severity: 'alta',
         title: 'Tarefa vencida: ' + (task.display_name || task.step_label || task.step_key || 'contato'),

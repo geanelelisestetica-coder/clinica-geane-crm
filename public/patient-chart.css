@@ -659,3 +659,20 @@ body.dense-workspace .relationship-dialog[open]>.rel-detail-tabs[hidden], .relat
 .ficha-pront-saved .rel-link{margin-left:auto;flex-shrink:0;white-space:nowrap}
 body:not(.luxury-dark) .ficha-timeline-item.ficha-timeline-item-new{background:#F7EFDD;border:1px solid #D4AF72;border-radius:12px;padding:12px 14px}
 .ficha-pront-new-badge{display:inline-flex;align-items:center;background:#D4AF72;color:#3A3230;font-size:11px;font-weight:700;line-height:1.5;border-radius:20px;padding:3px 8px;white-space:nowrap}
+
+/* Documentos migrados — Agenda HOF/Clinicorp (Geane, 13/12/2026).
+   Compacto, mas tudo legível e inteiro: nada de nome, data ou hash cortado. */
+.migrated-cycle-note{margin:8px 0 0;padding:9px 11px;border:1px solid #E9DDD1;border-left:4px solid #D4AF72;border-radius:9px;background:#F9F6F2;color:#51463C;font-size:12.5px;line-height:1.55;overflow-wrap:anywhere}
+.migrated-group{margin-top:12px}
+.migrated-group>h4{margin:0 0 8px;color:#51463C;font-size:13px;line-height:1.45}
+.migrated-document{padding:11px 12px;margin-bottom:8px;border-color:#E9DDD1;background:#fff}
+.migrated-document .chart-record-header{margin-bottom:6px}
+.migrated-document .chart-record-header p{margin:2px 0;font-size:12.5px;line-height:1.5;color:#6F655E;overflow-wrap:anywhere}
+.migrated-document .chart-record-actions{align-items:center;gap:6px}
+.migrated-download{min-height:36px;padding:7px 10px;font-size:12.5px;white-space:normal}
+.migrated-hash{overflow-wrap:anywhere;word-break:break-word}
+@media(max-width:600px){
+ .migrated-document{padding:10px}
+ .migrated-document .chart-record-actions{width:100%;justify-content:flex-start}
+ .migrated-download{flex:1 1 auto}
+}

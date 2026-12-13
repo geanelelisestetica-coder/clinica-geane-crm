@@ -28,6 +28,8 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  const setView=(mode,extra={})=>{view={mode,category:view.category,status:view.status,query:view.query,...extra};ctx.setTab('documentos');};
  const documents=()=>ctx.entries('patient-document');
  const attachments=()=>ctx.entries('document');
+ const historicalAttachments=()=>attachments().filter(row=>D.isHistoricalDocumentData(row.data));
+ const regularAttachments=()=>attachments().filter(row=>!D.isHistoricalDocumentData(row.data));
  const authorizations=()=>ctx.entries('image-authorization');
  const sessions=()=>ctx.entries('signature-session');
  const latestAnamnesis=()=>documents().filter(row=>row.data.category==='anamnesis').sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0]||null;
@@ -81,13 +83,15 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function pendingItems(){
   const contracts=(ctx.contractControls?.()||[]).map(control=>({items:(control.items||[]).map(item=>({procedureKey:item.procedureKey||null,name:item.name}))}));
   const plans=ctx.entries('planning').filter(row=>row.data.mode==='procedure-plan').map(row=>({items:(row.data.items||[]).map(item=>({procedureKey:item.procedureKey||null,name:item.name}))}));
+  // Escopo da ficha: aqui dentro o aviso de nova assinatura aparece.
+  // Fora da ficha (Avisos/pendências globais) ele nunca entra.
   return D.documentPendingItems({
-   documents:documents(),authorizations:authorizations(),anamnesis:latestAnamnesis(),
-   contracts,plans,appointments:ctx.entries('appointment'),today:today(),
+   documents:documents(),historicalDocuments:historicalAttachments(),authorizations:authorizations(),anamnesis:latestAnamnesis(),
+   contracts,plans,appointments:ctx.entries('appointment'),today:today(),scope:'chart',
   });
  }
  function cycleStatus(){
-  return D.annualDocumentCycle({documents:documents(),procedureKeys:contractedProcedureKeys(),today:today()});
+  return D.annualDocumentCycle({documents:documents(),historicalDocuments:historicalAttachments(),procedureKeys:contractedProcedureKeys(),today:today()});
  }
  const cycleStateLabel=state=>({current:'Vigente',expiring:'Vencendo',expired:'Vencido',unsigned:'Aguardando assinatura',missing:'Sem assinatura'}[state]||state);
  const cycleLine=(label,row)=>`<li><strong>${esc(label)}</strong> · ${esc(cycleStateLabel(row.state))}${row.signedOn?` · assinado em ${fmt(row.signedOn)} · válido até ${fmt(row.expiresOn)}`:''}${row.state==='expiring'?` · faltam ${row.daysLeft} dia(s)`:''}</li>`;
@@ -96,7 +100,35 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const needsTerm=cycle.consents.some(row=>row.needsTerm);
   return section('Ciclo anual — anamnese e termos',`<div class="chart-row-actions">${button('Atualizar anamnese','data-doc-anamnesis-fill',true)}${needsTerm?button('Preparar termo novo','data-doc-new-consent',true):''}</div>`,
    `<p class="rel-muted">Anamnese completa e termo de cada procedimento são assinados 1 vez por ano. A cada sessão, a pergunta “algo mudou?” confirma as condições; mudança, vencimento ou procedimento novo gera atualização e termo novo para assinar.</p>
-   <ul class="fin-list">${cycleLine('Anamnese',cycle.anamnesis)}${cycle.consents.map(row=>cycleLine('Termo — '+row.procedureKey,row)).join('')||'<li>Nenhum procedimento contratado com termo vinculado ainda.</li>'}</ul>`);
+   <ul class="fin-list">${cycleLine('Anamnese',cycle.anamnesis)}${cycle.consents.map(row=>cycleLine('Termo — '+row.procedureKey,row)).join('')||'<li>Nenhum procedimento contratado com termo vinculado ainda.</li>'}</ul>
+   ${(cycle.historicalNotes||[]).map(note=>`<p class="migrated-cycle-note" role="status"><strong>${esc(note.target==='anamnesis'?'Anamnese':('Termo — '+note.target))}:</strong> ${esc(note.note)}</p>`).join('')}`);
+ }
+ const formatBytes=value=>{const bytes=Number(value||0);if(!bytes)return 'tamanho a conferir';if(bytes<1024)return bytes+' B';if(bytes<1024*1024)return (bytes/1024).toLocaleString('pt-BR',{maximumFractionDigits:1})+' KB';return (bytes/(1024*1024)).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' MB';};
+ const historicalSignedLabel=data=>{
+  if(data.signatureStatus!=='signed')return D.historicalSignatureStatusLabel(data.signatureStatus);
+  const time=String(data.originalSignedAt||'').match(/[T ]([01]\d|2[0-3]):([0-5]\d)/);
+  return `Assinado em ${fmt(data.originalSignedOn)}${time?` às ${time[1]}:${time[2]}`:''} · ${D.historicalSignatureMethodLabel(data.signatureMethod)}`;
+ };
+ function migratedDocumentCard(row){
+  const d=row.data,restricted=!d.filename;
+  const details=[
+   d.filename?`<p><strong>Arquivo original:</strong> ${esc(d.filename)}</p>`:'<p><strong>Arquivo original:</strong> restrito ao administrador.</p>',
+   d.sourceDocumentId?`<p><strong>ID no sistema de origem:</strong> ${esc(d.sourceDocumentId)}</p>`:'',
+   d.sourcePatientId?`<p><strong>Paciente no sistema de origem:</strong> ${esc(d.sourcePatientId)}</p>`:'',
+   d.sourceHash?`<p class="migrated-hash"><strong>Hash de origem:</strong> ${esc(d.sourceHash)}</p>`:'',
+   d.sha256?`<p class="migrated-hash"><strong>SHA-256 do arquivo preservado:</strong> ${esc(d.sha256)}</p>`:'',
+   d.notes?`<p class="rel-preserved-notes">${esc(d.notes)}</p>`:'',
+   '<p>Histórico somente leitura: o arquivo original foi preservado sem recompressão nem alteração e não conta para o ciclo anual.</p>',
+  ].join('');
+  return `<article class="chart-document migrated-document" data-migrated-document="${esc(row.id)}"><header class="chart-record-header"><div><strong>${esc(d.title||D.historicalDocumentCategoryLabel(d.category))}</strong><p>${esc(D.historicalDocumentCategoryLabel(d.category))} · ${esc(historicalSignedLabel(d))}</p><p>${d.originalDocumentOn?`Documento original de ${fmt(d.originalDocumentOn)} · `:''}Migrado em ${fmt(d.migratedOn)} · ${esc(d.mime==='application/pdf'?'PDF':d.mime)} · ${esc(formatBytes(d.size))}</p></div><div class="chart-record-actions">${status(d.signatureStatus==='signed'?'completed':'pending',D.historicalSignatureStatusLabel(d.signatureStatus))}${restricted?'':`<button type="button" class="btn secondary migrated-download" data-chart-document-download="${esc(row.id)}">Baixar original</button>`}</div></header>${cardDetails('Origem e preservação',details)}</article>`;
+ }
+ function migratedDocumentsSection(){
+  const groups=D.groupHistoricalDocuments(historicalAttachments());
+  if(!groups.length)return '';
+  const total=groups.reduce((sum,group)=>sum+group.rows.length,0);
+  return section('Documentos migrados','',
+   `<p class="rel-muted">${total} documento(s) de sistemas anteriores, preservados como histórico assinado. Eles não substituem a anamnese nem o termo novo do ciclo anual — no retorno, colha a assinatura nova.</p>`
+   +groups.map(group=>`<div class="migrated-group" data-migrated-source="${esc(group.sourceSystem)}"><h4>${esc(group.label)} · ${group.rows.length}</h4>${group.rows.map(migratedDocumentCard).join('')}</div>`).join(''));
  }
  async function prepareConsentTerms({forceRenew=false}={}){
   await loadTemplates();
@@ -178,11 +210,12 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    `<div class="chart-totals"><div><span>Total de documentos</span><strong>${docs.length}</strong></div><div><span>Assinados</span><strong>${signed}</strong></div><div><span>Pendentes</span><strong>${pending.length}</strong></div><div><span>Precisam de atualização</span><strong>${needsUpdate}</strong></div></div>
    <p class="rel-muted">Contratos, anamneses, termos, autorizações, orientações e documentos financeiros num só lugar. Emitir um documento não cria movimentação financeira; um documento assinado só muda por nova versão ou termo aditivo.</p>`)
   +cycleSection()
+  +migratedDocumentsSection()
   +section('Documentação pendente',pending.length?button('Preparar documentos','data-doc-prepare',true):'',pending.length?`<ul class="fin-list">${pending.map(item=>`<li><strong>${esc(item.label)}</strong> · ${esc(item.detail||'')}${item.documentId?` <button type="button" class="rel-link" data-doc-view-doc="${esc(item.documentId)}">Abrir</button>`:item.action==='anamnesis'?` <button type="button" class="rel-link" data-doc-view="anamnesis">Abrir anamnese</button>`:item.action==='authorizations'?` <button type="button" class="rel-link" data-doc-view="authorizations">Abrir autorizações</button>`:item.action==='consent'?` <button type="button" class="rel-link" data-doc-new-consent>Preparar termo</button>`:''}</li>`).join('')}</ul>`:empty('Nenhuma pendência documental. Contratos assinados, anamnese em dia e termos conforme os procedimentos contratados.'))
   +section('Filtrar documentos','',`<form id="doc-filter-form" class="doc-filters">${field('Categoria',`<select name="category"><option value="">Todas</option>${options(D.DOCUMENT_CATEGORIES,view.category)}</select>`)}${field('Situação',`<select name="status"><option value="">Todas</option>${options(D.DOCUMENT_STATUSES,view.status)}</select>`)}${field('Buscar',`<input name="query" type="search" value="${esc(view.query)}" placeholder="Título ou categoria">`)}<div class="rel-form-actions"><button class="btn secondary">Filtrar</button></div></form>`)
   +section('Documentos',button('Novo documento','data-doc-new',true),filtered.length?filtered.map(docCard).join(''):empty('Nenhum documento nesta seleção. Gere o contrato a partir de uma contratação confirmada ou crie um documento a partir de um modelo.'))
   +(notes.length?section('Notas fiscais registradas',`<p class="rel-muted">As notas são registradas no Financeiro; aqui ficam centralizadas para consulta, sem duplicar o registro de origem.</p>`,notes.map(row=>{const d=row.data;return `<article class="chart-plan"><header class="chart-record-header"><div><h4>Nota ${esc(d.number)} · ${money(d.amount)}</h4><p>Emitida em ${fmt(d.issuedOn)} · ${esc(d.issuer)} → ${esc(d.taker)}</p></div>${status(d.status==='emitida'?'completed':'pending',d.status)}</header></article>`;}).join('')):'')
-  +section('Arquivos anexados',button('Adicionar arquivo','data-chart-document',true),attachments().length?attachments().map(row=>`<article class="chart-document"><header class="chart-record-header"><div><strong>${esc(row.data.title||row.data.filename)}</strong><p>${esc(row.data.filename)} · ${esc(row.data.mime)}</p></div><div class="chart-record-actions"><button type="button" class="rel-link" data-chart-document-download="${esc(row.id)}">Baixar</button><button type="button" class="rel-link chart-danger" data-chart-archive="${esc(row.id)}">Excluir documento</button></div></header>${cardDetails('Informações do documento',`<p>${esc(row.data.mime)}</p>${row.data.notes?`<p class="rel-preserved-notes">${esc(row.data.notes)}</p>`:''}`)}</article>`).join(''):empty('Nenhum arquivo anexado. Anexos externos e versões físicas digitalizadas ficam aqui.'));
+  +section('Arquivos anexados',button('Adicionar arquivo','data-chart-document',true),regularAttachments().length?regularAttachments().map(row=>`<article class="chart-document"><header class="chart-record-header"><div><strong>${esc(row.data.title||row.data.filename)}</strong><p>${esc(row.data.filename)} · ${esc(row.data.mime)}</p></div><div class="chart-record-actions"><button type="button" class="rel-link" data-chart-document-download="${esc(row.id)}">Baixar</button><button type="button" class="rel-link chart-danger" data-chart-archive="${esc(row.id)}">Excluir documento</button></div></header>${cardDetails('Informações do documento',`<p>${esc(row.data.mime)}</p>${row.data.notes?`<p class="rel-preserved-notes">${esc(row.data.notes)}</p>`:''}`)}</article>`).join(''):empty('Nenhum arquivo anexado. Anexos externos e versões físicas digitalizadas ficam aqui.'));
  }
 
  function anamnesisView(){

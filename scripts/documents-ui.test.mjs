@@ -221,3 +221,32 @@ test('preparar termo não duplica termo que já aguarda assinatura',async t=>{
  assert.equal(created,0);
  assert.equal(writes.length,0);
 });
+
+const migratedAgendaHof={id:'30000000-0000-4000-8000-000000000071',kind:'document',version:1,created_at:'2026-11-07T12:00:00Z',data:{filename:'anamnese_assinada_ficticia.pdf',mime:'application/pdf',size:3670016,sha256:'a'.repeat(64),title:'Anamnese assinada — Agenda HOF',notes:'',category:'anamnesis',originalDocumentOn:'2026-06-01',originalSignedOn:'2026-06-01',originalSignedAt:'2026-06-01T17:18:07-03:00',signatureStatus:'signed',signatureMethod:'selfie-hash',sourceSystem:'agenda-hof',sourcePatientId:'paciente-ficticia-agenda-hof',sourceDocumentId:'doc-ficticio-agenda-hof-1',sourceHash:'b'.repeat(64),migratedOn:'2026-11-07',historicalOnly:true,countsForAnnualCycle:false,procedureKeys:[]}};
+const migratedClinicorp={id:'30000000-0000-4000-8000-000000000072',kind:'document',version:1,created_at:'2026-11-07T12:00:00Z',data:{filename:'termo_preenchimentos_clinicorp_ficticio.pdf',mime:'application/pdf',size:512000,sha256:'c'.repeat(64),title:'Termo de preenchimentos — Clinicorp',notes:'',category:'consent-filler',originalDocumentOn:'2025-03-10',originalSignedOn:'2025-03-10',originalSignedAt:'2025-03-10T10:00:00-03:00',signatureStatus:'signed',signatureMethod:'electronic',sourceSystem:'clinicorp',sourcePatientId:'paciente-ficticia-clinicorp',sourceDocumentId:'doc-ficticio-clinicorp-1',sourceHash:'d'.repeat(64),migratedOn:'2026-11-07',historicalOnly:true,countsForAnnualCycle:false,procedureKeys:['filler']}};
+const regularAttachment={id:'30000000-0000-4000-8000-000000000073',kind:'document',version:1,created_at:'2026-11-07T12:00:00Z',data:{filename:'exame_ficticio.pdf',mime:'application/pdf',size:2048,sha256:'e'.repeat(64),title:'Exame fictício',notes:''}};
+
+test('documentos migrados aparecem agrupados por origem, fora dos anexos comuns e sem exclusão casual',async t=>{
+ const {host,chart}=await chartSetup(t,{entries:[...fixtureEntries,migratedAgendaHof,migratedClinicorp,regularAttachment]});
+ assert.match(host.textContent,/Documentos migrados/);
+ assert.match(host.textContent,/Agenda HOF · 1/);
+ assert.match(host.textContent,/Clinicorp · 1/);
+ assert.match(host.textContent,/Anamnese assinada — Agenda HOF/);
+ assert.match(host.textContent,/Termo de preenchimentos — Clinicorp/);
+ assert.match(host.textContent,/Assinado em 2026-06-01 às 17:18 · Selfie \+ hash/);
+ assert.match(host.textContent,/Histórico assinado em 01\/06\/2026 \(Agenda HOF\); não substitui a anamnese nova — colher assinatura no retorno\./);
+ assert.match(host.textContent,/Histórico assinado em 10\/03\/2025 \(Clinicorp\); não substitui o termo novo — colher assinatura no retorno\./);
+ assert.match(host.textContent,/Exame fictício/);
+ const migratedCards=[...host.querySelectorAll('[data-migrated-document]')];
+ assert.equal(migratedCards.length,2);
+ for(const card of migratedCards){
+  assert.ok(card.querySelector('[data-chart-document-download]'));
+  assert.equal(card.querySelector('[data-chart-archive]'),null);
+ }
+ // O histórico não satisfaz o ciclo: a anamnese atual continua aguardando
+ // assinatura e o termo de preenchimento continua aguardando o novo.
+ const cycle=chart.documentsCycle();
+ assert.equal(cycle.anamnesis.state,'unsigned');
+ assert.equal(cycle.historicalNotes.length,2);
+ assert.ok(chart.documentPendingItems().some(item=>item.kind==='anamnesis'));
+});
