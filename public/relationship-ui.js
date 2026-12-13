@@ -129,15 +129,23 @@ globalThis.GeaneRelationshipUI={install(B){
   const railBack=event.target.closest('[data-rail-protocol-back]');
   if(railBack){dialog.querySelector('.ficha-pront-protocols')?.scrollIntoView({block:'nearest'});return;}
   const preNone=event.target.closest('[data-prontuario-pre-none]');
-  if(preNone){void (async()=>{try{await appendToPatientNotes('Confirmação pré-atendimento em '+fmt(today())+': sem alterações.');notice('Confirmado: sem alterações em '+fmt(today())+'.');}catch(error){notice(error.message,true);}})();return;}
+  if(preNone){void confirmPreAttendanceNone(preNone).catch(error=>showPreAttendanceError(error));return;}
   const preChange=event.target.closest('[data-prontuario-pre-change]');
   if(preChange){preAttendanceChangeModal();return;}
+  const preDismiss=event.target.closest('[data-prontuario-pre-dismiss]');
+  if(preDismiss){preAttendanceFlash=null;paintDetail();return;}
+  const preTerms=event.target.closest('[data-prontuario-pre-terms]');
+  if(preTerms){void preparePreAttendanceTerms(preTerms).catch(error=>showPreAttendanceError(error));return;}
+  const preAnamnesis=event.target.closest('[data-prontuario-pre-anamnesis]');
+  if(preAnamnesis){void chart?.openAnamnesisUpdate?.('Atualize a anamnese do ciclo anual e colha a assinatura da paciente.').catch(error=>showPreAttendanceError(error));return;}
   const auth=event.target.closest('[data-prontuario-auth]');
   if(auth){photoAuthorizationModal(auth.dataset.prontuarioAuth);return;}
   const draftContinue=event.target.closest('[data-prontuario-draft-continue]');
   if(draftContinue){const draft=clinicalDrafts.find(row=>row.id===draftContinue.dataset.prontuarioDraftContinue);if(draft){clinicalSelection=draft.selection;clinicalRecordFormModal(draft);}return;}
   const draftDiscard=event.target.closest('[data-prontuario-draft-discard]');
   if(draftDiscard){clinicalDrafts=clinicalDrafts.filter(row=>row.id!==draftDiscard.dataset.prontuarioDraftDiscard);paintDetail();notice('Rascunho descartado.');return;}
+  const dismissSaved=event.target.closest('[data-prontuario-dismiss-saved]');
+  if(dismissSaved){prontuarioSavedFlash=null;paintDetail();return;}
   const tab=event.target.closest('[data-rel-detail-tab]');if(tab){
   const {focusAppointment,focusContract}=tab.dataset;
   navigateDetail(tab.dataset.relDetailTab);
@@ -813,6 +821,9 @@ globalThis.GeaneRelationshipUI={install(B){
  // Nada é apagado: anamnese, evoluções e registros antigos ficam no
  // histórico. O registro clínico não gera venda ou cobrança.
  let prontuarioQuery='',prontuarioType='todos',prontuarioPeriod='todos',clinicalSelection=null,clinicalDrafts=[];
+ let prontuarioSavedFlash=null; // último registro clínico salvo: {patientId,title,on,time} — alimenta o aviso e o destaque no histórico
+ let preAttendanceFlash=null; // confirmação "algo mudou?" recém-registrada: {patientId,title,text} — banner dentro da ficha
+ let preAttendanceSaving=false;
  const PRONTUARIO_TYPES=[['todos','Todos os tipos'],['procedimento','Procedimentos'],['sessao','Sessões de protocolo'],['avaliacao','Avaliações'],['retorno','Retornos'],['intercorrencia','Intercorrências']];
  const PRONTUARIO_PERIODS=[['todos','Todos os períodos'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['180','Últimos 180 dias']];
  const fmtMl=value=>Number(value).toLocaleString('pt-BR',{maximumFractionDigits:2})+' mL';
@@ -820,17 +831,58 @@ globalThis.GeaneRelationshipUI={install(B){
  const fmtUnit=(value,unit)=>unit==='mL'?fmtMl(value):Number(value).toLocaleString('pt-BR')+' '+unit;
  const regionOfName=name=>{const text=String(name||'').toLowerCase();if(/terço superior/.test(text))return 'Terço superior da face';if(/mandib/.test(text))return 'Mandíbula';if(/labial|lábio/.test(text))return 'Lábios';if(/olheira/.test(text))return 'Olheiras';return '';};
  const regionOf=(proc,meta)=>regionOfName((meta?.name||'')+' '+(proc?.procedure_name||''));
+ const nowTime=()=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
  const lastPreAttendance=()=>{
   const notes=String(detail.patient.notes||'');
-  const found=[...notes.matchAll(/^(Confirmação|Atualização) pré-atendimento em (\d{2}\/\d{2}\/\d{4})/gm)].at(-1);
-  return found?{kind:found[1],date:found[2]}:null;
+  const found=[...notes.matchAll(/^(Confirmação|Atualização) pré-atendimento em (\d{2}\/\d{2}\/\d{4})(?: às (\d{2}:\d{2}))?([^\n]*)/gm)].at(-1);
+  if(!found)return null;
+  const [date,month,year]=found[2].split('/');
+  return {kind:found[1],date:found[2],on:`${year}-${month}-${date}`,time:found[3]||null,detail:String(found[4]||'').replace(/^[:.\s]+/,'')};
  };
+ const preAttendanceCycle=()=>{try{return chart?.documentsCycle?.()||null;}catch{return null;}};
+ const cycleStateLabel=state=>({current:'vigente',expiring:'vencendo',expired:'vencido',unsigned:'aguardando assinatura',missing:'sem assinatura'}[state]||state);
+ function showPreAttendanceError(error){
+  preAttendanceFlash={patientId:detail?.patient?.id,title:'Não foi possível registrar',text:error.message,error:true};
+  paintDetail();
+  requestAnimationFrame(()=>dialog.querySelector('.ficha-pront-pre')?.scrollIntoView({block:'nearest'}));
+ }
+ async function confirmPreAttendanceNone(button){
+  if(preAttendanceSaving)return;
+  preAttendanceSaving=true;
+  const label=button?.textContent;
+  if(button){button.disabled=true;button.textContent='Registrando…';}
+  const on=today(),time=nowTime(),name=detail.patient.name;
+  try{
+   await appendToPatientNotes(`Confirmação pré-atendimento em ${fmt(on)} às ${time}: nada mudou. Confirmado por ${name}; registrado pela equipe.`);
+   preAttendanceFlash={patientId:detail.patient.id,title:`Condições confirmadas em ${fmt(on)} às ${time} — nada mudou`,text:`Registrado na ficha de ${name}. Anamnese e termo do ciclo anual seguem valendo; na próxima sessão, pergunte de novo se algo mudou.`};
+   paintDetail();
+   requestAnimationFrame(()=>dialog.querySelector('[data-prontuario-pre-card]')?.scrollIntoView({block:'nearest'}));
+  }finally{
+   preAttendanceSaving=false;
+   if(button&&button.isConnected){button.disabled=false;button.textContent=label;}
+  }
+ }
+ async function preparePreAttendanceTerms(button){
+  if(preAttendanceSaving)return;
+  preAttendanceSaving=true;
+  const label=button?.textContent;
+  if(button){button.disabled=true;button.textContent='Preparando…';}
+  try{
+   const created=await chart?.prepareConsentTerms?.()||0;
+   preAttendanceFlash={patientId:detail.patient.id,title:created?'Termo novo preparado para assinar':'Nenhum termo novo a preparar',text:created?`${created} termo(s) aguardando assinatura em Documentos. Colha a assinatura da paciente antes do procedimento.`:'Os termos dos procedimentos contratados estão vigentes ou já aguardam assinatura.'};
+   paintDetail();
+   requestAnimationFrame(()=>dialog.querySelector('[data-prontuario-pre-card]')?.scrollIntoView({block:'nearest'}));
+  }finally{
+   preAttendanceSaving=false;
+   if(button&&button.isConnected){button.disabled=false;button.textContent=label;}
+  }
+ }
  const photoAuthorizations=()=>{
   const notes=String(detail.patient.notes||'');
   const find=re=>{const m=[...notes.matchAll(re)].at(-1);return m?m[1]:null;};
   return {
    clinical:find(/Autorização de foto para documentação clínica: ([^\n]+)/g),
-   social:find(/Autorização de uso de imagem em redes sociais: ([^\n]+)/g),
+   social:find(/Autorização de uso de imagem (?:em redes sociais|para divulgação \(Instagram, site e materiais da clínica\)): ([^\n]+)/g),
   };
  };
  function prontuarioData(){
@@ -946,12 +998,15 @@ globalThis.GeaneRelationshipUI={install(B){
   });
   if(!filtered.length)return '<p class="rel-muted">Nenhum registro neste filtro.</p>';
   const iconFor=kind=>kind==='sessao'?'board':kind==='avaliacao'?'file':kind==='retorno'?'calendar':kind==='intercorrencia'?'warning':'target';
+  let newMarked=false;
   return `<ol class="ficha-timeline-list">${filtered.map(item=>{
+   const isNew=!newMarked&&prontuarioSavedFlash?.patientId===detail.patient.id&&item.on===prontuarioSavedFlash.on&&fold(item.title).includes(fold(prontuarioSavedFlash.title));
+   if(isNew)newMarked=true;
    const detailAction=item.procedureId?`<button type="button" class="rel-link" data-rel-procedure="${esc(item.procedureId)}">Ver registro</button>`
     :item.sessionId?`<button type="button" class="rel-link" data-chart-session="${esc(item.sessionId)}" data-group-id="${esc(item.groupId)}">Ver registro</button>`
     :item.appointmentId?`<button type="button" class="rel-link" data-chart-appointment="${esc(item.appointmentId)}">Ver agendamento</button>`:'';
    const details=item.notes?`<details class="ficha-pront-details"><summary>Ver detalhes deste registro</summary><p class="rel-preserved-notes">${esc(item.notes)}</p></details>`:'';
-   return `<li class="ficha-timeline-item">${timelineDateHtml(item.on,item.time)}<span class="ficha-timeline-icon" aria-hidden="true">${B.icon(iconFor(item.kind))}</span><div class="ficha-timeline-text"><strong>${esc(item.title)}</strong><p>${[item.region,item.quantity].filter(Boolean).join(' · ')||'Registro clínico'}</p>${details}</div><div class="ficha-pront-status"><span class="ficha-pront-chip">${esc(item.status)}</span>${detailAction}</div></li>`;
+   return `<li class="ficha-timeline-item${isNew?' ficha-timeline-item-new':''}">${timelineDateHtml(item.on,item.time)}<span class="ficha-timeline-icon" aria-hidden="true">${B.icon(iconFor(item.kind))}</span><div class="ficha-timeline-text"><strong>${esc(item.title)}</strong><p>${[item.region,item.quantity].filter(Boolean).join(' · ')||'Registro clínico'}</p>${details}</div><div class="ficha-pront-status">${isNew?'<span class="ficha-pront-new-badge">Novo</span>':''}<span class="ficha-pront-chip">${esc(item.status)}</span>${detailAction}</div></li>`;
   }).join('')}</ol>`;
  }
  function bindProntuario(){
@@ -997,6 +1052,8 @@ globalThis.GeaneRelationshipUI={install(B){
    ${featured.sessions?.length?`<ul class="ficha-pront-sessions">${protocolSessionRows(featured)}</ul>`:''}
   </section>`:'';
   return `<div class="ficha-pront">
+   ${prontuarioSavedFlash&&prontuarioSavedFlash.patientId===detail.patient.id?`<div class="ficha-pront-saved" role="status"><span class="ficha-pront-saved-check" aria-hidden="true">✓</span><div><strong>Registro clínico salvo — ${esc(prontuarioSavedFlash.title)}</strong><p>${esc(fmt(prontuarioSavedFlash.on))}${prontuarioSavedFlash.time?' às '+esc(prontuarioSavedFlash.time):''} · Já está no histórico abaixo, marcado como novo. Nenhuma venda ou cobrança foi gerada.</p></div><button type="button" class="rel-link" data-prontuario-dismiss-saved>Dispensar</button></div>`:''}
+   ${preAttendanceFlash&&preAttendanceFlash.patientId===detail.patient.id?`<div class="ficha-pront-saved${preAttendanceFlash.error?' ficha-pront-saved-error':''}" role="status"><span class="ficha-pront-saved-check" aria-hidden="true">${preAttendanceFlash.error?'!':'✓'}</span><div><strong>${esc(preAttendanceFlash.title)}</strong><p>${esc(preAttendanceFlash.text)}</p></div><button type="button" class="rel-link" data-prontuario-pre-dismiss>Dispensar</button></div>`:''}
    <section class="ficha-card ficha-pront-head"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('file')}</span><div><h3>Prontuário clínico</h3><p>Histórico de atendimentos, procedimentos e protocolos.</p></div><button type="button" class="btn primary" data-rel-new-clinical-record>${B.icon('plus')}Novo registro clínico</button></header>
     <div class="ficha-pront-filters"><label class="ficha-pront-search"><span class="sr-only">Buscar no prontuário</span><input type="search" data-prontuario-query placeholder="Buscar no prontuário…" maxlength="200"></label><label class="ficha-filter"><span>Tipo</span><select data-prontuario-type>${PRONTUARIO_TYPES.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label><label class="ficha-filter"><span>Período</span><select data-prontuario-period>${PRONTUARIO_PERIODS.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label></div>
    </section>
@@ -1006,11 +1063,15 @@ globalThis.GeaneRelationshipUI={install(B){
     <p class="ficha-alert-source">Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''} · Nenhuma condição é, por si só, uma contraindicação absoluta.</p>
     <button type="button" class="rel-link" data-rel-detail-tab="documentos">Ver anamnese em Documentos</button>
    </section>
-   <section class="ficha-card ficha-pront-pre"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('chat')}</span><h3>Atualização pré-atendimento</h3></header>
-    <p><strong>Mudou algo na saúde?</strong> Confirme antes de cada atendimento: saúde, medicamentos, alergias, procedimentos recentes e outras alterações.</p>
-    ${last?`<p class="ficha-alert-source">Última confirmação: ${last.kind==='Confirmação'?'sem alterações':'atualização registrada'} em ${esc(last.date)}.</p>`:'<p class="ficha-alert-source">Nenhuma confirmação registrada ainda.</p>'}
-    <div class="ficha-pront-pre-actions"><button type="button" class="btn primary" data-prontuario-pre-none>Sem alterações</button><button type="button" class="btn secondary" data-prontuario-pre-change>Sim, mudou algo</button></div>
-   </section>
+   ${(()=>{const cycle=preAttendanceCycle();const anamnesis=cycle?.anamnesis;const consents=cycle?.consents||[];const needsTerm=consents.some(row=>row.needsTerm);const anamnesisNeeds=anamnesis&&['missing','unsigned','expired','expiring'].includes(anamnesis.state);const confirmedToday=last&&last.on===today();
+   return `<section class="ficha-card ficha-pront-pre" data-prontuario-pre-card><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('chat')}</span><h3>Algo mudou desde a última vez?</h3></header>
+    <p>Pergunte a cada sessão: <strong>medicamento novo, doença nova, gravidez, alergia nova ou procedimento em outro lugar?</strong> Anamnese completa e termo são assinados 1 vez por ano; esta confirmação fica registrada na ficha.</p>
+    ${last?`<p class="ficha-pront-pre-seal" role="status">✓ ${last.kind==='Confirmação'?`Condições confirmadas em ${esc(last.date)}${last.time?' às '+esc(last.time):''} — nada mudou`:`Atualização registrada em ${esc(last.date)}${last.time?' às '+esc(last.time):''} — algo mudou`}${confirmedToday?' · já confirmado hoje':''}</p>`:'<p class="ficha-alert-source">Nenhuma confirmação registrada ainda.</p>'}
+    ${anamnesis?`<p class="ficha-alert-source">Anamnese: <strong>${esc(cycleStateLabel(anamnesis.state))}</strong>${anamnesis.signedOn?` · assinada em ${esc(fmt(anamnesis.signedOn))} · válida até ${esc(fmt(anamnesis.expiresOn))}`:''}${consents.length?consents.map(row=>`<br>Termo ${esc(row.procedureKey)}: <strong>${esc(cycleStateLabel(row.state))}</strong>${row.signedOn?` · assinado em ${esc(fmt(row.signedOn))} · válido até ${esc(fmt(row.expiresOn))}`:''}${row.awaitingDocumentId?' · novo termo aguardando assinatura':''}`).join(''):''}</p>`:''}
+    ${anamnesisNeeds?`<p class="rel-notice" role="alert">Anamnese ${esc(cycleStateLabel(anamnesis.state))}: atualize e colha a assinatura antes do atendimento.</p>`:''}
+    ${needsTerm?`<p class="rel-notice" role="alert">Há procedimento sem termo vigente (novo, vencido ou vencendo). Prepare o termo e colha a assinatura antes do procedimento.</p>`:''}
+    <div class="ficha-pront-pre-actions"><button type="button" class="btn primary" data-prontuario-pre-none>Não mudou nada</button><button type="button" class="btn secondary" data-prontuario-pre-change>Sim, mudou algo</button>${anamnesisNeeds?'<button type="button" class="btn secondary" data-prontuario-pre-anamnesis>Atualizar anamnese</button>':''}${needsTerm?'<button type="button" class="btn secondary" data-prontuario-pre-terms>Preparar termo novo</button>':''}</div>
+   </section>`;})()}
    </div>
    ${drafts.length?`<section class="ficha-card"><header><h3>Rascunhos de registro clínico</h3></header><p class="rel-muted">Rascunhos não consomem sessões ou quantidades contratadas.</p><ul class="ficha-actions-list">${drafts.map(draft=>`<li><strong>${esc(draft.title)}</strong><span>Salvo em ${esc(fmt(draft.createdOn))}</span><span><button type="button" class="rel-link" data-prontuario-draft-continue="${esc(draft.id)}">Continuar</button> · <button type="button" class="rel-link" data-prontuario-draft-discard="${esc(draft.id)}">Descartar</button></span></li>`).join('')}</ul></section>`:''}
    <div class="ficha-pront-layout"><div class="ficha-pront-main"><div class="ficha-pront-cols">
@@ -1027,7 +1088,7 @@ globalThis.GeaneRelationshipUI={install(B){
     <div class="ficha-pront-pre-actions"><button type="button" class="btn secondary" data-rel-detail-tab="documentos">Fotografias</button><button type="button" class="btn secondary" data-rel-detail-tab="documentos">Documentos</button></div>
     <ul class="ficha-actions-list">
      <li><strong>Autorização de foto para documentação clínica</strong><span>${auth.clinical?esc(auth.clinical):'Não registrada'}</span><button type="button" class="rel-link" data-prontuario-auth="clinical">Registrar</button></li>
-     <li><strong>Autorização de uso de imagem em redes sociais</strong><span>${auth.social?esc(auth.social):'Não registrada'}</span><button type="button" class="rel-link" data-prontuario-auth="social">Registrar</button></li>
+     <li><strong>Autorização de uso de imagem para divulgação (Instagram, site e materiais da clínica)</strong><span>${auth.social?esc(auth.social):'Não registrada'}</span><button type="button" class="rel-link" data-prontuario-auth="social">Registrar</button></li>
     </ul>
     <p class="rel-muted">A autorização para documentação clínica é separada da autorização de uso de imagem em redes sociais.</p>
    </section>
@@ -1079,7 +1140,24 @@ globalThis.GeaneRelationshipUI={install(B){
   }
   return items;
  }
- function newClinicalRecordModal(preselect){
+ function newClinicalRecordModal(preselect,options={}){
+  const last=lastPreAttendance();
+  if(!options.skipPreAttendance&&(!last||last.on!==today())){
+   const cycle=preAttendanceCycle();
+   const warnings=[cycle?.anamnesis&&['missing','unsigned','expired','expiring'].includes(cycle.anamnesis.state)?`Anamnese ${cycleStateLabel(cycle.anamnesis.state)}${cycle.anamnesis.expiresOn?' (válida até '+fmt(cycle.anamnesis.expiresOn)+')':''}.`:'',cycle?.consents?.some(row=>row.needsTerm)?'Há procedimento sem termo vigente: prepare o termo novo antes do procedimento.':''].filter(Boolean);
+   if(modal('Algo mudou desde a última vez?',`<div class="ficha-pront-pre-gate"><p><strong>${esc(detail.patient.name)}</strong> · Antes da sessão, confirme: medicamento novo, doença nova, gravidez, alergia nova ou procedimento em outro lugar?</p>
+    ${last?`<p class="ficha-alert-source">Última confirmação: ${esc(last.date)}${last.time?' às '+esc(last.time):''} — ${last.kind==='Confirmação'?'nada mudou':'algo mudou'}.</p>`:'<p class="ficha-alert-source">Nenhuma confirmação registrada ainda.</p>'}
+    ${warnings.map(text=>`<p class="rel-notice" role="alert">${esc(text)}</p>`).join('')}
+    <p class="rel-muted">Anamnese e termo valem por 1 ano. Se nada mudou, a confirmação de hoje fica registrada com data e hora na ficha.</p>
+    <div class="rel-form-actions"><button type="button" class="btn primary" data-pre-gate-none>Não mudou nada</button><button type="button" class="btn secondary" data-pre-gate-change>Sim, mudou algo</button><button type="button" class="btn secondary" data-pre-gate-skip>Continuar sem confirmar</button></div></div>`)===false)return;
+   editor.querySelector('[data-pre-gate-none]').onclick=async event=>{
+    try{await confirmPreAttendanceNone(event.currentTarget);modalDirty=false;editor.close();newClinicalRecordModal(preselect,{skipPreAttendance:true});}
+    catch(error){const el=$('rel-editor-error');if(el)el.textContent=error.message;}
+   };
+   editor.querySelector('[data-pre-gate-change]').onclick=()=>preAttendanceChangeModal();
+   editor.querySelector('[data-pre-gate-skip]').onclick=()=>{modalDirty=false;newClinicalRecordModal(preselect,{skipPreAttendance:true});};
+   return;
+  }
   const items=contractedPickerItems();
   const byCategory=category=>items.filter(item=>item.category===category);
   const itemRow=item=>{
@@ -1127,12 +1205,12 @@ globalThis.GeaneRelationshipUI={install(B){
   const val=name=>esc(values[name]||'');
   if(modal('Registro clínico — '+firstTitle,`<form id="prontuario-record-form">
    <p class="ficha-alert-note"><strong>Alertas da anamnese:</strong> ${alertText?esc(alertText):'nenhum alerta registrado.'} Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''}.</p>
-   <div class="chart-form-grid">${field('Data *',dateInput('performedOn',values.performedOn||today(),'required max="'+today()+'"'))}${field('Horário',`<input type="time" name="performedTime" value="${val('performedTime')}">`)}${field('Profissional responsável *','<input name="professional" required maxlength="200" value="'+(values.professional||'Dra. Geane Lelis')+'">')}${field('Procedimento realizado *','<input name="procedureName" required maxlength="240" value="'+esc(values.procedureName||firstTitle)+'">')}${field('Região tratada','<input name="region" maxlength="240" value="'+val('region')+'" placeholder="Ex.: Terço superior da face">')}${field('Quantidade executada'+(unit?' ('+esc(unit)+')':''),`<input name="qtyExecuted" type="number" min="0.01" step="0.01" value="${val('qtyExecuted')}">`)}</div>
+   <div class="chart-form-grid">${field('Data *',dateInput('performedOn',values.performedOn||today(),'required max="'+today()+'"'))}${field('Horário',`<input type="time" name="performedTime" value="${val('performedTime')}">`)}${field('Executor / profissional responsável *','<input name="professional" required maxlength="200" value="'+(values.professional||'Dra. Geane Lelis')+'">')}${field('Procedimento realizado *','<input name="procedureName" required maxlength="240" value="'+esc(values.procedureName||firstTitle)+'">')}${field('Região tratada','<input name="region" maxlength="240" value="'+val('region')+'" placeholder="Ex.: Terço superior da face">')}${field('Quantidade executada'+(unit?' ('+esc(unit)+')':''),`<input name="qtyExecuted" type="number" min="0.01" step="0.01" value="${val('qtyExecuted')}">`)}</div>
    ${field('Descrição da técnica',`<textarea name="technique" rows="3" maxlength="5000">${val('technique')}</textarea>`)}
    <section><h4>Produtos utilizados</h4><div id="prontuario-products">${productRowHtml()}</div><button type="button" class="btn secondary" data-prontuario-add-product>Adicionar produto</button><p class="rel-muted">Vários produtos e lotes podem ser registrados no mesmo atendimento.</p></section>
    ${field('Intercorrências',`<textarea name="incidents" rows="2" maxlength="5000" placeholder="O que aconteceu de diferente durante o atendimento, se houve.">${val('incidents')}</textarea>`)}
    ${field('Condutas adotadas',`<textarea name="conduct" rows="2" maxlength="5000">${val('conduct')}</textarea>`)}
-   ${field('Orientações pós-procedimento',`<textarea name="postCare" rows="3" maxlength="5000">${val('postCare')}</textarea>`)}
+   ${field('Orientações entregues (pós-procedimento)',`<textarea name="postCare" rows="3" maxlength="5000">${val('postCare')}</textarea>`)}
    ${field('Evolução clínica',`<textarea name="evolution" rows="3" maxlength="5000" placeholder="Como a paciente evoluiu neste atendimento.">${val('evolution')}</textarea>`)}
    <div class="chart-form-grid">${field('Retorno previsto',dateInput('returnOn',values.returnOn||''))}${field('Fotografias e anexos (opcional)','<input type="file" name="photos" multiple accept="image/*,.pdf">')}</div>
    <p class="rel-muted">As fotografias ficam armazenadas internamente e não aparecem na tela principal do prontuário. Na prévia, o arquivo não é enviado — só o nome é registrado. O registro clínico não gera venda ou cobrança.</p>
@@ -1152,19 +1230,22 @@ globalThis.GeaneRelationshipUI={install(B){
    const performedOn=f.get('performedOn'),performedTime=f.get('performedTime')||'';
    const products=collectProducts(form);
    const photoNames=[...form.elements.photos.files].map(file=>file.name).join('; ');
-   const lines=[['Técnica',f.get('technique')],['Intercorrências',f.get('incidents')],['Condutas adotadas',f.get('conduct')],['Orientações pós-procedimento',f.get('postCare')],['Evolução clínica',f.get('evolution')],['Região tratada',f.get('region')]].filter(([,value])=>String(value||'').trim()).map(([label,value])=>label+': '+String(value).trim());
+   const lines=[['Técnica',f.get('technique')],['Intercorrências',f.get('incidents')],['Condutas adotadas',f.get('conduct')],['Orientações entregues',f.get('postCare')],['Evolução clínica',f.get('evolution')],['Região tratada',f.get('region')]].filter(([,value])=>String(value||'').trim()).map(([label,value])=>label+': '+String(value).trim());
    if(products.length)lines.push('Produtos: '+products.map(product=>[product.name,product.maker?('fabricante '+product.maker):'',product.lot?('lote '+product.lot):'',product.validity?('validade '+fmt(product.validity)):'',product.qty?('quantidade '+product.qty):''].filter(Boolean).join(' · ')).join('; '));
    if(photoNames)lines.push('Anexos: '+photoNames);
    const notes=lines.join('\n');
    const p=detail.patient;
+   const confirmBtn=event.submitter?.closest?.('.btn')||form.querySelector('.rel-form-actions .btn.primary');
+   const confirmLabel=confirmBtn?.textContent||'';
+   if(confirmBtn)confirmBtn.textContent='Salvando…';
    setWorking(true);$('rel-editor-error').textContent='';
    try{
     for(const item of selection.items){
      if(item.type==='protocol'){
-      await B.api('patient-chart-save',{personId:p.id,requestId:crypto.randomUUID(),kind:'combo-session',version:0,data:{groupId:item.groupId,sessionNumber:item.sessionNumber,performedOn,performedTime,status:'completed',notes,items:[{procedureId:item.procedureId,quantity:1,procedureName:f.get('procedureName'),product:products[0]?.name||'',lot:products[0]?.lot||'',applicationUnits:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):null,notes:f.get('evolution')||''}]}});
+      await B.api('patient-chart-save',{personId:p.id,requestId:crypto.randomUUID(),kind:'combo-session',version:0,data:{groupId:item.groupId,sessionNumber:item.sessionNumber,performedOn,performedTime,status:'completed',notes,items:[{procedureId:item.procedureId,quantity:1,procedureName:f.get('procedureName'),product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),executor:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',applicationUnits:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):null,notes:f.get('evolution')||''}]}});
      }else if(item.type==='quantity'){
       const qty=Number(item.qty)||Number(f.get('qtyExecuted'))||0;
-      await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),procedureKey:item.procedureKey,performedOn,maintenanceOn:f.get('returnOn')||null,amount:null,notes,chartData:{name:item.name,quantity:item.contracted,volumeMl:qty>0?qty:undefined,product:products[0]?.name||'',lot:products[0]?.lot||'',professional:f.get('professional')||'',returnOn:f.get('returnOn')||null,performedTime}});
+      await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),procedureKey:item.procedureKey,performedOn,maintenanceOn:f.get('returnOn')||null,amount:null,notes,chartData:{name:item.name,quantity:item.contracted,volumeMl:qty>0?qty:undefined,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),professional:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',returnOn:f.get('returnOn')||null,performedTime}});
      }else if(item.type==='contract'){
       // Sessão de pacote contratado: com saldo devedor aparece só o aviso
       // e o registro segue (Geane, 12/12/2026) — nunca bloqueia.
@@ -1172,26 +1253,28 @@ globalThis.GeaneRelationshipUI={install(B){
       const openBalance=(Number(control.balance)>0||Number(control.ledgerBalance)>0)&&!control.paidInFullByCard;
       const due=Math.max(Number(control.balance||0),0);
       if(openBalance&&!(await askConfirm('Essa paciente tem um saldo em aberto'+(due>0?' de '+money(due):'')+'. Registrar a sessão mesmo assim?','Registrar mesmo assim')))return;
-      await B.api('patient-chart-contract-session',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),targetType:control.targetType,targetId:control.targetId,itemId:item.itemId,controlVersion:control.controlVersion,targetVersion:control.targetVersion,mode:'record',performedOn,notes:notes||('Sessão de '+f.get('procedureName')),procedureKey:['botox','filler','biostimulator','cleansing','peeling','microneedling','hair','other'].includes(item.procedureKey)?item.procedureKey:'other',volumeMl:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):null,...(openBalance?{confirmOpenInstallment:true}:{})});
+      await B.api('patient-chart-contract-session',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),targetType:control.targetType,targetId:control.targetId,itemId:item.itemId,controlVersion:control.controlVersion,targetVersion:control.targetVersion,mode:'record',performedOn,notes:notes||('Sessão de '+f.get('procedureName')),procedureKey:['botox','filler','biostimulator','cleansing','peeling','microneedling','hair','other'].includes(item.procedureKey)?item.procedureKey:'other',volumeMl:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):null,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),executor:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',...(openBalance?{confirmOpenInstallment:true}:{})});
      }
     }
     if(selection.otherType||!selection.items.length){
      const key=selection.otherType==='avulso'?'other':'other';
-     await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),procedureKey:key,performedOn,maintenanceOn:f.get('returnOn')||null,amount:null,notes:'Tipo de registro: '+({avulso:'Procedimento avulso',retorno:'Retorno',avaliacao:'Avaliação',observacao:'Observação clínica',intercorrencia:'Intercorrência'}[selection.otherType]||'Registro clínico')+(notes?'\n'+notes:''),chartData:{name:f.get('procedureName'),quantity:1,volumeMl:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):undefined,product:products[0]?.name||'',lot:products[0]?.lot||'',professional:f.get('professional')||'',returnOn:f.get('returnOn')||null,performedTime}});
+     await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),procedureKey:key,performedOn,maintenanceOn:f.get('returnOn')||null,amount:null,notes:'Tipo de registro: '+({avulso:'Procedimento avulso',retorno:'Retorno',avaliacao:'Avaliação',observacao:'Observação clínica',intercorrencia:'Intercorrência'}[selection.otherType]||'Registro clínico')+(notes?'\n'+notes:''),chartData:{name:f.get('procedureName'),quantity:1,volumeMl:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):undefined,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),professional:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',returnOn:f.get('returnOn')||null,performedTime}});
     }
     if(draft)clinicalDrafts=clinicalDrafts.filter(row=>row.id!==draft.id);
+    prontuarioSavedFlash={patientId:p.id,title:String(f.get('procedureName')||firstTitle),on:performedOn,time:performedTime};
     clinicalSelection=null;
     await B.load();await refresh();
     if(detail&&dialog.open){detail=await B.api('relationship-patient&id='+encodeURIComponent(p.id));await chart?.load(p.id);paintDetail();}
     modalDirty=false;editor.close();
     notice('Registro clínico salvo. Saldos atualizados — nenhuma venda ou cobrança foi gerada.');
+    requestAnimationFrame(()=>{dialog.querySelector('.ficha-pront-saved')?.scrollIntoView({block:'nearest'});});
    }catch(error){$('rel-editor-error').textContent=error.message;}
-   finally{setWorking(false);B.synchronize?.();}
+   finally{if(confirmBtn)confirmBtn.textContent=confirmLabel;setWorking(false);B.synchronize?.();}
   };
  }
  async function appendToPatientNotes(block){
   const p=detail?.patient,record=(detail?.records||[]).find(r=>r.id===p?.record_id||r.id===p?.primary_record_id)||(detail?.records||[]).find(r=>!r.merged_into);
-  if(!p||!record)return B.toast('Atualize a ficha antes de registrar.');
+  if(!p||!record)throw new Error('Não foi possível registrar: atualize a ficha e tente de novo.');
   const cells=[...(record.cells||[])];
   cells[3]=[cells[3],block].filter(Boolean).join('\n\n');
   await B.api('update',{id:record.id,version:record.version,personVersion:record.person_version,cells,archived:record.archived});
@@ -1201,27 +1284,35 @@ globalThis.GeaneRelationshipUI={install(B){
  function preAttendanceChangeModal(){
   const alerts=parseAnamnesisAlerts();
   const join=items=>items.join('; ');
-  if(modal('Atualização pré-atendimento',`<form id="prontuario-pre-form"><p><strong>${esc(detail.patient.name)}</strong> · Mudou algo na saúde?</p><p class="rel-muted">Confira antes do atendimento: saúde, medicamentos, alergias, procedimentos recentes e outras alterações. A atualização entra no histórico sem apagar a anamnese anterior.</p>
-   ${field('Alergias',`<textarea name="allergies" rows="2" maxlength="2000">${esc(join(alerts.allergies))}</textarea>`)}
-   ${field('Medicamentos em uso',`<textarea name="medications" rows="2" maxlength="2000">${esc(join(alerts.medications))}</textarea>`)}
-   ${field('Intercorrências anteriores',`<textarea name="incidents" rows="2" maxlength="2000">${esc(join(alerts.incidents))}</textarea>`)}
-   ${field('Condições de atenção',`<textarea name="conditions" rows="2" maxlength="2000">${esc(join(alerts.conditions))}</textarea>`)}
-   ${field('Outras alterações',`<textarea name="other" rows="2" maxlength="2000" placeholder="Ex.: procedimento recente em outra clínica, novo suplemento."></textarea>`)}
-   <div class="rel-form-actions"><button class="btn primary">Salvar atualização</button></div></form>`)===false)return;
+  if(modal('Algo mudou — atualizar condições',`<form id="prontuario-pre-form"><p><strong>${esc(detail.patient.name)}</strong> · O que mudou desde a última vez?</p><p class="rel-muted">Registre a mudança. Ao salvar, a atualização da anamnese abre para conferir e assinar, e um termo novo é gerado para assinatura. O histórico anterior fica preservado.</p>
+   ${field('Medicamento novo ou alteração de dose',`<textarea name="medications" rows="2" maxlength="2000">${esc(join(alerts.medications))}</textarea>`)}
+   ${field('Doença nova ou condição de saúde',`<textarea name="conditions" rows="2" maxlength="2000">${esc(join(alerts.conditions))}</textarea>`)}
+   ${field('Gravidez ou amamentação',`<select name="pregnancy"><option value="">Sem alteração</option><option value="Gravidez relatada">Gravidez</option><option value="Amamentando">Amamentando</option><option value="Não está grávida nem amamentando">Não está grávida nem amamentando</option></select>`)}
+   ${field('Alergia nova',`<textarea name="allergies" rows="2" maxlength="2000">${esc(join(alerts.allergies))}</textarea>`)}
+   ${field('Procedimento em outro lugar / intercorrência',`<textarea name="incidents" rows="2" maxlength="2000">${esc(join(alerts.incidents))}</textarea>`)}
+   ${field('Outras alterações',`<textarea name="other" rows="2" maxlength="2000" placeholder="Ex.: novo suplemento, cirurgia recente, outro procedimento."></textarea>`)}
+   <div class="rel-form-actions"><button class="btn primary">Salvar e atualizar anamnese</button></div></form>`)===false)return;
   const form=$('prontuario-pre-form');
   form.onsubmit=async event=>{
    event.preventDefault();
    if(saving)return;
    const f=new FormData(form),get=name=>String(f.get(name)||'').trim();
-   const block=['Atualização pré-atendimento em '+fmt(today())+'.','Anamnese atualizada em '+fmt(today())+'.','Alergias: '+get('allergies'),'Medicamentos em uso: '+get('medications'),'Intercorrências anteriores: '+get('incidents'),'Condições de atenção: '+get('conditions'),get('other')?'Outras alterações: '+get('other'):'' ].filter(Boolean).join('\n');
+   const on=today(),time=nowTime();
+   const block=[`Atualização pré-atendimento em ${fmt(on)} às ${time}: algo mudou. Relatado por ${detail.patient.name}; registrado pela equipe.`,'Alergias: '+get('allergies'),'Medicamentos em uso: '+get('medications'),'Intercorrências anteriores: '+get('incidents'),'Condições de atenção: '+get('conditions'),get('pregnancy')?'Gravidez/amamentação: '+get('pregnancy'):'',get('other')?'Outras alterações: '+get('other'):''].filter(Boolean).join('\n');
    setWorking(true);$('rel-editor-error').textContent='';
-   try{await appendToPatientNotes(block);modalDirty=false;editor.close();notice('Anamnese atualizada. O histórico anterior foi preservado.');}
-   catch(error){$('rel-editor-error').textContent=error.message;}
+   try{
+    await appendToPatientNotes(block);
+    let terms=0;
+    try{terms=await chart?.prepareConsentTerms?.({forceRenew:true})||0;}catch{terms=0;}
+    preAttendanceFlash={patientId:detail.patient.id,title:`Mudança registrada em ${fmt(on)} às ${time}`,text:terms?`Atualize a anamnese e assine. ${terms} termo(s) novo(s) aguardando assinatura em Documentos.`:'Atualize a anamnese e assine. Confira o termo novo em Documentos.'};
+    modalDirty=false;
+    await chart?.openAnamnesisUpdate?.(`Mudança registrada em ${fmt(on)} às ${time}. Confira as respostas, salve e colha a assinatura da paciente.${terms?' O termo novo já foi gerado e aguarda assinatura em Documentos.':''}`);
+   }catch(error){$('rel-editor-error').textContent=error.message;}
    finally{setWorking(false);B.synchronize?.();}
   };
  }
  function photoAuthorizationModal(kind){
-  const label=kind==='clinical'?'Autorização de foto para documentação clínica':'Autorização de uso de imagem em redes sociais';
+  const label=kind==='clinical'?'Autorização de foto para documentação clínica':'Autorização de uso de imagem para divulgação (Instagram, site e materiais da clínica)';
   if(modal(label,`<form id="prontuario-auth-form"><p><strong>${esc(detail.patient.name)}</strong></p>${field('Situação da autorização',`<select name="status"><option value="concedida">Concedida</option><option value="não concedida">Não concedida</option></select>`)}<div class="rel-form-actions"><button class="btn primary">Salvar autorização</button></div></form>`)===false)return;
   const form=$('prontuario-auth-form');
   form.onsubmit=async event=>{

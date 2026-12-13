@@ -77,8 +77,8 @@ test('editing contract terms preserves blank historic dates and requires an expl
 
 
 test('a dated session separates applied volume from its count and rejects future dates or money',()=>{
- const body={personId:randomUUID(),requestId:randomUUID(),mode:'record',targetType:'ledger',targetId:randomUUID(),targetVersion:1,controlVersion:0,itemId:'filler',procedureKey:'filler',performedOn:'2026-08-24',notes:'Preenchimento com12mL.',volumeMl:12};
- const session=validateContractSession(body,{today});assert.equal(session.volumeMl,12);assert.equal(session.performedOn,'2026-08-24');
+ const body={personId:randomUUID(),requestId:randomUUID(),mode:'record',targetType:'ledger',targetId:randomUUID(),targetVersion:1,controlVersion:0,itemId:'filler',procedureKey:'filler',performedOn:'2026-08-24',notes:'Preenchimento com12mL.',volumeMl:12,product:'Ácido hialurônico',lot:'LOTE-1',executor:'Dra. Geane Lelis',guidanceDelivered:'Folha de cuidados entregue.'};
+ const session=validateContractSession(body,{today});assert.equal(session.volumeMl,12);assert.equal(session.performedOn,'2026-08-24');assert.equal(session.product,'Ácido hialurônico');assert.equal(session.lot,'LOTE-1');assert.equal(session.executor,'Dra. Geane Lelis');assert.equal(session.guidanceDelivered,'Folha de cuidados entregue.');assert.throws(()=>validateContractSession({...body,executor:'x'.repeat(241)},{today}),/executor/);
  assert.throws(()=>validateContractSession({...body,performedOn:'2026-12-01'},{today}),/data real/);
  assert.throws(()=>validateContractSession({...body,notes:''},{today}),/descrição/);
  for(const volumeMl of [-1,0,Infinity,'12'])assert.throws(()=>validateContractSession({...body,volumeMl},{today}),/volume/);
@@ -191,4 +191,29 @@ test('unlinking the botox-club plan stops its sessions from counting as uses of 
  assert.equal(unlinked.contracts[0].used,0);
  const archived=buildContractControl({entries:[{...plan,data:{...plan.data,installmentId:null,linkedPaidBaseline:0}},...appointments],installments:[{...annual,archived:true}],today});
  assert.equal(archived.contracts.length,0);
+});
+
+test('contratar com "Pagar depois" libera as sessões na hora (caso Gislene, 12/12/2026)',()=>{
+ // Pacote capilar de 6 sessões, R$ 900, contratado com "Pagar depois":
+ // nada pago, mas o crédito nasce na contratação e o pacote aparece no
+ // Prontuário com as 6 sessões disponíveis para registrar.
+ const id=randomUUID();
+ const agreement={id,kind:'contract',data:{title:'Capilar',amount:900,contractedOn:'2026-12-12',chartData:{sessionCount:6},terms:{type:'package',items:[{id:'primary',name:'Capilar',quantity:6}],release:'immediate',paymentMethod:'Pagar depois'}}};
+ const ledger={id:randomUUID(),kind:'installment',data:{chartContractId:id,plannedPaymentMethod:'Pagar depois',saleDate:'2026-12-12',firstDueOn:'2026-12-21',total:900,downPayment:0,installments:1,paidCount:0}};
+ const [contract]=buildContractControl({entries:[agreement],installments:[ledger],today}).contracts;
+ assert.deepEqual([contract.count,contract.unlocked,contract.available],[6,6,6]);
+ assert.equal(contract.balance,900);
+ assert.equal(contract.releaseHold,null);
+});
+
+test('sem os termos da contratação o pacote fica com 0 sessões disponíveis',()=>{
+ // Regressão do bug da Gislene: o contrato existia e estava ativo, mas
+ // sem terms o release caía em "após quitação integral" e o Prontuário
+ // mostrava "Nenhum protocolo ou contratação com saldo".
+ const id=randomUUID();
+ const agreement={id,kind:'contract',data:{title:'Capilar',amount:900,contractedOn:'2026-12-12',chartData:{sessionCount:6}}};
+ const ledger={id:randomUUID(),kind:'installment',data:{chartContractId:id,plannedPaymentMethod:'Pagar depois',saleDate:'2026-12-12',firstDueOn:'2026-12-21',total:900,downPayment:0,installments:1,paidCount:0}};
+ const [contract]=buildContractControl({entries:[agreement],installments:[ledger],today}).contracts;
+ assert.deepEqual([contract.count,contract.unlocked,contract.available],[6,0,0]);
+ assert.equal(contract.releaseHold,'awaiting-payment');
 });

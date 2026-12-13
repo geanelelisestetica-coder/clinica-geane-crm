@@ -68,12 +68,13 @@ const DOCUMENT_SIGNABLE_STATUSES=['awaiting-signature','partially-signed','revie
 // §14 — finalidades da autorização de uso de imagem, independentes entre si.
 // A publicidade é facultativa: recusá-la nunca impede o atendimento.
 const IMAGE_PURPOSES=[
- ['clinical','Registro e acompanhamento clínico'],
- ['social','Divulgação em redes sociais'],
- ['before-after','Antes e depois'],
- ['advertising','Materiais publicitários'],
- ['classes','Aulas'],
- ['scientific','Apresentações científicas'],
+ ['clinical','Registro e acompanhamento clínico (prontuário)'],
+ ['social','Instagram da clínica (@geanelelis)'],
+ ['website','Site da clínica'],
+ ['before-after','Antes e depois nos destinos autorizados'],
+ ['advertising','Materiais de divulgação da clínica'],
+ ['classes','Aulas e cursos'],
+ ['scientific','Publicações e apresentações científicas'],
 ];
 const imagePurposeLabel=id=>IMAGE_PURPOSES.find(([key])=>key===id)?.[1]||id;
 const IMAGE_AUTHORIZATION_STATES=['granted','refused','pending'];
@@ -104,17 +105,17 @@ const signatureModalityLabel=id=>SIGNATURE_MODALITIES.find(([key])=>key===id)?.[
 // Campos dinâmicos (§6): de onde cada valor vem, sem recadastro.
 const DOCUMENT_FIELD_SOURCES={
  patient:['name','cpf','document','birthDate','phone','email','legalGuardian'],
- clinic:['clinicName','clinicTradeName','clinicCnpj','clinicAddress','professionalName','professionalRegistration'],
- contract:['contractTitle','contractedItems','contractedOn','executionDeadline','total','discount','finalAmount','paymentMethod','installments','installmentAmount','dueDates','downPayment','courtesies','notContractedItems','objectives'],
+ clinic:['clinicName','clinicTradeName','clinicCnpj','clinicAddress','clinicPhone','clinicEmail','professionalName','professionalRegistration'],
+ contract:['contractTitle','contractedItems','contractedOn','executionDeadline','sessionValidity','total','discount','finalAmount','paymentMethod','installments','installmentAmount','dueDates','downPayment','courtesies','notContractedItems','objectives'],
  finance:['credits','barters','payerName','beneficiaryName'],
 };
 const DOCUMENT_FIELD_LABELS={
  name:'Nome da paciente',cpf:'CPF',document:'Documento de identificação',birthDate:'Data de nascimento',
  phone:'Telefone',email:'E-mail',legalGuardian:'Responsável legal',
  clinicName:'Razão social da clínica',clinicTradeName:'Nome comercial',clinicCnpj:'CNPJ',
- clinicAddress:'Endereço da clínica',professionalName:'Profissional responsável',professionalRegistration:'Registro profissional',
+ clinicAddress:'Endereço da clínica',clinicPhone:'Telefone/WhatsApp da clínica',clinicEmail:'E-mail da clínica (canal de privacidade)',professionalName:'Profissional responsável',professionalRegistration:'Registro profissional',
  contractTitle:'Contratação',contractedItems:'Serviços contratados',contractedOn:'Data da contratação',
- executionDeadline:'Prazo de execução',total:'Valor comercial',discount:'Descontos',finalAmount:'Valor final negociado',
+ executionDeadline:'Validade das sessões (conforme procedimento/plano contratado)',sessionValidity:'Validade das sessões (conforme procedimento/plano contratado)',total:'Valor comercial',discount:'Descontos',finalAmount:'Valor final negociado',
  paymentMethod:'Forma de pagamento',installments:'Número de parcelas',installmentAmount:'Valor das parcelas',
  dueDates:'Vencimentos',downPayment:'Entrada',courtesies:'Cortesias',notContractedItems:'Não contratados',
  objectives:'Objetivos do tratamento',credits:'Créditos',barters:'Permutas',
@@ -126,7 +127,7 @@ const moneyBRL=value=>Number(value||0).toLocaleString('pt-BR',{style:'currency',
 const fmtDay=value=>{if(!value)return '';const [year,month,day]=String(value).slice(0,10).split('-');return year&&month&&day?day+'/'+month+'/'+year:String(value);};
 const formatFieldValue=(key,value)=>{
  if(value===null||value===undefined||value==='')return '';
- if(key==='birthDate'||key==='contractedOn'||key==='executionDeadline')return fmtDay(value);
+ if(key==='birthDate'||key==='contractedOn'||key==='executionDeadline'||(key==='sessionValidity'&&/^\d{4}-\d{2}-\d{2}/.test(String(value))))return fmtDay(value);
  if(['total','discount','finalAmount','downPayment','installmentAmount'].includes(key))return moneyBRL(value);
  if(key==='contractedItems'||key==='notContractedItems')return (Array.isArray(value)?value:[]).map(item=>`${item.name||item} (${item.quantity??1} ${item.unit||'un.'})`).join('; ');
  if(key==='dueDates')return (Array.isArray(value)?value:[]).map(date=>fmtDay(date)).join(', ');
@@ -203,6 +204,16 @@ function validateDocumentTemplate(data){
 // §7–8 — contrato dinâmico gerado da contratação confirmada. Compara o
 // planejamento recomendado com o contratado e, se parcial, sugere a cláusula
 // de contratação parcial. Nunca presume o motivo: só registra o informado.
+// Validade padrão das sessões: 1 ano contado da contratação, ajustável por
+// contratação quando o procedimento ou plano pedir prazo diferente.
+function defaultSessionValidity(contractedOn){
+ const match=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(contractedOn||''));
+ if(!match)return '';
+ const year=Number(match[1])+1,month=Number(match[2]);
+ const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
+ const day=Math.min(Number(match[3]),lastDay);
+ return `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+}
 function buildContractDocument({patient={},clinic={},contract={},planning=null,ledger=null,template=null,today}={}){
  const plannedItems=(planning?.items||[]).map(item=>({id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||1),unit:item.unit||'un.',unitPrice:Number(item.unitPrice||0)}));
  const contractedItems=(contract?.items||contract?.terms?.items||[]).map(item=>{const planned=(planning?.items||[]).find(row=>String(row.id||row.planItemId||row.name)===String(item.id||item.planItemId||item.name)||row.name===item.name);return {id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||planned?.quantity||1),unit:item.unit||planned?.unit||'un.',unitPrice:Number(item.unitPrice||item.quotedAmount||0)};});
@@ -215,13 +226,17 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
   return {...item,quantity:Number(item.quantity)-Number(contracted?.quantity||0)};
  });
  const partial=notContracted.length>0;
+ const contractedOn=contract.contractedOn||contract.purchaseOn||today||'';
+ const sessionValidity=contract.terms?.sessionValidity||contract.sessionValidity||contract.terms?.endOn||contract.endOn||defaultSessionValidity(contractedOn);
+ const executionDeadline=contract.terms?.endOn||contract.endOn||(/^\d{4}-\d{2}-\d{2}/.test(String(sessionValidity))?sessionValidity:defaultSessionValidity(contractedOn));
  const context={
   patient:{name:patient.name||'',cpf:patient.cpf||'',document:patient.document||'',birthDate:patient.birthDate||'',phone:patient.phone||'',email:patient.email||'',legalGuardian:patient.legalGuardian||''},
-  clinic:{clinicName:clinic.name||'Clínica Geane',clinicTradeName:clinic.tradeName||'EstetikHub',clinicCnpj:clinic.cnpj||'',clinicAddress:clinic.address||'',professionalName:clinic.professionalName||'Dra. Geane Lelis',professionalRegistration:clinic.professionalRegistration||''},
+  clinic:{clinicName:clinic.name||clinic.clinicName||'Clínica Geane',clinicTradeName:clinic.tradeName||clinic.clinicTradeName||'EstetikHub',clinicCnpj:clinic.cnpj||clinic.clinicCnpj||'',clinicAddress:clinic.address||clinic.clinicAddress||'',clinicPhone:clinic.phone||clinic.clinicPhone||'',clinicEmail:clinic.email||clinic.clinicEmail||'',professionalName:clinic.professionalName||'Dra. Geane Lelis',professionalRegistration:clinic.professionalRegistration||''},
   contract:{
    contractTitle:contract.title||'Contratação',
-   contractedItems,contractedOn:contract.contractedOn||contract.purchaseOn||today||'',
-   executionDeadline:contract.terms?.endOn||contract.endOn||'',
+   contractedItems,contractedOn,
+   executionDeadline,
+   sessionValidity,
    total:contract.total??contract.amount??null,discount:contract.discount??0,
    finalAmount:contract.finalAmount??contract.amount??null,
    paymentMethod:contract.plannedPaymentMethod||ledger?.data?.paymentMethod||'',
@@ -234,13 +249,21 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
   },
   finance:{credits:[],barters:[],payerName:ledger?.data?.payerName||'',beneficiaryName:patient.name||''},
  };
- const rendered=template?renderDocumentBody(template,context):{body:'',missing:[]};
+ // Campos dinâmicos valem no corpo e nas cláusulas do modelo (ex.:
+ // benefícios/cortesias); cláusulas opcionais nascem não incluídas e a
+ // revisão do rascunho decide incluí-las.
+ const templateClauses=template?.clauses||[];
+ const fieldSource=template?{body:[template.body||'',...templateClauses.map(clause=>clause.text||'')].join('\n')}:null;
+ const resolved=fieldSource?resolveDocumentFields(fieldSource,context):{values:{},missing:[]};
+ const fillFields=text=>String(text||'').replace(FIELD_PATTERN,(match,key)=>resolved.values[key]??'');
+ const rendered={body:template?fillFields(template.body):'',missing:resolved.missing};
  return {
   category:'contract',title:`Contrato — ${context.contract.contractTitle}`,
   templateId:template?.id||null,templateVersion:template?.version||null,
   status:'awaiting-review',contractId:contract.id||null,
   fields:Object.fromEntries(Object.entries(context.contract).map(([key,value])=>[key,formatFieldValue(key,value)])),
   body:rendered.body,missingFields:rendered.missing,
+  clauses:templateClauses.map(clause=>({id:clause.id,title:clause.title,text:fillFields(clause.text),included:!clause.optional})),
   partial:{isPartial:partial,notContracted,clause:partial?PARTIAL_CONTRACT_CLAUSE:null,motive:null},
   executionDeadline:context.contract.executionDeadline||null,
   signatories:[{role:'patient',name:patient.name||'',document:patient.cpf||patient.document||'',status:'pending'},{role:'professional',name:context.clinic.professionalName,document:context.clinic.professionalRegistration,status:'pending'}],
@@ -268,20 +291,67 @@ function buildAddendumDocument({original,changes=[],title=null,template=null,tod
  };
 }
 
+// Ciclo anual (Geane, 13/12/2026): anamnese completa e termo de cada
+// procedimento são assinados 1x por ano. A cada sessão, a pergunta
+// "algo mudou?" confirma as condições; mudança, vencimento ou
+// procedimento novo geram atualização/termo novo. A validade é de
+// 1 ano contado da assinatura, inclusive no dia do aniversário.
+function addOneYear(value){
+ if(!day(value))return null;
+ const [year,month,date]=value.split('-').map(Number);
+ const lastDay=new Date(Date.UTC(year+1,month,0)).getUTCDate();
+ return String(year+1)+'-'+String(month).padStart(2,'0')+'-'+String(Math.min(date,lastDay)).padStart(2,'0');
+}
+function documentSignedOn(doc){
+ const dates=(doc?.signatures||[]).map(signature=>signature?.signedOn).filter(value=>day(value)).sort();
+ return dates.at(-1)||null;
+}
+function annualDocumentStatus(doc,today){
+ if(!doc)return {state:'missing',signedOn:null,expiresOn:null,daysLeft:null};
+ const signedOn=documentSignedOn(doc);
+ if(!signedOn)return {state:'unsigned',signedOn:null,expiresOn:null,daysLeft:null,documentId:doc.id||null,title:doc.title||''};
+ const expiresOn=addOneYear(signedOn);
+ const daysLeft=day(today)?Math.round((Date.parse(expiresOn+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000):null;
+ return {state:daysLeft===null?'current':daysLeft<0?'expired':daysLeft<=30?'expiring':'current',signedOn,expiresOn,daysLeft,documentId:doc.id||null,title:doc.title||''};
+}
+function annualDocumentCycle({documents=[],procedureKeys=[],today}={}){
+ const docs=(documents||[]).filter(row=>!row.archived&&!['cancelled','superseded','archived'].includes(row.data?.status||row.status));
+ const dataOf=row=>row.data||row;
+ const latest=(rows)=>rows.sort((a,b)=>String(documentSignedOn(dataOf(b))||b.created_at||'').localeCompare(String(documentSignedOn(dataOf(a))||a.created_at||'')))[0]||null;
+ const anamnesisRow=latest(docs.filter(row=>dataOf(row).category==='anamnesis'));
+ const anamnesis={...annualDocumentStatus(anamnesisRow?{...dataOf(anamnesisRow),id:anamnesisRow.id}:null,today),title:anamnesisRow?dataOf(anamnesisRow).title||'Anamnese':'Anamnese'};
+ const consents=[...new Set(procedureKeys||[])].map(procedureKey=>{
+  const rows=docs.filter(row=>dataOf(row).category==='consent'&&(dataOf(row).procedureKeys||[]).includes(procedureKey));
+  const signedRow=latest(rows.filter(row=>dataOf(row).status==='signed'));
+  const awaitingRow=latest(rows.filter(row=>['awaiting-signature','partially-signed'].includes(dataOf(row).status)));
+  const status=annualDocumentStatus(signedRow?{...dataOf(signedRow),id:signedRow.id}:null,today);
+  return {procedureKey,...status,awaitingDocumentId:awaitingRow?.id||null,needsTerm:!awaitingRow&&['missing','unsigned','expired','expiring'].includes(status.state)};
+ });
+ return {anamnesis,consents};
+}
+
 // §12 — termos de consentimento necessários conforme os procedimentos
 // contratados ou previstos; evita duplicados (mesmo modelo, mesmo
-// procedimento, versão já assinada ou aguardando assinatura).
-function suggestConsentTerms({contractedProcedureKeys=[],plannedProcedureKeys=[],templates=[],documents=[]}={}){
+// procedimento, versão vigente ou aguardando assinatura). Termo
+// vencido, vencendo em até 30 dias ou procedimento novo volta a ser
+// sugerido; forceRenew gera termo novo mesmo com termo vigente (usado
+// quando a paciente relata mudança nas condições).
+function suggestConsentTerms({contractedProcedureKeys=[],plannedProcedureKeys=[],templates=[],documents=[],today=null,forceRenew=false}={}){
  const needed=new Set([...(contractedProcedureKeys||[]),...(plannedProcedureKeys||[])]);
- const signed=new Set();
+ const covered=new Set();
  for(const row of documents||[]){
   const doc=row?.data||row;
-  if(doc.category!=='consent'||!['signed','partially-signed','awaiting-signature'].includes(doc.status))continue;
-  for(const key of doc.procedureKeys||[])signed.add(doc.templateId+':'+key);
+  if(doc.category!=='consent')continue;
+  if(['awaiting-signature','partially-signed'].includes(doc.status)){
+   for(const key of doc.procedureKeys||[])covered.add(doc.templateId+':'+key);
+  }else if(doc.status==='signed'&&!forceRenew){
+   const status=annualDocumentStatus(doc,today);
+   if(!today||status.state==='current')for(const key of doc.procedureKeys||[])covered.add(doc.templateId+':'+key);
+  }
  }
  return (templates||[])
   .filter(template=>template.category==='consent'&&template.active!==false)
-  .flatMap(template=>(template.procedureKeys||[]).filter(key=>needed.has(key)&&!signed.has(template.id+':'+key)).map(key=>({templateId:template.id,templateVersion:template.version||null,procedureKey:key,templateName:template.name})));
+  .flatMap(template=>(template.procedureKeys||[]).filter(key=>needed.has(key)&&!covered.has(template.id+':'+key)).map(key=>({templateId:template.id,templateVersion:template.version||null,procedureKey:key,templateName:template.name})));
 }
 
 // §11 — anamnese: respostas preservadas, declarado × complementação
@@ -356,13 +426,16 @@ function validateImageAuthorization(data){
   if(state!==undefined&&!IMAGE_AUTHORIZATION_STATES.includes(state))fail('Confira cada finalidade da autorização de imagem.');
   purposes[id]=state||'pending';
  }
+ if(data.signedOn!==undefined&&data.signedOn!==null&&!day(data.signedOn))fail('Confira a data da assinatura da autorização de imagem.');
+ if(data.expiresOn!==undefined&&data.expiresOn!==null&&!day(data.expiresOn))fail('Confira a validade da autorização de imagem.');
+ if(data.signedOn&&data.expiresOn&&data.expiresOn<data.signedOn)fail('A validade da autorização de imagem deve alcançar a data da assinatura.');
  if(data.revokedOn!==undefined&&data.revokedOn!==null&&!day(data.revokedOn))fail('Confira a data da revogação.');
  optionalText(data,['notes','revokedReason'],2000);
  if(data.documentId!==undefined&&data.documentId!==null&&!uuid(data.documentId))fail('Confira o documento da autorização de imagem.');
  if(data.status!==undefined&&data.status!==null&&!['draft','pending','active','refused','expired','revoked'].includes(data.status))fail('Confira a situação da autorização de imagem.');
  if(data.signedBy!==undefined&&data.signedBy!==null&&!required(data.signedBy,240))fail('Confira quem assinou a autorização de imagem.');
  if(data.audit!==undefined&&!Array.isArray(data.audit))fail('Confira a auditoria da autorização de imagem.');
- return {purposes,version:data.version||1,signedOn:data.signedOn||null,documentId:data.documentId||null,revokedOn:data.revokedOn||null,revokedReason:data.revokedReason||'',notes:data.notes||'',status:data.status||'pending',signedBy:data.signedBy||'',audit:data.audit||[]};
+ return {purposes,version:data.version||1,signedOn:data.signedOn||null,expiresOn:data.expiresOn||null,documentId:data.documentId||null,revokedOn:data.revokedOn||null,revokedReason:data.revokedReason||'',notes:data.notes||'',status:data.status||'pending',signedBy:data.signedBy||'',audit:data.audit||[]};
 }
 
 // Documento emitido (§3, §6–10, §19–21, §23, §25): o corpo é o instantâneo
@@ -377,9 +450,10 @@ function validatePatientDocument(data){
  if(d.templateVersion!==undefined&&d.templateVersion!==null&&(!Number.isInteger(d.templateVersion)||d.templateVersion<1))fail('Confira a versão do modelo.');
  if(d.contractId!==undefined&&d.contractId!==null&&!uuid(d.contractId))fail('Confira o vínculo da contratação.');
  if(d.procedureIds!==undefined&&(!Array.isArray(d.procedureIds)||d.procedureIds.some(id=>!uuid(id))))fail('Confira os procedimentos vinculados.');
+ if(d.procedureKeys!==undefined&&(!Array.isArray(d.procedureKeys)||d.procedureKeys.length>20||d.procedureKeys.some(key=>typeof key!=='string'||!key.trim()||key.length>60)))fail('Confira os procedimentos deste termo de consentimento.');
  if(d.appointmentId!==undefined&&d.appointmentId!==null&&!uuid(d.appointmentId))fail('Confira o agendamento vinculado.');
  if(d.ledgerId!==undefined&&d.ledgerId!==null&&!uuid(d.ledgerId))fail('Confira o parcelamento vinculado.');
- if(d.executionDeadline!==undefined&&d.executionDeadline!==null&&!day(d.executionDeadline))fail('Confira o prazo de execução.');
+ if(d.executionDeadline!==undefined&&d.executionDeadline!==null&&!day(d.executionDeadline))fail('Confira a validade das sessões.');
  if(d.body!==undefined&&!string(d.body,200000))fail('Confira o texto do documento.');
  if(d.fields!==undefined&&!own(d.fields))fail('Confira os campos do documento.');
  if(d.clauses!==undefined){
@@ -431,6 +505,7 @@ function validatePatientDocument(data){
   ...(d.templateId?{templateId:d.templateId}:{}),...(d.templateVersion?{templateVersion:d.templateVersion}:{}),
   ...(d.contractId?{contractId:d.contractId}:{}),
   ...(d.procedureIds?{procedureIds:d.procedureIds}:{}),
+  ...(d.procedureKeys?.length?{procedureKeys:[...new Set(d.procedureKeys.map(key=>key.trim()))]}:{}),
   ...(d.appointmentId?{appointmentId:d.appointmentId}:{}),
   ...(d.ledgerId?{ledgerId:d.ledgerId}:{}),
   ...(d.executionDeadline?{executionDeadline:d.executionDeadline}:{}),
@@ -512,21 +587,29 @@ function documentPendingItems({documents=[],authorizations=[],anamnesis=null,con
  const active=docs.filter(row=>!['cancelled','superseded','archived'].includes(row.data?.status));
  const byCategory=new Map();
  for(const row of active)byCategory.set(row.data.category,(byCategory.get(row.data.category)||[]).concat(row));
- const signedConsent=new Set(active.filter(row=>row.data.category==='consent'&&row.data.status==='signed').flatMap(row=>row.data.procedureKeys||[]));
  const contractedKeys=new Set();
  for(const contract of contracts||[])for(const item of contract.items||[])if(item.procedureKey)contractedKeys.add(item.procedureKey);
  for(const plan of plans||[])for(const item of plan.items||[])if(item.procedureKey)contractedKeys.add(item.procedureKey);
- // Anamnese ausente ou sem revisão recente.
- if(!anamnesis)items.push({kind:'anamnesis',label:'Anamnese ainda não preenchida',detail:'Preencha antes da próxima avaliação.',action:'anamnesis'});
+ const cycle=annualDocumentCycle({documents:docs,procedureKeys:[...contractedKeys],today});
+ const signedConsent=new Set(cycle.consents.filter(row=>['current','expiring'].includes(row.state)).map(row=>row.procedureKey));
+ // Anamnese: ciclo anual — ausente, sem assinatura, vencendo ou vencida.
+ if(!anamnesis)items.push({kind:'anamnesis',label:'Anamnese ainda não preenchida',detail:'Preencha e assine antes da próxima avaliação. A anamnese vale por 1 ano.',action:'anamnesis'});
  else if(anamnesis.data?.status==='awaiting-fill')items.push({kind:'anamnesis',label:'Anamnese aguardando preenchimento',detail:'O link ou o preenchimento presencial ainda não foi concluído.',action:'anamnesis'});
  else if(anamnesis.data?.status==='needs-update')items.push({kind:'anamnesis',label:'Anamnese necessita atualização',detail:'As informações mudaram desde o último preenchimento.',action:'anamnesis'});
+ else if(cycle.anamnesis.state==='expired')items.push({kind:'anamnesis',label:'Anamnese vencida — renovar',detail:`Assinada em ${fmtDay(cycle.anamnesis.signedOn)}, válida até ${fmtDay(cycle.anamnesis.expiresOn)}. Atualize e assine uma nova.`,action:'anamnesis'});
+ else if(cycle.anamnesis.state==='expiring')items.push({kind:'anamnesis',label:'Anamnese vencendo — renovar',detail:`Assinada em ${fmtDay(cycle.anamnesis.signedOn)}, válida até ${fmtDay(cycle.anamnesis.expiresOn)}.`,action:'anamnesis'});
+ else if(cycle.anamnesis.state==='unsigned')items.push({kind:'anamnesis',label:'Anamnese aguardando assinatura',detail:'A anamnese do ciclo anual precisa ser assinada pela paciente.',action:'anamnesis',documentId:anamnesis.id});
  // Contrato sem assinatura.
  for(const row of byCategory.get('contract')||[]){
   if(['awaiting-signature','partially-signed','awaiting-review'].includes(row.data.status))items.push({kind:'contract',label:`Contrato sem assinatura — ${row.data.title}`,detail:'Revise e solicite a assinatura antes do próximo procedimento.',documentId:row.id,action:'sign'});
  }
- // Termos de consentimento necessários e ainda não assinados.
- for(const key of contractedKeys){
-  if(!signedConsent.has(key))items.push({kind:'consent',label:`Termo de consentimento pendente — ${key}`,detail:'Identificado conforme os procedimentos contratados.',action:'consent'});
+ // Termos de consentimento: procedimento novo, termo vencido ou
+ // vencendo em até 30 dias pede termo novo para assinar.
+ for(const row of cycle.consents){
+  if(row.state==='expired')items.push({kind:'consent',label:`Termo vencido — renovar (${row.procedureKey})`,detail:`Assinado em ${fmtDay(row.signedOn)}, válido até ${fmtDay(row.expiresOn)}. Gere e assine um termo novo.`,action:'consent'});
+  else if(row.state==='expiring')items.push({kind:'consent',label:`Termo vencendo — renovar (${row.procedureKey})`,detail:`Assinado em ${fmtDay(row.signedOn)}, válido até ${fmtDay(row.expiresOn)}.`,action:'consent'});
+  else if(row.awaitingDocumentId)items.push({kind:'consent',label:`Termo aguardando assinatura — ${row.procedureKey}`,detail:'O termo novo já foi gerado. Colha a assinatura da paciente antes do procedimento.',action:'consent',documentId:row.awaitingDocumentId});
+  else if(!signedConsent.has(row.procedureKey))items.push({kind:'consent',label:`Termo de consentimento pendente — ${row.procedureKey}`,detail:'Procedimento sem termo vigente assinado. Gere o termo e colha a assinatura.',action:'consent'});
  }
  // Autorização de uso de imagem clínica pendente (a publicitária é opcional).
  const auth=(authorizations||[]).find(row=>!row.archived);
@@ -555,7 +638,7 @@ function checkContractDivergences(document,contract={},ledger=null){
  const currentTotal=contract.total??contract.amount;
  if(currentTotal!==undefined&&currentTotal!==null&&fields.total&&moneyBRL(Number(currentTotal))!==fields.total)divergences.push({field:'total',label:'Valor contratado mudou desde a emissão',current:moneyBRL(Number(currentTotal)),documented:fields.total});
  const currentDeadline=contract.terms?.endOn||contract.endOn||'';
- if(currentDeadline&&document.executionDeadline&&currentDeadline!==document.executionDeadline)divergences.push({field:'executionDeadline',label:'Prazo de execução mudou desde a emissão',current:fmtDay(currentDeadline),documented:fmtDay(document.executionDeadline)});
+ if(currentDeadline&&document.executionDeadline&&currentDeadline!==document.executionDeadline)divergences.push({field:'executionDeadline',label:'Validade das sessões mudou desde a emissão',current:fmtDay(currentDeadline),documented:fmtDay(document.executionDeadline)});
  if(ledger?.data?.installments&&document.fields?.installments&&String(ledger.data.installments)!==String(document.fields.installments).replace(/\D/g,''))divergences.push({field:'installments',label:'Parcelamento mudou desde a emissão',current:String(ledger.data.installments)+' parcelas',documented:document.fields.installments});
  return divergences;
 }
@@ -594,42 +677,574 @@ function validateDocumentAction(action,body){
  fail('Operação de documentos não encontrada.',404);
 }
 
-// §5 — modelos padrão da clínica, fonte única da verdade: os 7 modelos
-// embutidos (contrato, 2 termos, autorização, 2 orientações) + as 3
-// anamneses (geral, capilar e corporal — Geane, 11/12/2026). Ids estáveis
-// para os documentos já gerados continuarem vinculados ao modelo. A
-// lista de modelos salvos (personalizados ou edições dos padrão) vive no
-// repositório de modelos; aqui ficam só os padrões, usados como base.
+// §5 — modelos padrão da clínica, fonte única da verdade. Conjunto
+// harmonizado em 13/12/2026 a partir dos documentos reais da Geane
+// (fichas de anamnese/avaliação, TCLEs, termo de uso de imagem, folhas
+// de cuidados e contrato do Clube Pele em Dia), substituindo as 9
+// minutas anteriores. Os documentos formam um arcabouço único e se
+// referenciam: o contrato geral remete à ficha de anamnese e ao TCLE do
+// procedimento; cada TCLE remete à folha de cuidados correspondente; a
+// cláusula de LGPD é idêntica em todos; o uso de imagem para divulgação
+// fica em termo separado, gratuito. Textos jurídicos são minutas
+// sujeitas a revisão por advogado antes do uso oficial.
+// Ids estáveis para os documentos já gerados continuarem vinculados ao
+// modelo. A lista de modelos salvos (personalizados ou edições dos
+// padrão) vive no repositório de modelos; aqui ficam só os padrões,
+// usados como base.
+const DOC_HEADER='Clínica Geane · EstetikHub';
+const DOC_FOOTER='EstetikHub — Sua clínica, em um só lugar.';
+const DOC_LOGO='EstetikHub';
+const DOC_SIGNATURES=[{role:'patient',label:'Assinatura da paciente'},{role:'professional',label:'Assinatura da profissional'}];
+// Cláusula de LGPD única, idêntica em todos os documentos (Geane,
+// 13/12/2026): dados só com a equipe da clínica, guardados no sistema,
+// prontuário por 5 anos. Minuta para revisão jurídica.
+const DOC_LGPD=`Proteção de dados pessoais (LGPD)
+A clínica coleta e trata dados pessoais e dados de saúde da paciente — cadastro, anamnese, prontuário, fotos clínicas, documentos assinados e dados de pagamento — para atendimento, acompanhamento clínico, cobrança e assinatura eletrônica, com base na execução do contrato e na tutela da saúde. Os dados ficam guardados no sistema da clínica (EstetikHub), com acesso restrito à equipe da clínica, e só são compartilhados quando estritamente necessário ao funcionamento do atendimento, como meios de pagamento e assinatura eletrônica. O prontuário é guardado por 5 (cinco) anos. A paciente pode pedir acesso, correção e, nos limites da lei, exclusão dos seus dados pelo canal de privacidade da clínica: {{clinicEmail}}. Fotos clínicas de prontuário servem ao acompanhamento do tratamento; o uso de imagem para divulgação só acontece com o termo específico de uso de imagem assinado.`;
+// Blocos comuns dos TCLEs — mesma redação em todos os termos.
+// A frase sobre insatisfação subjetiva (Geane, 13/12/2026) é minuta
+// marcada para revisão jurídica antes do uso oficial.
+const DOC_TCLE_RESULTADOS=`Resultados
+Não há garantia de resultado específico. Os resultados variam conforme características individuais, condições de saúde, hábitos de vida e adesão aos cuidados orientados, e podem exigir sessões adicionais conforme avaliação profissional. A percepção estética é subjetiva e individual: a eventual insatisfação subjetiva com o resultado, por si só, não gera direito a reembolso dos procedimentos já realizados. Eventuais intercorrências serão avaliadas e conduzidas conforme o protocolo clínico e as orientações da profissional, incluindo, quando tecnicamente indicado por ela, procedimento corretivo sem custo adicional referente a esse procedimento corretivo, sem que isso represente garantia de resultado diverso.`;
+const DOC_TCLE_EFEITOS_COLABORACAO=`Efeitos esperados, intercorrências e dever de colaboração
+Os efeitos esperados e as sensações desagradáveis transitórias descritos neste termo — como vermelhidão, inchaço, hematomas, sensibilidade, dor ou desconforto temporários, quando previstos para o procedimento — fazem parte da resposta usual do organismo, tendem a regredir no prazo orientado e, por si só, não significam erro profissional nem complicação. Complicações e intercorrências são eventos diferentes do esperado, mais intensos, progressivos ou persistentes, e exigem avaliação da clínica.
+O resultado também depende do dever de colaboração da paciente: seguir as orientações pré e pós-procedimento e a folha de cuidados entregue, comparecer aos retornos agendados, não omitir informações de saúde e comunicar prontamente qualquer adversidade, sintoma diferente, intenso ou persistente pelo canal indicado pela clínica — WhatsApp (31) 99312-6906. A ausência de comunicação e o não comparecimento aos retornos podem dificultar a avaliação e o acompanhamento da evolução.`;
+const DOC_RETORNO_PROGRAMADO=`Retorno programado
+Quando houver retorno programado, ele deve ser agendado, sempre que possível, no dia do procedimento, dentro do prazo indicado para o tratamento. Se a paciente faltar ou não puder comparecer, a clínica oferecerá novos horários dentro do prazo aplicável e registrará as ofertas feitas e as respostas recebidas. Decorrido esse prazo sem comparecimento por motivo da paciente, encerra-se o retorno programado nas condições contratadas. Esse encerramento não afasta o dever de assistência da clínica em intercorrências nem quando houver indicação clínica de avaliação.`;
+const DOC_TCLE_AGENDAMENTO=`Agendamento, reagendamento e faltas
+Remarcações devem ser pedidas com antecedência mínima de 24 (vinte e quatro) horas. A falta sem aviso prévio conta como sessão realizada, conforme o contrato de prestação de serviços. A validade das sessões é a definida na contratação, conforme o procedimento ou plano contratado; o prazo padrão é de 1 (um) ano, contado da contratação, salvo ajuste registrado no contrato. Adiamentos por indicação clínica ou de segurança não prejudicam a paciente.
+
+${DOC_RETORNO_PROGRAMADO}`;
+const DOC_BOTOX_RETORNO=`O retorno do botox deve ser realizado entre 15 e 30 dias após a aplicação; após 30 dias, o retorno não será realizado.`;
+const DOC_TCLE_REEMBOLSO=`Cancelamento e reembolso
+Em caso de cancelamento, as sessões já realizadas são descontadas proporcionalmente e, do valor das sessões não realizadas, são retidos somente o imposto já recolhido e a taxa de cartão/antecipação já incorrida sobre essa parte, quando o pagamento tiver sido no cartão — sem multa percentual. O restante é devolvido em até 30 (trinta) dias após a solicitação formal de cancelamento, preferencialmente pela mesma forma de pagamento. As regras completas estão no contrato de prestação de serviços. A paciente compromete-se a procurar a clínica antes de contestar qualquer cobrança junto à operadora do cartão; valores estornados referentes a sessões já realizadas continuam devidos.`;
+const DOC_TCLE_FECHO=`Declaração e autorização
+Declaro que li e entendi este termo, que todas as minhas dúvidas foram esclarecidas e que as informações prestadas na ficha de anamnese são verdadeiras e completas, sem omissão de doenças, medicamentos, alergias ou condições que possam afetar o procedimento. Estou ciente de que a omissão de informações pode comprometer a segurança e o resultado do tratamento, sendo de minha responsabilidade as consequências decorrentes. Comprometo-me a seguir as orientações pré e pós-procedimento, incluindo a folha de cuidados entregue, comparecer aos retornos agendados e comunicar prontamente qualquer intercorrência. Assim, autorizo a realização do procedimento.
+
+Assinatura eletrônica e foro
+Este termo pode ser assinado eletronicamente pelo EstetikSign, com a mesma validade da assinatura em papel, ficando uma via guardada no prontuário da paciente no sistema da clínica. Fica eleito o foro da comarca de Viçosa/MG para dirimir quaisquer controvérsias, observadas as regras legais aplicáveis à relação de consumo.
+
+Viçosa/MG, ____ de ____________________ de ________.`;
+const tcleBody=(title,opening,sections)=>`Termo de consentimento livre e esclarecido — ${title}
+
+Eu, {{name}}, CPF {{cpf}}, declaro que fui claramente informado(a) sobre o procedimento de ${opening}
+
+${sections}
+
+${DOC_TCLE_EFEITOS_COLABORACAO}
+
+${DOC_TCLE_AGENDAMENTO}
+
+${DOC_TCLE_REEMBOLSO}
+
+${DOC_LGPD}
+
+${DOC_TCLE_FECHO}`;
+// Rodapé único das folhas de cuidados. Número confirmado pela Geane em
+// 13/12/2026.
+const DOC_CUIDADOS_RODAPE=`Canal para adversidades e intercorrências: comunique a clínica imediatamente pelo WhatsApp (31) 99312-6906 se surgir qualquer sintoma diferente, intenso, progressivo ou de maior duração do que o orientado. Não aguarde o retorno programado para relatar uma adversidade.`;
+const cuidadosBody=(title,primeirasHoras,primeirosDias,extra='')=>`${title} — Cuidados pós-procedimento
+
+Estas orientações complementam o termo de consentimento assinado e fazem parte do tratamento. Siga-as conforme orientado pela profissional.
+
+Primeiras horas
+${primeirasHoras}
+
+Primeiros dias
+${primeirosDias}${extra?'\n\n'+extra:''}
+
+${DOC_CUIDADOS_RODAPE}`;
 const DEFAULT_DOCUMENT_TEMPLATES=[
- {id:'tpl-contract',version:1,name:'Contrato de prestação de serviços estéticos',category:'contract',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Contrato de prestação de serviços estéticos\n\nContratante: {{name}} ({{document}}), doravante PACIENTE.\nContratada: {{clinicTradeName}} — {{clinicName}}, doravante CLÍNICA.\n\nServiços contratados: {{contractedItems}}.\nValor total: {{total}}.\nForma de pagamento: {{paymentMethod}}.\nParcelamento: {{installments}} parcelas de {{installmentAmount}}.\nPrazo de execução: até {{executionDeadline}}.\n\nO presente contrato registra os serviços efetivamente contratados nesta etapa. Serviços planejados e não contratados ({{notContractedItems}}) podem ser contratados depois, sem obrigação.',clauses:[{id:'c1',title:'Objeto',text:'Prestação dos serviços estéticos contratados, conforme o planejamento clínico aprovado.',optional:false},{id:'c2',title:'Prazo de execução',text:'Os serviços serão executados dentro do prazo de execução registrado, salvo reagendamento combinado.',optional:false},{id:'c3',title:'Cancelamento',text:'O cancelamento segue as condições combinadas na contratação, com registro por escrito.',optional:false},{id:'c4',title:'Substituição e transferência',text:'A substituição de procedimentos ou a transferência para outra pessoa segue avaliação clínica e registro por escrito.',optional:true},{id:'c5',title:'Obrigações da paciente',text:'Comparecer aos agendamentos, seguir as orientações pré e pós-procedimento e informar alterações de saúde.',optional:false}],questions:[],procedureKeys:[],active:true},
- {id:'tpl-consent-filler',version:1,name:'Termo de consentimento — Preenchimento com ácido hialurônico',category:'consent',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Termo de consentimento informado\n\nEu, {{name}}, declaro que recebi as informações sobre o preenchimento com ácido hialurônico, incluindo benefícios, riscos, cuidados pré e pós-procedimento e alternativas. Autorizo a realização do procedimento conforme o planejamento clínico.',clauses:[{id:'c1',title:'Riscos e cuidados',text:'Inchaço, hematoma e sensibilidade local são comuns e transitórios. Seguir as orientações pós-procedimento reduz os riscos.',optional:false}],questions:[],procedureKeys:['filler'],active:true},
- {id:'tpl-consent-botox',version:1,name:'Termo de consentimento — Botox',category:'consent',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Termo de consentimento informado\n\nEu, {{name}}, declaro que recebi as informações sobre a aplicação de toxina botulínica (Botox), incluindo benefícios, riscos, cuidados pré e pós-procedimento e alternativas. Autorizo a realização do procedimento conforme o planejamento clínico.',clauses:[{id:'c1',title:'Riscos e cuidados',text:'Dor leve no local, hematoma e assimetria temporária são possíveis. O efeito é temporário e a duração varia por pessoa.',optional:false}],questions:[],procedureKeys:['botox'],active:true},
- {id:'tpl-anamnesis-geral',version:1,name:'Anamnese geral',category:'anamnesis',description:'Avaliação inicial da paciente, para qualquer procedimento.',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Anamnese geral da paciente {{name}}.',clauses:[],questions:[
-  {id:'q1',text:'Você tem alguma alergia conhecida (medicamentos, látex, alimentos)?',type:'open',required:true},
-  {id:'q2',text:'Você usa algum medicamento atualmente?',type:'open',required:true},
-  {id:'q3',text:'Já teve alguma intercorrência em procedimentos estéticos anteriores?',type:'yes-no',required:false},
-  {id:'q4',text:'Descreva a intercorrência, se houver.',type:'open',required:false,dependsOn:{questionId:'q3',value:'Sim'}},
-  {id:'q5',text:'Você tem alguma condição de saúde que a clínica deva conhecer (ex.: hipertensão, diabetes, gestação)?',type:'open',required:false},
-  {id:'q6',text:'Você está gestante ou amamentando?',type:'yes-no',required:false}],procedureKeys:[],active:true},
- {id:'tpl-anamnesis-capilar',version:1,name:'Anamnese capilar',category:'anamnesis',description:'Avaliação antes de procedimentos capilares.',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Anamnese capilar da paciente {{name}}.',clauses:[],questions:[
-  {id:'q1',text:'Você já fez algum procedimento capilar antes?',type:'choice',options:['Não','Transplante capilar','Micropigmentação','Química / progressiva','Outro'],required:false},
-  {id:'q2',text:'Como você descreve seu couro cabeludo hoje?',type:'choice',options:['Normal','Oleoso','Seco','Sensível','Com descamação'],required:true},
-  {id:'q3',text:'Você percebe queda de cabelo?',type:'yes-no',required:true},
-  {id:'q4',text:'Há quanto tempo percebe a queda?',type:'choice',options:['Menos de 3 meses','De 3 a 6 meses','De 6 meses a 1 ano','Mais de 1 ano'],required:false,dependsOn:{questionId:'q3',value:'Sim'}},
-  {id:'q5',text:'Você usa algum produto ou medicamento para o cabelo ou couro cabeludo? Qual?',type:'open',required:false},
-  {id:'q6',text:'Você tem alguma alergia a produtos capilares (tintura, shampoo, cosméticos)?',type:'open',required:true},
-  {id:'q7',text:'Você está gestante ou amamentando?',type:'yes-no',required:false}],procedureKeys:[],active:true},
- {id:'tpl-anamnesis-corporal',version:1,name:'Anamnese corporal',category:'anamnesis',description:'Avaliação antes de procedimentos corporais.',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Anamnese corporal da paciente {{name}}.',clauses:[],questions:[
-  {id:'q1',text:'Você tem alguma alergia conhecida (medicamentos, látex, alimentos)?',type:'open',required:true},
-  {id:'q2',text:'Você usa algum medicamento atualmente?',type:'open',required:true},
-  {id:'q3',text:'Você já fez algum procedimento corporal antes?',type:'choice',options:['Não','Lipo enzimática','Drenagem linfática','Massagem modeladora','Outro'],required:false},
-  {id:'q4',text:'Qual região do corpo você quer tratar?',type:'multi',options:['Abdômen','Flancos','Costas','Braços','Pernas','Glúteos'],required:true},
-  {id:'q5',text:'Você tem alguma condição de saúde que a clínica deva conhecer (ex.: hipertensão, diabetes, gestação)?',type:'open',required:false},
-  {id:'q6',text:'Você está gestante ou amamentando?',type:'yes-no',required:false},
-  {id:'q7',text:'Você pratica atividade física?',type:'choice',options:['Não','1 a 2 vezes por semana','3 vezes ou mais por semana'],required:false}],procedureKeys:[],active:true},
- {id:'tpl-image-authorization',version:1,name:'Autorização de uso de imagem',category:'image-authorization',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Autorização de uso de imagem\n\nEu, {{name}}, autorizo o uso da minha imagem conforme as finalidades registradas nesta autorização, podendo revogá-la a qualquer momento.',clauses:[],questions:[],procedureKeys:[],active:true},
- {id:'tpl-pre-guidance-botox',version:1,name:'Orientações pré-procedimento — Botox',category:'pre-guidance',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Orientações pré-procedimento — Botox\n\nEvite anti-inflamatórios e álcool nas 24 horas anteriores. Informe o uso de medicamentos. Chegue com a pele limpa, sem maquiagem na região.',clauses:[],questions:[],procedureKeys:[],active:true},
- {id:'tpl-post-guidance-botox',version:1,name:'Orientações pós-procedimento — Botox',category:'post-guidance',description:'',header:'Clínica Geane · EstetikHub',footer:'EstetikHub — Sua clínica, em um só lugar.',logoText:'EstetikHub',body:'Orientações pós-procedimento — Botox\n\nNão deite nas 4 horas seguintes. Evite massagem na região por 24 horas. Atividade física leve após 24 horas.',clauses:[],questions:[],procedureKeys:[],active:true},
+ // ── Anamneses e avaliações ──────────────────────────────────────────
+ {id:'tpl-anamnesis-geral',version:2,name:'Ficha de anamnese (geral)',category:'anamnesis',description:'Avaliação inicial da paciente, para qualquer procedimento. Preenchida pela paciente e conferida na avaliação.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Ficha de anamnese — {{name}}
+
+Preencha todas as informações abaixo com atenção. Suas respostas são fundamentais para garantir a segurança e a eficácia do tratamento. Os dados pessoais (nome, data de nascimento, CPF, contato e endereço) são os do cadastro da paciente no sistema da clínica.
+
+Declaração de veracidade
+Com a assinatura deste documento, comprometo-me com a veracidade das respostas apresentadas, isentando o estabelecimento por quaisquer infortúnios decorrentes de informações equivocadas ou omitidas. Declaro não ter omitido doenças, medicamentos, alergias ou condições que possam afetar os procedimentos.
+
+${DOC_LGPD}
+
+Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
+  {id:'queixa-principal',text:'Queixa principal — o que mais incomoda você hoje?',type:'open',required:true},
+  {id:'procedimento-anterior',text:'Já fez procedimento estético?',type:'yes-no',required:true},
+  {id:'procedimento-anterior-qual',text:'Qual procedimento já fez?',type:'open',required:false,dependsOn:{questionId:'procedimento-anterior',value:'Sim'}},
+  {id:'ultimo-procedimento-data',text:'Data do último procedimento',type:'date',required:false,dependsOn:{questionId:'procedimento-anterior',value:'Sim'}},
+  {id:'peso',text:'Ganha ou perde peso com facilidade?',type:'open',required:false},
+  {id:'antecedentes-cirurgicos',text:'Possui antecedentes cirúrgicos?',type:'yes-no',required:false},
+  {id:'antecedentes-cirurgicos-qual',text:'Quais cirurgias já fez?',type:'open',required:false,dependsOn:{questionId:'antecedentes-cirurgicos',value:'Sim'}},
+  {id:'antecedentes-alergicos',text:'Possui antecedentes alérgicos?',type:'yes-no',required:true},
+  {id:'alergias-medicamentos',text:'Alergias a medicamentos — quais?',type:'open',required:false,dependsOn:{questionId:'antecedentes-alergicos',value:'Sim'}},
+  {id:'alergias-outras',text:'Outras alergias (látex, alimentos, cosméticos) — quais?',type:'open',required:false,dependsOn:{questionId:'antecedentes-alergicos',value:'Sim'}},
+  {id:'antecedentes-oncologicos',text:'Possui antecedentes oncológicos?',type:'yes-no',required:false},
+  {id:'antecedentes-oncologicos-qual',text:'Qual antecedente oncológico?',type:'open',required:false,dependsOn:{questionId:'antecedentes-oncologicos',value:'Sim'}},
+  {id:'doenca-atual',text:'Possui alguma doença atual?',type:'yes-no',required:true},
+  {id:'doenca-atual-qual',text:'Quais doenças atuais?',type:'open',required:false,dependsOn:{questionId:'doenca-atual',value:'Sim'}},
+  {id:'historico-familiar',text:'Possui histórico de doenças na família?',type:'yes-no',required:false},
+  {id:'historico-familiar-qual',text:'Quais doenças na família?',type:'open',required:false,dependsOn:{questionId:'historico-familiar',value:'Sim'}},
+  {id:'condicoes-saude',text:'Condições de saúde — marque as que você possui',type:'multi',options:['Diabetes','Endócrino','Hipertensão','Cardíaco','Circulatório','Rinite/Sinusite','Dor de cabeça','Câncer','Herpes','Problema renal','Hipotireoidismo','Hipertireoidismo','Doença autoimune','Alergia','Hepatite','HIV/AIDS','Epilepsia','Asma','Alergia a anestésico','Uso de Roacutan (isotretinoína)','Uso de anticoagulante','Gravidez','Amamentando'],required:false},
+  {id:'condicoes-outra',text:'Outra doença ou condição de saúde',type:'open',required:false},
+  {id:'medicamento-uso',text:'Faz uso de algum medicamento?',type:'yes-no',required:true},
+  {id:'medicamentos-em-uso',text:'Medicamentos em uso — quais?',type:'open',required:false,dependsOn:{questionId:'medicamento-uso',value:'Sim'}},
+  {id:'queloides',text:'Possui propensão a desenvolver quelóides?',type:'yes-no',required:false},
+  {id:'atividade-fisica',text:'Pratica atividade física?',type:'yes-no',required:false},
+  {id:'atividade-fisica-frequencia',text:'Com qual frequência pratica atividade física?',type:'open',required:false,dependsOn:{questionId:'atividade-fisica',value:'Sim'}},
+  {id:'fumante',text:'É fumante?',type:'yes-no',required:false},
+  {id:'alcool',text:'Consome bebida alcoólica?',type:'yes-no',required:false},
+  {id:'sono',text:'Sono regular?',type:'yes-no',required:false},
+  {id:'sono-horas',text:'Quantas horas de sono por noite?',type:'open',required:false},
+  {id:'agua',text:'Ingere quantos litros de água por dia?',type:'number',required:false},
+  {id:'protetor-solar',text:'Usa protetor solar diariamente?',type:'yes-no',required:false},
+  {id:'vacina',text:'Tomou vacina recentemente?',type:'yes-no',required:false},
+  {id:'observacoes',text:'Observações',type:'open',required:false},
+ ],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-anamnesis-capilar',version:2,name:'Ficha de tricologia (capilar)',category:'anamnesis',description:'Avaliação capilar: história da queda, hábitos, exame físico, tricoscopia e conclusão.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Ficha de tricologia — {{name}}
+
+Paciente e data são os do atendimento registrado no sistema da clínica. A história (queda, afinamento, inflamação, hábitos e alimentação) é respondida pela paciente; exame físico, tricoscopia e conclusão são preenchidos pela profissional.
+
+${DOC_LGPD}
+
+Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
+  {id:'queda',text:'Queda acentuada',type:'choice',options:['Presente','Ausente'],required:false},
+  {id:'queda-tempo',text:'Queda acentuada — há quanto tempo?',type:'open',required:false},
+  {id:'queda-periodos',text:'Queda acentuada — tiveram períodos em que a queda cessou e depois voltou?',type:'choice',options:['Sim','Não','Não notou'],required:false},
+  {id:'queda-fios-novos',text:'Queda acentuada — nota presença de fios novos?',type:'yes-no',required:false},
+  {id:'queda-volume',text:'Queda acentuada — houve perda de volume?',type:'yes-no',required:false},
+  {id:'queda-pelos',text:'Queda acentuada — há perda de pelos em outras partes do corpo?',type:'choice',options:['Sim','Não','Não notou'],required:false},
+  {id:'queda-evento',text:'Queda acentuada — houve algum evento marcante que antecedeu a queda?',type:'open',required:false},
+  {id:'afinamento',text:'Afinamento da haste',type:'choice',options:['Presente','Ausente'],required:false},
+  {id:'afinamento-tempo',text:'Afinamento da haste — há quanto tempo?',type:'open',required:false},
+  {id:'calvicie-familia',text:'Afinamento da haste — casos de calvície na família?',type:'yes-no',required:false},
+  {id:'calvicie-parentesco',text:'Afinamento da haste — qual parentesco?',type:'open',required:false,dependsOn:{questionId:'calvicie-familia',value:'Sim'}},
+  {id:'inflamacao',text:'Inflamação — marque o que sente',type:'multi',options:['Coceira','Dor','Ardência, queimação','Falta de sensibilidade','Sensibilidade exacerbada','Presença de caspa/descamação'],required:false},
+  {id:'tipo-cabelo',text:'Tipo de cabelo e couro cabeludo',type:'choice',options:['Oleoso em 24h','Oleoso em 48h ou mais','Seco'],required:false},
+  {id:'lavagem-frequencia',text:'Frequência de lavagem',type:'open',required:false},
+  {id:'diagnostico-previo',text:'Diagnóstico prévio?',type:'yes-no',required:false},
+  {id:'diagnostico-previo-qual',text:'Qual diagnóstico prévio?',type:'open',required:false,dependsOn:{questionId:'diagnostico-previo',value:'Sim'}},
+  {id:'tratamento-previo',text:'Tratamento prévio?',type:'yes-no',required:false},
+  {id:'tratamento-previo-qual',text:'Qual tratamento prévio?',type:'open',required:false,dependsOn:{questionId:'tratamento-previo',value:'Sim'}},
+  {id:'tratamento-orientado',text:'O tratamento realizado foi orientado por um profissional?',type:'yes-no',required:false},
+  {id:'tratamento-resultados',text:'Obteve resultados com o tratamento prévio?',type:'yes-no',required:false},
+  {id:'calor-frequencia',text:'Uso de secador/chapinha/modelador de cachos — com qual frequência?',type:'open',required:false},
+  {id:'alisamentos',text:'Faz alisamentos químicos?',type:'yes-no',required:false},
+  {id:'alisamentos-qual',text:'Qual alisamento químico e com qual frequência?',type:'open',required:false,dependsOn:{questionId:'alisamentos',value:'Sim'}},
+  {id:'cosmeticos',text:'Quais cosméticos usa no cabelo?',type:'open',required:false},
+  {id:'penteados-tracao',text:'Usa penteados que causam tração?',type:'yes-no',required:false},
+  {id:'tracao-dor',text:'Sente dor decorrente dessa tração?',type:'yes-no',required:false,dependsOn:{questionId:'penteados-tracao',value:'Sim'}},
+  {id:'transplante',text:'Fez transplante capilar?',type:'yes-no',required:false},
+  {id:'alimentacao',text:'Alimentação — café da manhã, almoço, jantar e lanches ao longo do dia',type:'open',required:false},
+  {id:'proteinas',text:'Ingestão de proteínas',type:'choice',options:['Ok','Deficiente'],required:false},
+  {id:'micronutrientes',text:'Ingestão de micronutrientes',type:'choice',options:['Ok','Deficiente'],required:false},
+  {id:'pull-test',text:'Exame físico — pull test',type:'open',required:false},
+  {id:'card-test',text:'Exame físico — card test',type:'open',required:false},
+  {id:'tug-test',text:'Exame físico — tug test',type:'open',required:false},
+  {id:'wash-test',text:'Exame físico — wash test',type:'open',required:false},
+  {id:'tricoscopia-haste',text:'Tricoscopia — anomalias/fragilidades da haste',type:'choice',options:['Ausente','Presente'],required:false},
+  {id:'tricoscopia-ostios',text:'Tricoscopia — óstios foliculares',type:'multi',options:['Normal','Preto','Branco','Amarelo','Vermelho','Cinza/azulado'],required:false},
+  {id:'tricoscopia-epiderme',text:'Tricoscopia — epiderme peri/interfolicular',type:'multi',options:['Normal','Descamação ausente','Descamação difusa','Descamação localizada','Descamação perifolicular','Cor castanha','Cor rosa','Cor vermelha','Cor branca','Cor amarela','Cor azul/violáceo'],required:false},
+  {id:'conclusao',text:'Conclusão',type:'open',required:false},
+ ],procedureKeys:['hair'],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-anamnesis-corporal',version:2,name:'Avaliação corporal',category:'anamnesis',description:'Classificação corporal e medidas (dobras, perimetria e IMC), preenchida pela profissional a cada medição.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Avaliação corporal — {{name}}
+
+Paciente e data são os do atendimento registrado no sistema da clínica. Cada medição é um registro datado, para acompanhar a evolução ao longo do tratamento.
+
+${DOC_LGPD}
+
+Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
+  {id:'padrao',text:'Padrão',type:'choice',options:['Ectomorfo','Mesomorfo','Endomorfo'],required:false},
+  {id:'distribuicao-gordura',text:'Distribuição de gordura',type:'choice',options:['Ginoide','Androide','Triângulo'],required:false},
+  {id:'biotipo',text:'Biótipo',type:'choice',options:['Ampulheta','Triângulo invertido','Ampulheta inferior ou superior','Retângulo','Colher'],required:false},
+  {id:'alteracoes-dermicas',text:'Alterações dérmicas — marque as presentes',type:'multi',options:['Flacidez tissular','Edema','Hematomas','Fibrose','Cicatrizes','Flacidez muscular','Estrias alba','Estrias rubra','Retrações da pele'],required:false},
+  {id:'celulite-estagio',text:'Celulite — estágio da lesão',type:'choice',options:['Grau I','Grau II','Grau III','Grau IV'],required:false},
+  {id:'consistencia-pele',text:'Consistência da pele',type:'choice',options:['Fibrosa','Flácida','Edematosa','Lipedema'],required:false},
+  {id:'flacidez-corporal',text:'Flacidez corporal',type:'choice',options:['Grau I','Grau II','Grau III','Grau IV'],required:false},
+  {id:'dobra-axilar',text:'Dobras cutâneas — axilar (mm)',type:'number',required:false},
+  {id:'dobra-peitoral',text:'Dobras cutâneas — peitoral (mm)',type:'number',required:false},
+  {id:'dobra-subescapular',text:'Dobras cutâneas — subescapular (mm)',type:'number',required:false},
+  {id:'dobra-tricipital',text:'Dobras cutâneas — tricipital (mm)',type:'number',required:false},
+  {id:'dobra-abdominal',text:'Dobras cutâneas — abdominal (mm)',type:'number',required:false},
+  {id:'dobra-iliaca',text:'Dobras cutâneas — ilíaca (mm)',type:'number',required:false},
+  {id:'dobra-coxa',text:'Dobras cutâneas — coxa anterior (mm)',type:'number',required:false},
+  {id:'dobra-panturrilha',text:'Dobras cutâneas — panturrilha medial (mm)',type:'number',required:false},
+  {id:'perimetria-braco',text:'Perimetria — braço (cm)',type:'number',required:false},
+  {id:'perimetria-antebraco',text:'Perimetria — antebraço (cm)',type:'number',required:false},
+  {id:'perimetria-punho',text:'Perimetria — punho (cm)',type:'number',required:false},
+  {id:'perimetria-torax',text:'Perimetria — tórax (cm)',type:'number',required:false},
+  {id:'perimetria-cintura',text:'Perimetria — cintura (cm)',type:'number',required:false},
+  {id:'perimetria-abdome',text:'Perimetria — abdome (cm)',type:'number',required:false},
+  {id:'perimetria-quadril',text:'Perimetria — quadril (cm)',type:'number',required:false},
+  {id:'perimetria-coxa',text:'Perimetria — porção superior da coxa (cm)',type:'number',required:false},
+  {id:'perimetria-panturrilha',text:'Perimetria — panturrilha (cm)',type:'number',required:false},
+  {id:'perimetria-tornozelo',text:'Perimetria — tornozelo (cm)',type:'number',required:false},
+  {id:'peso',text:'Peso (kg)',type:'number',required:false},
+  {id:'altura',text:'Altura (m)',type:'number',required:false},
+  {id:'massa-magra',text:'% massa magra',type:'number',required:false},
+  {id:'gordura',text:'% gordura',type:'number',required:false},
+  {id:'observacoes',text:'Observações',type:'open',required:false},
+ ],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-anamnesis-pele',version:1,name:'Avaliação da pele',category:'anamnesis',description:'Avaliação da pele (acne, rugas, fototipo e demais itens), preenchida pela profissional.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Avaliação da pele — {{name}}
+
+Paciente e data são os do atendimento registrado no sistema da clínica.
+
+${DOC_LGPD}
+
+Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
+  {id:'acne',text:'Acne — grau',type:'choice',options:['Grau I — comedogênica ou não inflamatória','Grau II — papulopustulosa','Grau III — nódulo-cística','Grau IV — conglobata','Grau V — fulminans'],required:false},
+  {id:'rugas',text:'Rugas',type:'choice',options:['Tipo I — discreta','Tipo II — moderada','Tipo III — avançada','Tipo IV — grave'],required:false},
+  {id:'rosacea',text:'Rosácea',type:'yes-no',required:false},
+  {id:'flacidez',text:'Flacidez',type:'yes-no',required:false},
+  {id:'oleosidade',text:'Oleosidade',type:'choice',options:['Alípica','Lipídica','Normal','Seborreica'],required:false},
+  {id:'espessura',text:'Espessura da pele',type:'choice',options:['Espessa','Fina','Muito fina'],required:false},
+  {id:'fototipo',text:'Fototipo',type:'choice',options:['1','2','3','4','5','6'],required:false},
+  {id:'hidratacao',text:'Hidratação',type:'choice',options:['Desidratada','Normal'],required:false},
+  {id:'sequelas',text:'Sequelas — marque as presentes',type:'multi',options:['Atrofia','Cicatriz'],required:false},
+  {id:'manchas',text:'Manchas',type:'yes-no',required:false},
+  {id:'observacoes',text:'Observações',type:'open',required:false},
+ ],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
+ // ── Termos de consentimento (TCLE) ──────────────────────────────────
+ {id:'tpl-consent-botox',version:3,name:'TCLE — Toxina botulínica',category:'consent',description:'Consentimento para aplicação de toxina botulínica.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:tcleBody('Toxina botulínica','toxina botulínica A, que consiste na aplicação de toxina botulínica A para controlar e corrigir o aparecimento de rugas pelo rosto e também proporcionar efeito lifting sem cirurgia. Os efeitos iniciais são observados em aproximadamente 1 a 3 dias depois de aplicado e os resultados serão vistos em até 15 dias. O retorno do botox deve ser realizado entre 15 e 30 dias após a aplicação; após 30 dias, o retorno não será realizado. A duração total dos efeitos da toxina é, em média, de 4 a 6 meses. Durante a avaliação feita pela profissional, o procedimento foi explicado e foram retiradas todas as minhas dúvidas a respeito dele.',`Contraindicações e informações que devo declarar
+Mesmo com objetivos estéticos, a aplicação de toxina botulínica é um procedimento invasivo e, como tal, tem indicações e contraindicações que me foram apresentadas e verificadas pela profissional, em consulta prévia, na qual declaro não ter omitido nenhuma informação sobre meu estado de saúde, doenças prévias, cicatrização hipertrófica, gravidez, amamentação, idade, cirurgias anteriores, uso de medicações, implantes ou próteses, realização de outros tratamentos e alergias. Declaro não estar grávida ou amamentando. Um dia antes e um dia depois da aplicação, não deve ser ingerido nenhum medicamento com ação de relaxante muscular. Quem está em tratamento com antibióticos do tipo espectinomicina ou aminoglicosídeos, possui enfermidades neuromusculares ou infecção/sinais de inflamação nos locais de aplicação não deve ser submetido à aplicação de toxina botulínica.
+
+Riscos, intercorrências e complicações possíveis
+O tratamento é passível de reações adversas, usualmente observadas na primeira semana após a injeção e passageiras. Podem estar relacionadas ao princípio ativo, à aplicação ou a ambos. Como esperado em qualquer procedimento injetável, podem ocorrer dor no local de aplicação, inflamação, parestesia, hipoestesia, sensibilidade anormal à compressão, intumescimento/edema, eritema, infecção localizada, hemorragia e/ou ardor, cefaleia, ptose palpebral, náusea, tensão na pele, fraqueza muscular, dor facial e prurido no local da injeção. Após a aplicação, ou enquanto houver hematomas, a exposição da região ao sol poderá manchar a pele; é necessário aplicar filtro solar a partir do FPS 30, de 3 em 3 horas, enquanto houver hematomas. A exposição da área ao calor ou à pressão pontual pode interferir nas características e na distribuição do medicamento recém-aplicado e, consequentemente, no seu efeito. Compreendo que essas ocorrências, quando decorrentes do descumprimento das orientações, são de minha responsabilidade.
+
+Cuidados e deveres da paciente
+A elaboração do plano de tratamento depende e varia com os objetivos e as características individuais de cada paciente. Faz parte do plano que a paciente compareça às sessões e retornos, siga as orientações e precauções da folha de cuidados pós-procedimento entregue e comunique prontamente qualquer intercorrência.
+
+${DOC_TCLE_RESULTADOS}`),clauses:[],questions:[],procedureKeys:['botox'],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-consent-filler',version:3,name:'TCLE — Preenchimento com ácido hialurônico',category:'consent',description:'Consentimento para preenchimento e revolumização com ácido hialurônico injetável.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:tcleBody('Preenchimento e revolumização com ácido hialurônico injetável','preenchimento e revolumização com ácido hialurônico injetável. O ácido hialurônico é encontrado em todos os seres humanos, animais e em plantas. Os produtos utilizados para harmonizar o volume facial, ou preencher sulcos, são resultantes de fermentação biológica, sendo altamente purificados e hipoalergênicos. São indicados para melhorar a hidratação da pele, preencher sulcos faciais e readequar volumes faciais. O produto é injetado por meio de seringa e agulha estéreis, em profundidade adequada, aumentando o turgor da pele e/ou o volume da face. O gel contendo o ácido hialurônico é transparente e vem já envasado na seringa, em blister, próprio para uso. O produto é aplicado diretamente no local desejado, após assepsia.',`Contraindicações e informações que devo declarar
+É de extrema importância que os seguintes fatores sejam informados antes da realização do procedimento: uso de medicamentos com ácido acetilsalicílico (como AAS, aspirina e similares); histórico de preenchimentos anteriores, especialmente com PMMA (polimetilmetacrilato); tratamentos prévios ou em andamento para tromboses, varizes ou outras alterações vasculares. Declaro que a ficha de anamnese foi devidamente preenchida, não tendo omitido ou suprimido qualquer dado quanto a doença preexistente de meu conhecimento.
+
+Riscos, intercorrências e complicações possíveis
+Como todo procedimento injetável, é possível que ocorram efeitos adversos leves e temporários, tais como equimoses (manchas roxas) nos pontos de aplicação e edemas (inchaço) de pequena intensidade. Esses efeitos são comuns, geralmente não causam desconforto significativo e tendem a desaparecer espontaneamente dentro de alguns dias. Embora pouco frequentes, é possível a ocorrência de reações adversas após o procedimento, como vermelhidão, edema localizado e, em alguns casos, edema persistente na região tratada. Uma condição específica, denominada ETIP (Edema Tardio Intermitente Persistente), pode ocorrer: trata-se de um inchaço que surge e desaparece de forma cíclica, podendo se manifestar semanas ou meses após a aplicação. O ETIP está frequentemente associado a processos infecciosos sistêmicos, como gripes, resfriados, infecções urinárias ou bacterianas em geral, que ativam o sistema imunológico e podem desencadear uma resposta inflamatória na região onde foi aplicado o preenchedor. Essa condição requer acompanhamento profissional, podendo demandar condutas específicas como uso de anti-inflamatórios, drenagens ou, eventualmente, hialuronidase. Em casos raros, pode haver obstrução de vasos sanguíneos por compressão ou embolização, o que configura uma situação de emergência. Os sinais clínicos podem incluir dor intensa, mudança na coloração da pele (palidez ou arroxeamento), aspecto marmorizado e redução da temperatura local. Nesses casos, é indicada a aplicação imediata de hialuronidase para dissolução do ácido hialurônico e liberação da área afetada, com o objetivo de restaurar o fluxo sanguíneo e evitar complicações graves, como necrose tecidual. Comprometo-me a comunicar imediatamente a clínica diante de qualquer um desses sinais.
+
+Cuidados e deveres da paciente
+Não massagear os locais de aplicação; o uso de protetor solar é recomendado; não se deitar sobre a área tratada por 12 horas. Comprometo-me a seguir rigorosamente todos os cuidados prescritos e a folha de cuidados pós-procedimento entregue, especialmente evitando me expor ao sol e às radiações ultravioletas em geral, e a comparecer aos retornos agendados.
+
+${DOC_TCLE_RESULTADOS}
+Reconheço ainda que o sucesso do procedimento depende tanto da técnica aplicada quanto do meu comprometimento com os cuidados indicados no pós-atendimento.`),clauses:[],questions:[],procedureKeys:['filler'],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-consent-biostimulator',version:2,name:'TCLE — Bioestimulador de colágeno',category:'consent',description:'Consentimento para bioestimuladores de colágeno.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:tcleBody('Bioestimuladores de colágeno','bioestimulador de colágeno. Declaro que o procedimento, seus objetivos e benefícios me foram totalmente explicados pela profissional, não havendo da minha parte qualquer dúvida ou ponto que não tenha sido explicado para meu conhecimento e satisfação, e expresso minha concordância e espontânea vontade em submeter-me ao referido tratamento. Declaro ter entendido a natureza e as consequências da aplicação do produto, bem como atesto que os pontos abaixo descritos me foram detalhadamente explicados: 1) o bioestimulador de colágeno (substância bioestimuladora, biodegradável) é utilizado para melhoria da flacidez e correção volumétrica da área tratada; 2) o produto será injetado diretamente na região a ser tratada, e a bioestimulação é realizada por meio de pequenas aplicações que introduzem a substância no local, forçando o próprio organismo a aumentar a produção de colágeno; 3) a massagem pós-procedimento é parte do tratamento e deve ser realizada conforme a folha de cuidados entregue: massagear a área por 5 dias, 5 vezes ao dia, durante 5 minutos; 4) a duração dos resultados é variável, e o efeito ficará mais evidente após algum tempo do tratamento, dependendo das características individuais de cada paciente, de cada metabolismo e das áreas tratadas.',`Contraindicações e informações que devo declarar
+Pessoas com alergia conhecida à hidroxiapatita de cálcio, policaprolactona ou ácido poli-L-láctico e com suscetibilidade a queloides e cicatrizes hipertróficas não podem ser submetidas a esse procedimento com os ativos poli-L-láctico e hidroxiapatita de cálcio. Também não devem ser submetidas a esse procedimento gestantes, mulheres em fase de amamentação e portadores de doença autoimune. O uso de substâncias à base de ácido acetilsalicílico (AAS, aspirina, Sonrisal e outros), vitamina E (em dose maior que 400 mg/dia) e ginkgo biloba pode favorecer a formação de pequenos hematomas no local da aplicação, e deve ser informado antes do procedimento.
+
+Riscos, intercorrências e complicações possíveis
+As reações adversas possíveis, logo após a aplicação, são sensações de incômodo, dor, peso, inchaço, hematoma (manchas roxas) e vermelhidão local, em geral transitórias e reversíveis. Pequenos hematomas podem aparecer e desaparecer em aproximadamente uma semana. Complicações não imediatas e raras são formação de granulomas (pequenos nódulos no local das aplicações, com ou sem inflamação associada), reações alérgicas, alteração na coloração nos locais e, muito raramente, distúrbios do sistema imunológico (hipersensibilidade, angioedema) e necrose no tecido (decomposição do tecido).
+
+Cuidados e deveres da paciente
+A elaboração do plano de tratamento depende e varia dos objetivos e das características individuais de cada paciente. Faz parte do plano que a paciente compareça às sessões e retornos, realize a massagem pós-procedimento conforme orientado (5 dias, 5 vezes ao dia, durante 5 minutos), siga as orientações e precauções da folha de cuidados entregue e comunique prontamente qualquer intercorrência.
+
+${DOC_TCLE_RESULTADOS}`),clauses:[],questions:[],procedureKeys:['biostimulator'],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-consent-microneedling',version:2,name:'TCLE — Microagulhamento',category:'consent',description:'Consentimento para microagulhamento (terapia de indução de colágeno).',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:tcleBody('Microagulhamento','microagulhamento — terapia de indução de colágeno: técnica realizada por meio de múltiplas perfurações na pele com a finalidade de gerar microlesões cutâneas e, consequentemente, induzir produção de colágeno.',`Contraindicações e informações que devo declarar
+Mesmo com objetivos estéticos, o microagulhamento tem indicações e contraindicações que me foram apresentadas e verificadas pela profissional, em consulta prévia, na qual declaro não ter omitido nenhuma informação sobre meu estado de saúde, doenças prévias, cicatrização hipertrófica e/ou queloides, gravidez, amamentação, idade, cirurgias anteriores, uso de medicamentos, doenças infectocontagiosas, implantes ou próteses no local a ser realizado o procedimento, presença de lesões cancerígenas, psoríase, herpes, doenças autoimunes, realização de outros tratamentos e alergias. Declaro não estar grávida ou amamentando. Caso esteja em tratamento para discrasias sanguíneas (quando o sangue não coagula de forma adequada) e/ou em uso frequente de AAS (ácido acetilsalicílico), Marevan, Xarelto, Eliquis ou qualquer outro medicamento que cause alteração da cascata de coagulação, o procedimento não poderá ser realizado.
+
+Riscos, intercorrências e complicações possíveis
+O tratamento é passível de reações adversas, tais como desconforto, inchaço e vermelhidão local. Pode-se notar o aparecimento de vermelhidão, inchaço e coceira no local, reação do organismo decorrente do trauma de qualquer microperfuração, que regride nas primeiras horas ou em poucos dias, sem necessidade de tratamento específico. Durante o período de recuperação da pele, a exposição ao sol pode manchar a pele, como ocorre com qualquer lesão em recuperação exposta ao sol; é necessária a aplicação de filtro solar maior ou igual a FPS 30, de 3 em 3 horas, a partir de 24 horas após o procedimento. A exposição da área ao calor ou a ativos ácidos pode interferir no progresso de cicatrização e, consequentemente, no efeito esperado. Nos primeiros dias ou na primeira semana após o procedimento, poderá haver mudança mais considerável na coloração da área do procedimento, devido ao processo de cicatrização.
+
+Cuidados e deveres da paciente
+Assumo a responsabilidade pelos cuidados pós-microagulhamento, pois afirmo que recebi as instruções necessárias, comprometendo-me a segui-las corretamente, incluindo a folha de cuidados entregue. As principais recomendações são: 1) não lavar o local por pelo menos 4 horas e evitar atritos com a pele; 2) suspender qualquer cosmético que contenha ácidos em sua formulação por 15 dias, ou conforme orientação da Dra. Geane; 3) seguir as recomendações de home care; 4) evitar exposição solar e contato com vapores quentes; 5) não massagear ou manipular o local imediatamente após o procedimento. Caso surja qualquer intercorrência neste período, deverei entrar em contato com a profissional que realizou o procedimento e comparecer aos retornos agendados.
+
+${DOC_TCLE_RESULTADOS}
+O resultado será observado em dias ou semanas, dependendo das condições da minha pele, e o bom resultado fica condicionado à boa aderência da minha pele a fatores correlatos e aos cuidados pós-procedimento que realizarei conforme orientação.
+
+Área(s) tratada(s): _______________________________________________`),clauses:[],questions:[],procedureKeys:['microneedling'],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-consent-peeling',version:2,name:'TCLE — Peeling químico',category:'consent',description:'Consentimento para peeling químico.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:tcleBody('Peeling químico','peeling químico. Peeling é um termo que deriva do verbo "to peel", que em inglês significa descascar. Quando o agente indutor desta esfoliação é químico, damos o nome de peeling químico: técnica utilizada para melhorar a aparência da pele, na qual uma solução química é aplicada sobre a pele promovendo a descamação de suas camadas externas e estimulando sua renovação. É indicado para tratamento de várias alterações na pele, tais como acne ou cicatrizes de acne, manchas senis, rugas, sardas, pigmentação irregular da pele, pele áspera e descamativa, cicatrizes e pele danificada pelo sol (fotoenvelhecimento). Os peelings podem ser aplicados na face, mãos, colo, pescoço, braços, glúteos, pernas e abdômen. Antes do tratamento, pode ser necessário o preparo da pele com uso de produtos recomendados pela profissional, interrompido no momento oportuno. O peeling é realizado em consultório com ácidos em maiores concentrações, que podem ser utilizados individualmente ou em conjunto com outros ácidos. A profissional estabelecerá qual o peeling é mais adequado e o número de sessões necessárias.',`Contraindicações e informações que devo declarar
+Antes do tratamento, a profissional deve ser avisada sobre cicatrizes anteriores alteradas, tratamento com radioterapia, possibilidade de gravidez ou se possuo herpes simples, já que esta pode ser reativada pelo tratamento. Declaro não ter omitido nenhuma informação sobre meu estado de saúde, doenças prévias, uso de medicamentos e produtos com ácidos, alergias, cirurgias anteriores e realização de outros tratamentos. Deve ser interrompido o uso de qualquer ácido prescrito anteriormente para uso domiciliar 3 dias antes da aplicação em consultório.
+
+Riscos, intercorrências e complicações possíveis
+Durante a aplicação do peeling, posso sentir ardor ou "pinicamento", que perduram por no máximo 5 minutos, mas logo cessam. Os peelings superficiais deixam a pele avermelhada após a sua retirada, com sensação de ressecamento, seguida de descamação que dura de 3 a 5 dias. Os peelings médios escurecem a pele após 48 horas de sua realização, formam crostas e descamam por 7 a 10 dias. As áreas tratadas podem ficar sensíveis, tensas ou secas, e podem parecer rosadas, vermelhas e ligeiramente inflamadas; a descamação pode persistir por até duas semanas e a pele não deve ser puxada. A exposição ao sol durante a recuperação pode manchar a pele, e o herpes simples pode ser reativado em pessoas predispostas.
+
+Cuidados e deveres da paciente
+O uso do filtro solar a partir do fator 30 é obrigatório e deve ser feito a cada 2 ou 3 horas. Comprometo-me a seguir corretamente as instruções recebidas e a folha de cuidados pós-procedimento entregue, comparecer aos retornos agendados e comunicar prontamente qualquer intercorrência.
+
+${DOC_TCLE_RESULTADOS}
+
+Área(s) tratada(s): _______________________________________________`),clauses:[],questions:[],procedureKeys:['peeling'],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-consent-cleansing',version:2,name:'TCLE — Limpeza de pele',category:'consent',description:'Consentimento para limpeza de pele.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:tcleBody('Limpeza de pele','limpeza de pele, que consiste na higienização profunda da pele com a finalidade de remover impurezas, oleosidade excessiva, células mortas e comedões (cravos), promovendo melhora na textura e na luminosidade da pele. O procedimento pode envolver as seguintes etapas: assepsia da pele, esfoliação física ou química, emoliência para abertura dos poros, extração de comedões, aplicação de alta frequência, máscaras calmantes, máscaras de tratamento podendo oferecer hidratação e nutrição profunda (procedimento adicional), séruns e protetores solares. Fui informado(a) sobre todas as etapas e entendi que elas podem variar de acordo com a necessidade específica da minha pele, sendo definidas pela profissional responsável.',`Contraindicações e informações que devo declarar
+Estou ciente de que a limpeza de pele, embora minimamente invasiva, pode apresentar contraindicações e reações adversas, as quais foram devidamente explicadas em consulta prévia, onde informei corretamente todo o meu histórico de saúde, alergias conhecidas, uso de medicamentos, doenças dermatológicas preexistentes (como rosácea, dermatite, psoríase, acne inflamatória ativa e herpes simples), bem como gravidez e lactação.
+
+Riscos, intercorrências e complicações possíveis
+Reações adversas possíveis incluem, mas não se limitam a: vermelhidão, sensibilidade, dor leve, formação de crostas superficiais, inchaço, pequenas lesões, manchas temporárias, reativação de herpes simples (em casos predispostos) e infecção localizada.
+
+Cuidados e deveres da paciente
+Estou ciente de que, após o procedimento: devo evitar exposição solar direta por no mínimo 72 horas; é obrigatório o uso de protetor solar com FPS mínimo de 50, reaplicado a cada 3 horas; não devo manipular ou espremer áreas tratadas; devo seguir rigorosamente as orientações da folha de cuidados pós-procedimento entregue e comparecer aos retornos agendados. Compreendo que o não cumprimento das orientações pode acarretar complicações ou reduzir a eficácia do tratamento, sendo tais consequências de minha responsabilidade.
+
+${DOC_TCLE_RESULTADOS}
+Tenho ciência de que os resultados da limpeza de pele são graduais e dependem de fatores individuais, como tipo de pele, cuidados domiciliares e adesão a tratamentos complementares, sendo o procedimento parte de um plano global de cuidados com a pele.`),clauses:[],questions:[],procedureKeys:['cleansing'],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-consent-peim',version:2,name:'TCLE — Escleroterapia / PEIM',category:'consent',description:'Consentimento para escleroterapia (PEIM — procedimento estético injetável para microvasos).',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:tcleBody('Escleroterapia / PEIM (procedimento estético injetável para microvasos)','escleroterapia: tratamento destinado à eliminação de telangiectasias (microvasos) e veias reticulares, utilizando uma solução hipertônica de glicose a 75% com lidocaína no interior dos vasos, provocando um processo inflamatório, lesando sua camada endotelial, levando à fibrose e excluindo-o do trajeto da circulação.',`Contraindicações e informações que devo declarar
+Mesmo com objetivos estéticos, o PEIM é um procedimento invasivo e, como tal, tem indicações e contraindicações que me foram apresentadas e verificadas em consulta prévia. Nesta, declaro não ter omitido nenhuma informação sobre meu estado de saúde, doenças prévias, problemas no processo de cicatrização, gravidez, amamentação, idade, cirurgias anteriores, medicações em uso, implantes ou próteses, alergias ou realização de outros tratamentos. Declaro não possuir nenhuma destas contraindicações: gravidez, longos períodos acamados, episódios de tromboflebites, trombose, diabetes descompensada, tumor maligno, doença da glândula suprarrenal, hepatite, cirrose, alergias, bronquite asmática e cardiopatias.
+
+Riscos, intercorrências e complicações possíveis
+Durante o procedimento, posso sentir o desconforto da picada da agulha e a sensação de ardor causada pela glicose, que será totalmente absorvida pelo organismo. Após a aplicação, pode ocorrer escurecimento dos microvasos, vermelhidão e pequeno inchaço local, resposta comum do organismo. Até duas semanas após a aplicação, ou enquanto houver hematomas, a exposição da área à luz solar poderá manchar a pele, como ocorre com qualquer hematoma exposto ao sol. Caso o tratamento ocorra em áreas expostas, é obrigatório o uso de protetor solar com fator maior ou igual a 30, de 3 em 3 horas, durante todo o tratamento ou enquanto houver hematomas. Durante o mesmo período, após cada aplicação, a exposição da área ao calor ou à pressão pontual pode interferir nas características e na distribuição do medicamento recém-aplicado e, consequentemente, no seu efeito. Compreendo que essas ocorrências, quando decorrentes do descumprimento das orientações, são de minha inteira responsabilidade.
+
+Cuidados e deveres da paciente
+A elaboração do plano de tratamento depende e varia dos objetivos e das características individuais de cada paciente. Faz parte do plano que a paciente compareça às sessões e retornos, siga as orientações e precauções da folha de cuidados pós-procedimento entregue e comunique prontamente qualquer intercorrência.
+
+${DOC_TCLE_RESULTADOS}
+O resultado varia conforme a resposta de cada organismo, podendo ser observado a partir do 15º dia, necessitando ou não de mais sessões, com intervalo de 15 a 30 dias.`),clauses:[],questions:[],procedureKeys:['peim'],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-consent-intradermotherapy',version:2,name:'TCLE — Intradermoterapia / mesoterapia',category:'consent',description:'Consentimento para intradermoterapia/mesoterapia, com indicação marcada (inclui nutrição capilar).',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:tcleBody('Intradermoterapia / mesoterapia','intradermoterapia (mesoterapia), que consiste na aplicação de diversas injeções de substâncias farmacológicas diluídas, em pequenos volumes, diretamente na região a ser tratada. Durante a avaliação feita pela profissional, o procedimento foi explicado e foram retiradas todas as minhas dúvidas a respeito dele.',`Indicação do tratamento — marcar a(s) aplicável(is)
+( ) Gordura localizada: necessidade de realizar todas as sessões indicadas para obter o resultado esperado, além de associar exercícios físicos e alimentação balanceada; podem ser necessárias mais sessões, e alimentação não balanceada e falta de exercícios físicos comprometem totalmente o tratamento.
+( ) Lipo de papada: pequenas injeções de ativos lipolíticos que destruirão a gordura submentoniana. Após o procedimento, é normal inchaço e desconforto por cerca de 48h a 72h; em alguns casos, pode ocorrer formação de hematomas, que desaparecerão em torno de 1 a 2 semanas. Neste período, é crucial o uso de protetor solar e evitar a exposição solar. São necessárias, em média, de 4 a 6 sessões; a quantidade de sessões depende de vários fatores: quantidade de gordura submentoniana, idade, genética e hábitos de vida.
+( ) Mesoterapia para melasma e hiperpigmentação pós-inflamatória: pequenas injeções contendo ativos despigmentantes que reduzirão a produção de melanina no local tratado. Após o procedimento, é normal inchaço, vermelhidão e desconforto por cerca de 48h a 72h; hematomas podem ocorrer e desaparecer em torno de 1 a 2 semanas. Neste período, é crucial o uso de protetor solar e evitar a exposição solar. São necessárias várias sessões, determinadas de acordo com o desempenho do organismo tratado.
+( ) Mesoterapia para estrias: pequenas injeções contendo ativos farmacológicos, cujo principal objetivo é estimular a produção de colágeno e elastina local. Após o procedimento, é normal inchaço, vermelhidão e desconforto por cerca de 48h a 72h; hematomas podem ocorrer e desaparecer em torno de 1 a 2 semanas. Neste período, é crucial o uso de protetor solar e evitar a exposição solar. São necessárias várias sessões, determinadas de acordo com o desempenho do organismo tratado e do tipo de estria (rubra ou alba).
+( ) Mesoterapia para celulite: pequenas injeções contendo ativos farmacológicos, cujo principal objetivo é reduzir a inflamação local, melhorar a circulação local, reduzir a quantidade de tecido adiposo e destruir as bandas de tecido fibrótico na pele e entre as células de gordura, melhorando o aspecto da pele. Após o procedimento, é normal inchaço, vermelhidão e desconforto por cerca de 48h a 72h; hematomas podem ocorrer e desaparecer em torno de 1 a 2 semanas. Neste período, é crucial o uso de protetor solar e evitar a exposição solar. São necessárias várias sessões, determinadas de acordo com o desempenho do organismo tratado, hábitos de vida e genética.
+( ) Mesoterapia para nutrição capilar: pequenas injeções contendo ativos farmacológicos (vitaminas, sais minerais, fatores de crescimento etc.) no couro cabeludo, cujo principal objetivo é nutrir os bulbos capilares. Após o procedimento, é normal inchaço, dor ao toque e desconforto por cerca de 24h a 48h. Neste período, é crucial evitar a exposição solar. Recomenda-se lavar o cabelo somente 24h após a aplicação. São necessárias várias sessões, determinadas de acordo com o desempenho do organismo tratado, da genética e do bem-estar geral da paciente.
+( ) Mesoterapia para cicatrizes de acne: pequenas injeções contendo ativos farmacológicos, cujo principal objetivo é estimular a produção de colágeno e elastina local. Após o procedimento, é normal inchaço, vermelhidão e desconforto por cerca de 48h a 72h; hematomas podem ocorrer e desaparecer em torno de 1 a 2 semanas. Neste período, é crucial o uso de protetor solar e evitar a exposição solar. São necessárias várias sessões, determinadas de acordo com o desempenho do organismo tratado.
+
+Contraindicações e informações que devo declarar
+Antes da realização do tratamento acima proposto, passei por uma avaliação, onde garanti não apresentar problemas de saúde que me impeçam de realizar o procedimento. Informo que me enquadro no perfil para realização do tratamento estético, não estando grávida e/ou em fase de amamentação e em perfeito estado de saúde física. Qualquer dado omitido ou inverídico relatado por mim durante a avaliação, que desencadeie qualquer problema de saúde durante ou após a realização do tratamento estético, é de minha responsabilidade.
+
+Riscos, intercorrências e complicações possíveis
+O procedimento e as possíveis complicações foram explicados e tive a oportunidade de fazer perguntas e tê-las respondidas de maneira clara e objetiva. Foi esclarecido que o objetivo do procedimento é uma melhoria na aparência, e não a perfeição; é possível que algumas imperfeições possam persistir e que o resultado possa não corresponder às minhas expectativas e metas. A profissional informou sobre os benefícios e riscos que podem vir a ocorrer e as indicações e contraindicações do procedimento estético, podendo haver efeitos incomuns, que variam de acordo com a sensibilidade da pele da paciente, tais como eritema (a pele pode ficar vermelha por até 5 dias após o tratamento), edemas e hematomas devido à ruptura de pequenos vasos durante a aplicação. Em caso de hematomas, não devo me expor ao sol, visando evitar possíveis manchas na pele; a exposição ao sol deve ocorrer somente após o sumiço do hematoma.
+
+Cuidados e deveres da paciente
+A elaboração do plano de tratamento depende e varia dos objetivos e das características individuais de cada paciente. Faz parte do plano que a paciente compareça às sessões e retornos, siga as orientações e precauções da folha de cuidados pós-procedimento entregue e comunique prontamente qualquer intercorrência.
+
+${DOC_TCLE_RESULTADOS}
+
+Área(s) tratada(s): _______________________________________________`),clauses:[],questions:[],procedureKeys:['intradermotherapy','hair'],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-consent-hydration-detox',version:2,name:'TCLE — Hidratação profunda e detox de pele',category:'consent',description:'Consentimento para hidratação profunda e detox de pele.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:tcleBody('Hidratação profunda e detox de pele','hidratação profunda e detox de pele, procedimentos que têm como finalidade: hidratação profunda — restabelecer os níveis ideais de hidratação da pele, promovendo viço, elasticidade e luminosidade, através da aplicação de ativos hidratantes de alta performance; detox de pele — remover impurezas, toxinas e excesso de oleosidade, proporcionando limpeza profunda e estímulo da função metabólica da pele. Fui esclarecido(a) de que os procedimentos são não invasivos, realizados de forma segura e com produtos profissionais devidamente regularizados; de que os resultados podem variar conforme características individuais (tipo de pele, idade, hábitos de vida, uso de medicamentos etc.); de que, em alguns casos, podem ser necessárias múltiplas sessões para obtenção do resultado esperado; e de que os efeitos geralmente observados incluem melhora da textura, luminosidade, maciez e redução de oleosidade da pele.',`Contraindicações e informações que devo declarar
+Declaro ter sido informado(a) de que não devo realizar estes procedimentos caso apresente feridas abertas, infecções cutâneas ou dermatites na área a ser tratada; esteja em tratamento dermatológico específico sem liberação médica; tenha histórico de alergia conhecida aos princípios ativos utilizados; ou esteja gestante ou amamentando sem autorização médica expressa. Comprometo-me a informar corretamente meu histórico de saúde, uso de medicamentos, alergias e condições específicas antes do procedimento.
+
+Riscos, intercorrências e complicações possíveis
+Compreendo que, apesar de serem considerados seguros, os procedimentos podem, eventualmente, causar hiperemia (vermelhidão transitória), sensação de calor ou formigamento local, descamação leve e alergias ou sensibilizações específicas aos produtos aplicados (embora sejam testados dermatologicamente). Caso alguma reação incomum ou severa aconteça, fui orientado(a) a comunicar imediatamente a clínica.
+
+Cuidados e deveres da paciente
+Comprometo-me a seguir todas as orientações da folha de cuidados pós-procedimento entregue, comparecer aos retornos agendados e comunicar prontamente qualquer intercorrência. Estou ciente de que este documento resguarda os direitos de ambas as partes, servindo como instrumento de boa-fé e segurança jurídica.
+
+${DOC_TCLE_RESULTADOS}`),clauses:[],questions:[],procedureKeys:['hydration-detox'],signatureAreas:DOC_SIGNATURES,active:true},
+ {id:'tpl-consent-skinbooster',version:2,name:'TCLE — Skinbooster (novo, para aprovação)',category:'consent',description:'NOVO — texto proposto no padrão harmonizado, aguardando aprovação da Geane e revisão jurídica. Consentimento para skinbooster.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:tcleBody('Skinbooster','skinbooster, procedimento de hidratação profunda injetável que consiste na aplicação de ácido hialurônico de baixa reticulação em pequenos pontos da pele, com a finalidade de melhorar a hidratação, o viço, a elasticidade e a textura da pele. O produto é aplicado por meio de seringa e agulha estéreis, após assepsia, em profundidade adequada. Durante a avaliação feita pela profissional, o procedimento foi explicado e foram retiradas todas as minhas dúvidas a respeito dele.',`Contraindicações e informações que devo declarar
+Mesmo com objetivos estéticos, o skinbooster é um procedimento injetável e, como tal, tem indicações e contraindicações que me foram apresentadas e verificadas pela profissional, em consulta prévia, na qual declaro não ter omitido nenhuma informação sobre meu estado de saúde, doenças prévias, gravidez, amamentação, idade, cirurgias anteriores, uso de medicamentos, implantes ou próteses, realização de outros tratamentos e alergias, incluindo alergia conhecida ao ácido hialurônico. Declaro não estar grávida ou amamentando.
+
+Riscos, intercorrências e complicações possíveis
+Como todo procedimento injetável, podem ocorrer vermelhidão, pequenos hematomas, inchaço e sensibilidade local, em geral transitórios e reversíveis. Após a aplicação, ou enquanto houver hematomas, a exposição da região ao sol poderá manchar a pele; é necessário utilizar filtro solar e repassá-lo de 3 em 3 horas, principalmente se houver hematomas.
+
+Cuidados e deveres da paciente
+Não massagear o local por 24 horas; evitar maquiagens e cosméticos por 8 horas; não realizar exercícios físicos logo após, aguardando 8 horas; não entrar em piscina, mar, banheira, rio ou sauna por 24 horas. Comprometo-me a seguir as orientações da folha de cuidados pós-procedimento entregue, comparecer aos retornos agendados e comunicar prontamente qualquer intercorrência.
+
+${DOC_TCLE_RESULTADOS}`),clauses:[],questions:[],procedureKeys:['skinbooster'],signatureAreas:DOC_SIGNATURES,active:true},
+ // ── Uso de imagem (separado, específico por destino) ───────────────
+ {id:'tpl-image-authorization',version:3,name:'Termo de uso de imagem',category:'image-authorization',description:'Autorização específica por finalidade e destino — separada da foto clínica de prontuário, gratuita, com prazo e revogação.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Termo de uso de imagem
+
+Eu, {{name}}, paciente, portador(a) do RG nº {{document}} e CPF nº {{cpf}}, residente no endereço ____________________________________________________________, CEP ____________________, declaro que AUTORIZO, gratuitamente, o uso da minha imagem por {{professionalName}}, devidamente inscrita no Conselho Regional de Biomedicina 3ª região sob o nº {{professionalRegistration}}, com clínica localizada em {{clinicAddress}}, somente nas finalidades e destinos assinalados abaixo. Destino não assinalado não está autorizado.
+
+Finalidades e destinos autorizados
+Assinale somente o que autorizar:
+( ) Registro e acompanhamento clínico (prontuário) — fotos e vídeos para acompanhar a evolução do tratamento, sem divulgação.
+( ) Instagram da clínica (@geanelelis) — publicação de fotos e vídeos do atendimento e do resultado.
+( ) Site da clínica — publicação de fotos e vídeos do atendimento e do resultado.
+( ) Antes e depois nos destinos autorizados acima — comparação de imagens do antes e do depois somente no Instagram da clínica, no site da clínica e/ou nos materiais de divulgação assinalados neste termo.
+( ) Materiais de divulgação da clínica — materiais impressos ou digitais produzidos pela própria clínica para apresentar seus serviços.
+( ) Aulas e cursos — uso em aulas e cursos ministrados pela profissional.
+( ) Publicações e apresentações científicas — uso em publicações e apresentações de caráter científico.
+
+Prazo e revogação
+Esta autorização vale pelo prazo assinalado: ( ) 1 (um) ano; ( ) 2 (dois) anos; ( ) 5 (cinco) anos; ( ) até revogação, contados da assinatura, e pode ser revogada a qualquer tempo por comunicação escrita à clínica, inclusive pelo WhatsApp (31) 99312-6906. A revogação vale para usos futuros: a partir do seu recebimento, a clínica não fará novas publicações nem novos usos da imagem nas finalidades revogadas. A revogação não afeta, por si só, o material já publicado de boa-fé antes do seu recebimento, sem prejuízo dos direitos previstos em lei e de eventual solicitação específica de remoção avaliada pela clínica. Encerrado o prazo sem renovação, novos usos dependem de nova autorização.
+
+Limites do uso
+A presente autorização não permite modificar a minha imagem de forma enganosa, tampouco utilização que desrespeite a inviolabilidade da imagem (CF, art. 5º, inciso X) e a proteção de dados pessoais (Lei 13.709/18 — LGPD). A recusa ou a revogação desta autorização não impede o atendimento. Este termo trata somente do uso de imagem nas finalidades assinaladas; as fotos clínicas de prontuário, usadas no acompanhamento do tratamento, são regidas pelo contrato de prestação de serviços e pela cláusula de proteção de dados abaixo.
+
+${DOC_LGPD}
+
+Por esta ser a expressão da minha vontade, declaro que autorizo somente os usos assinalados acima, sem remuneração pelo uso autorizado. Este termo pode ser assinado eletronicamente pelo EstetikSign, com a mesma validade da assinatura em papel.
+
+Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
+ // ── Cuidados pós-procedimento ───────────────────────────────────────
+ {id:'tpl-post-guidance-biostimulator',version:2,name:'Cuidados pós — Bioestimulador de colágeno',category:'post-guidance',description:'Folha de cuidados pós-procedimento do bioestimulador de colágeno.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Bioestimulador de colágeno',`• Evitar maquiagens, fontes de calor e animais de estimação por 8 horas.
+• Não realizar exercícios físicos logo após; aguardar 8 horas.
+• Não entrar em piscina, mar, banheira, rio ou sauna por 24 horas.
+• Lavar somente com água morna e sabonete líquido neutro.`,`• Evite se expor ao sol; utilize filtro solar todos os dias.
+• Massagear a área por 5 dias, 5 vezes ao dia, durante 5 minutos.
+• Em caso de aparecimento de hematomas ou inchaço, recomenda-se o uso de compressas geladas sobre a área.
+• Não tome medicamentos como corticoides e anti-inflamatórios, salvo orientação profissional.
+• Para potencializar os resultados, é fundamental manter a pele hidratada, aumentar a ingestão de água e utilizar o protetor solar com frequência.`,`Produto: ____________________ · Marca: ____________________ · Data da aplicação: ____/____/________
+Conforme consulta, você será acompanhado(a) durante 3 meses para avaliação dos resultados: após 30, 60 e 90 dias, pode vir ao consultório para acompanhamento de resultados através de fotos de antes e depois.
+Data do retorno após 30 dias: ____/____/________`),clauses:[],questions:[],procedureKeys:['biostimulator'],signatureAreas:[],active:true},
+ {id:'tpl-post-guidance-botox',version:3,name:'Cuidados pós — Toxina botulínica',category:'post-guidance',description:'Folha de cuidados pós-procedimento da toxina botulínica.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Toxina botulínica',`• Não massagear o local e evitar deitar nos 30 primeiros minutos.
+• Evitar maquiagens, fontes de calor e animais de estimação por 8 horas.
+• Não realizar exercícios físicos logo após; aguardar 2 horas.`,`• Evite se expor ao sol; utilize filtro solar todos os dias.
+• Podem ocorrer: dor de cabeça, pequenos hematomas, sensação de repuxamento ou de face pesada.
+• Não tome medicamentos como antibióticos e anti-inflamatórios, salvo orientação profissional.
+• Evite ao máximo movimentar os músculos nos locais aplicados.
+• O resultado se dará gradativamente com o passar dos dias e atinge o pico somente após 15 dias da aplicação.`,`${DOC_BOTOX_RETORNO} Esse retorno é para acompanhamento de resultados e averiguação de possível dose de reforço.
+Data do retorno: ____/____/________`),clauses:[],questions:[],procedureKeys:['botox'],signatureAreas:[],active:true},
+ {id:'tpl-post-guidance-skinbooster',version:2,name:'Cuidados pós — Skinbooster',category:'post-guidance',description:'Folha de cuidados pós-procedimento do skinbooster.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Skinbooster',`• Não massagear o local por 24 horas.
+• Evitar maquiagens e cosméticos por 8 horas.
+• Não realizar exercícios físicos logo após; aguardar 8 horas.
+• Não entrar em piscina, mar, banheira, rio ou sauna por 24 horas.`,`• Evite se expor ao sol; utilize filtro solar e repasse de 3 em 3 horas (principalmente se houver hematomas, pode manchar a pele).
+• Podem ocorrer: vermelhidão, pequenos hematomas e inchaço.
+• Lavar o local com água morna e sabonete líquido neutro.
+• Em caso de incômodo, podem ser feitas compressas com gelo.
+• Para potencializar os resultados, é fundamental manter a pele hidratada e aumentar a ingestão de água.`),clauses:[],questions:[],procedureKeys:['skinbooster'],signatureAreas:[],active:true},
+ {id:'tpl-post-guidance-cleansing',version:2,name:'Cuidados pós — Limpeza de pele',category:'post-guidance',description:'Folha de cuidados pós-procedimento da limpeza de pele.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Limpeza de pele',`• Evite produtos à base de ácidos nas primeiras 48 horas.
+• Evitar maquiagens por 12 horas; caso utilize, retirar bem.
+• Evite cutucar e colocar as mãos no rosto.
+• Não entrar em piscina, mar, banheira, rio ou sauna por 24 horas.`,`• Evite exposição solar direta por no mínimo 72 horas; utilize protetor solar com FPS mínimo de 50 e repasse de 3 em 3 horas.
+• Na primeira semana, não utilize esfoliantes físicos; eles podem lesionar a pele.
+• Lavar o local com água morna e sabonete líquido neutro.
+• Para potencializar os resultados, é fundamental manter a pele hidratada e aumentar a ingestão de água.`),clauses:[],questions:[],procedureKeys:['cleansing'],signatureAreas:[],active:true},
+ {id:'tpl-post-guidance-intradermotherapy',version:2,name:'Cuidados pós — Intradermoterapia',category:'post-guidance',description:'Folha de cuidados pós-procedimento da intradermoterapia/mesoterapia.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Intradermoterapia',`• Após o procedimento, é normal inchaço, vermelhidão e desconforto por cerca de 48h a 72h.
+• Não realizar exercícios físicos logo após; aguardar 24 horas.
+• Não entrar em piscina, mar, banheira, rio ou sauna por 24 horas.`,`• Em alguns casos, pode ocorrer a formação de hematomas, que desaparecerão em torno de 1 a 2 semanas.
+• Evite se expor ao sol; utilize filtro solar e repasse de 3 em 3 horas (principalmente se houver hematomas, pode manchar a pele).
+• Podem ocorrer: vermelhidão, pequenos hematomas e inchaço.
+• Lavar o local com água morna e sabonete líquido neutro.
+• Em caso de incômodo, podem ser feitas compressas com gelo.`),clauses:[],questions:[],procedureKeys:['intradermotherapy'],signatureAreas:[],active:true},
+ {id:'tpl-post-guidance-hair',version:2,name:'Cuidados pós — Tratamento capilar',category:'post-guidance',description:'Folha de cuidados pós-procedimento do tratamento capilar.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Tratamento capilar',`• Não lavar o cabelo por 24 horas.
+• Evitar contato com pelo de animais e barba.
+• Evitar exposição solar nos 3 primeiros dias.
+• Não entrar em piscina, mar, banheira, rio ou sauna por 24 horas.`,`• Após o procedimento, é normal inchaço, dor ao toque e desconforto por cerca de 24h a 48h.
+• Neste período, é crucial evitar a exposição solar.
+• Para se obterem resultados satisfatórios, são necessárias várias sessões, a serem determinadas de acordo com o desempenho do organismo tratado, da genética e do bem-estar geral da paciente.`),clauses:[],questions:[],procedureKeys:['hair'],signatureAreas:[],active:true},
+ {id:'tpl-post-guidance-microneedling',version:2,name:'Cuidados pós — Microagulhamento',category:'post-guidance',description:'Folha de cuidados pós-procedimento do microagulhamento.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Microagulhamento',`• Não lavar o local por 4 horas.
+• Evitar contato com pelo de animais e barba.
+• Evitar exposição solar nos 3 primeiros dias.
+• Não entrar em piscina, mar, banheira, rio ou sauna por 24 horas.`,`• Utilizar fórmula pós-procedimento conforme orientado.
+• Evite se expor ao sol; utilize filtro solar e repasse de 3 em 3 horas.
+• Suspender qualquer cosmético que contenha ácidos em sua formulação por 15 dias, ou conforme orientação da Dra. Geane.
+• Cuidado com a ventilação de veículos anteriormente expostos ao sol por longo período.
+• Sua pele foi lesionada; ela precisa de cuidados para se recuperar bem.`),clauses:[],questions:[],procedureKeys:['microneedling'],signatureAreas:[],active:true},
+ {id:'tpl-post-guidance-peeling',version:2,name:'Cuidados pós — Peeling químico',category:'post-guidance',description:'Folha de cuidados pós-procedimento do peeling químico.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Peeling químico',`• Lavar o local com sabonete neutro no horário indicado.
+• Evitar contato com pelo de animais e barba.
+• Utilizar fórmula pós-procedimento conforme orientado.
+• Não entrar em piscina, mar, banheira, rio ou sauna por 24 horas.`,`• Evite se expor ao sol; utilize filtro solar e repasse de 3 em 3 horas.
+• Evite exposição a fontes de calor (banho quente, secador com fluxo voltado para a pele, sauna, fogão, forno).
+• A pele pode descamar em graus variáveis (brando, dificilmente perceptível, ou descamação intensa e contínua), dependendo do tratamento realizado e das condições da pele antes do procedimento. A descamação pode persistir por até duas semanas; não puxe a pele.
+• As áreas tratadas podem ficar sensíveis, tensas ou secas, e podem parecer rosadas, vermelhas e ligeiramente inflamadas.
+• Depilação com laser só após 30 dias da última aplicação do tratamento.
+• Depilação com cera só estará liberada após 15 dias da última aplicação.
+• Durante o tratamento com peeling, é liberada a depilação apenas com pinça.
+• Depilação com linha somente em áreas onde não houver descamação.`),clauses:[],questions:[],procedureKeys:['peeling'],signatureAreas:[],active:true},
+ {id:'tpl-post-guidance-filler',version:2,name:'Cuidados pós — Preenchimento',category:'post-guidance',description:'Folha de cuidados pós-procedimento do preenchimento.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Preenchimento',`• Não massagear o local por 15 dias, evitando que o produto desloque.
+• No preenchimento labial, não beijar por 2 dias e evitar usar canudinho.
+• Não realizar exercícios físicos logo após; aguardar 8 horas.
+• Não entrar em piscina, mar, banheira, rio ou sauna por 24 horas.`,`• Evite se expor ao sol; utilize filtro solar e repasse de 3 em 3 horas (principalmente se houver hematomas, pode manchar a pele).
+• Podem ocorrer: vermelhidão, pequenos hematomas e inchaço.
+• Lavar o local com água morna e sabonete líquido neutro.
+• Em caso de incômodo, podem ser feitas compressas com gelo.
+• Para potencializar os resultados, é fundamental manter a pele hidratada e aumentar a ingestão de água.`),clauses:[],questions:[],procedureKeys:['filler'],signatureAreas:[],active:true},
+ {id:'tpl-post-guidance-peim',version:2,name:'Cuidados pós — PEIM',category:'post-guidance',description:'Folha de cuidados pós-procedimento do PEIM (escleroterapia).',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('PEIM',`• Não depilar as pernas 24 horas antes e 24 horas depois da sessão.
+• Evitar atividade física até 24 horas depois.
+• Não tomar banho quente até 24 horas depois.`,`• Evitar exposição a qualquer fonte de calor, principalmente nas primeiras 24 horas.
+• Em caso de hematomas, utilizar 2 vezes ao dia pomada (Trombofob gel, Topcoide gel, Hirudoid ou Reparil) enquanto houver hematomas.
+• Não se expor ao sol sem o uso de protetor solar com fator maior ou igual a 30, de 3 em 3 horas, durante todo o tratamento ou enquanto houver hematomas.`),clauses:[],questions:[],procedureKeys:['peim'],signatureAreas:[],active:true},
+ {id:'tpl-post-guidance-hydration-detox',version:2,name:'Cuidados pós — Hidratação profunda e detox (novo, para aprovação)',category:'post-guidance',description:'NOVO — texto proposto no padrão harmonizado, aguardando aprovação da Geane. Folha de cuidados pós-procedimento da hidratação profunda e detox de pele.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Hidratação profunda e detox de pele',`• Evitar maquiagens por 12 horas; caso utilize, retirar bem.
+• Evite cutucar e colocar as mãos no rosto.
+• Não entrar em piscina, mar, banheira, rio ou sauna por 24 horas.`,`• Evite se expor ao sol; utilize filtro solar todos os dias e repasse de 3 em 3 horas.
+• Podem ocorrer: vermelhidão transitória, sensação de calor ou formigamento local e descamação leve.
+• Lavar o local com água morna e sabonete líquido neutro.
+• Para potencializar os resultados, é fundamental manter a pele hidratada e aumentar a ingestão de água.`),clauses:[],questions:[],procedureKeys:['hydration-detox'],signatureAreas:[],active:true},
+ // ── Orientações pré-procedimento (mantida, harmonizada) ────────────
+ {id:'tpl-pre-guidance-botox',version:3,name:'Orientações pré-procedimento — Toxina botulínica',category:'pre-guidance',description:'Orientações antes da aplicação de toxina botulínica.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Toxina botulínica — Orientações pré-procedimento
+
+Estas orientações complementam o termo de consentimento (TCLE) do procedimento.
+
+• Evite anti-inflamatórios e álcool nas 24 horas anteriores.
+• Informe o uso de medicamentos, especialmente relaxantes musculares e antibióticos.
+• Chegue com a pele limpa, sem maquiagem na região.
+• Avise a clínica se estiver grávida, amamentando ou com infecção/inflamação nos locais de aplicação.
+
+${DOC_CUIDADOS_RODAPE}`,clauses:[],questions:[],procedureKeys:['botox'],signatureAreas:[],active:true},
+ // ── Contrato geral adaptável ────────────────────────────────────────
+ {id:'tpl-contract',version:3,name:'Contrato de prestação de serviços estéticos (geral)',category:'contract',description:'Contrato-mestre que se adequa ao contratado — clube de recorrência, pacote de sessões ou procedimento avulso — com campos alimentados pela contratação.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Contrato de prestação de serviços estéticos — {{contractTitle}}
+
+CONTRATANTE
+Nome: {{name}}
+CPF: {{cpf}}
+Data de nascimento: {{birthDate}}
+Telefone: {{phone}} · E-mail: {{email}}
+
+CONTRATADA
+{{clinicName}} ({{clinicTradeName}})
+CNPJ: {{clinicCnpj}}
+Endereço: {{clinicAddress}}
+Telefone/WhatsApp: {{clinicPhone}} · E-mail: {{clinicEmail}}
+Profissional responsável: {{professionalName}}, registro {{professionalRegistration}}
+
+Parágrafo único. A CONTRATADA compromete-se a disponibilizar profissionais legalmente habilitados, capacitados e registrados em seus respectivos conselhos de classe, observando as normas técnicas e éticas aplicáveis.
+
+Definições
+Para os fins deste contrato: "sessão" é cada atendimento ou procedimento realizado; "clube" é o programa de recorrência com vigência definida (por exemplo, Clube do Botox e Clube Pele em Dia); "pacote" é o conjunto de sessões contratado de uma só vez; "procedimento avulso" é a sessão contratada isoladamente. Este contrato se adequa ao que foi contratado — clube, pacote ou procedimento avulso — conforme o objeto descrito na cláusula 1ª.
+
+CLÁUSULA 1ª – DO OBJETO DO CONTRATO
+O presente contrato tem por objeto a prestação de serviços estéticos pela CONTRATADA ao(à) CONTRATANTE, conforme a contratação registrada no sistema da clínica: {{contractTitle}}.
+Serviços contratados: {{contractedItems}}.
+Objetivos do tratamento: {{objectives}}.
+Data da contratação: {{contractedOn}}. Validade das sessões: {{sessionValidity}}. O prazo padrão é de 1 (um) ano, contado da contratação, podendo ser ajustado nesta contratação conforme o procedimento ou plano contratado.
+§1º. O cronograma apresentado ao(à) CONTRATANTE possui caráter orientativo. A ordem, os intervalos e a realização dos procedimentos poderão ser ajustados pela profissional responsável conforme avaliação, evolução, resposta da pele, contraindicações e critérios de segurança.
+§2º. A contratação não representa promessa ou garantia de resultado específico. Os resultados podem variar conforme características individuais, condições biológicas, hábitos de vida, resposta aos procedimentos e adesão às orientações fornecidas.
+§3º. Fazem parte deste contrato, como documentos complementares: a ficha de anamnese preenchida e assinada pela paciente, o termo de consentimento (TCLE) de cada procedimento e a folha de cuidados pós-procedimento entregue. O uso de imagem para divulgação, quando autorizado, consta de termo específico separado.
+
+CLÁUSULA 2ª – DAS OBRIGAÇÕES DO(A) CONTRATANTE
+I. Fornecer informações completas, verdadeiras e atualizadas na ficha de anamnese e durante todo o tratamento — histórico de saúde, doenças, alergias, tratamentos anteriores, uso de medicamentos e demais informações relevantes;
+II. Informar imediatamente qualquer alteração em sua condição de saúde durante a vigência;
+III. Comparecer às consultas, sessões e retornos previamente agendados;
+IV. Seguir as orientações pré e pós-procedimento fornecidas pela profissional, incluindo a folha de cuidados entregue;
+V. Utilizar corretamente os produtos e cuidados domiciliares orientados, quando aplicáveis;
+VI. Comunicar prontamente qualquer adversidade ou intercorrência relacionada aos procedimentos realizados pelo canal indicado pela clínica — WhatsApp (31) 99312-6906;
+VII. Manter os pagamentos em dia, conforme a cláusula 5ª.
+
+CLÁUSULA 3ª – DAS OBRIGAÇÕES DA CONTRATADA
+I. Realizar os procedimentos conforme avaliação individual, técnicas reconhecidas e limites éticos e legais da profissão;
+II. Prestar esclarecimentos sobre indicações, riscos, benefícios, cuidados e contraindicações, por meio do TCLE de cada procedimento;
+III. Acompanhar a evolução durante o período contratado;
+IV. Adequar o planejamento quando houver necessidade técnica;
+V. Manter ambiente, equipamentos e materiais adequados aos procedimentos realizados;
+VI. Prestar assistência e orientação em intercorrências relacionadas aos procedimentos realizados, conforme avaliação clínica;
+VII. Guardar o prontuário e os documentos assinados no sistema da clínica, com acesso restrito à equipe, conforme a cláusula 9ª.
+
+CLÁUSULA 4ª – DOS RESULTADOS E LIMITAÇÕES
+O(A) CONTRATANTE declara estar ciente de que procedimentos estéticos estão sujeitos a respostas individuais e de que a CONTRATADA não pode assegurar resultado estético específico. A evolução poderá ser influenciada, entre outros fatores, pelas características da pele, envelhecimento, exposição solar, hábitos de vida, condições clínicas, cuidados domiciliares e cumprimento das orientações profissionais. A percepção estética é subjetiva e individual: a eventual insatisfação subjetiva com o resultado, por si só, não gera direito a reembolso dos procedimentos já realizados, nem afasta o pagamento das sessões já executadas. Eventuais intercorrências serão avaliadas e conduzidas conforme o protocolo clínico e as orientações da profissional responsável, incluindo, quando tecnicamente indicado por ela, procedimento corretivo sem custo adicional referente a esse procedimento corretivo, sem que isso represente garantia de resultado diverso.
+
+CLÁUSULA 5ª – DO VALOR E DA FORMA DE PAGAMENTO
+Valor total: {{total}}. Descontos: {{discount}}. Valor final contratado: {{finalAmount}}.
+Forma de pagamento: {{paymentMethod}}. Entrada: {{downPayment}}. Parcelamento: {{installments}} parcela(s) de {{installmentAmount}}, com vencimento(s) em {{dueDates}}.
+§1º. Nos clubes e pacotes, o valor contratado corresponde ao programa ou conjunto como um todo, com a vigência registrada. Nas modalidades parceladas, as parcelas representam exclusivamente uma forma de pagamento do valor total contratado e não correspondem à aquisição isolada dos procedimentos realizados em cada mês.
+§2º. A quitação de cada pagamento será considerada efetivada somente após a confirmação do crédito em favor da CONTRATADA.
+§3º. Em caso de atraso, incidirá multa moratória de 2% sobre a parcela vencida, acrescida de juros de mora de 1% ao mês, calculados proporcionalmente aos dias de atraso.
+§4º. Enquanto houver parcela vencida e não regularizada, a CONTRATADA poderá suspender novos agendamentos e procedimentos vinculados à contratação até a regularização financeira, sem bloquear sessões já pagas e liberadas.
+§5º. O atraso superior a 30 (trinta) dias no pagamento de qualquer parcela, após tentativas de cobrança e permanecendo o débito sem regularização, poderá ensejar o encaminhamento da dívida para cobrança e a inscrição do débito e dos dados do(a) CONTRATANTE nos órgãos de proteção ao crédito, observados os procedimentos, comunicações prévias e demais requisitos previstos na legislação aplicável.
+
+CLÁUSULA 6ª – DO AGENDAMENTO, REMARCAÇÕES, FALTAS E VALIDADE DAS SESSÕES
+I. Os procedimentos serão agendados conforme o planejamento individual e a disponibilidade de agenda;
+II. Pedidos de remarcação deverão ser realizados com antecedência mínima de 24 (vinte e quatro) horas;
+III. Em caso de atraso significativo, poderá ser necessário reagendar o atendimento quando não houver tempo hábil para realização segura e adequada do procedimento;
+IV. Caso exista contraindicação temporária ou a profissional considere que a paciente não está apta para o procedimento programado, a sessão poderá ser reagendada ou o cronograma reorganizado, sem prejuízo ao(à) CONTRATANTE;
+V. A falta sem aviso prévio no prazo do inciso II conta como sessão realizada e será descontada do total contratado;
+VI. A validade das sessões é a definida nesta contratação, conforme o procedimento ou plano contratado: {{sessionValidity}}. O prazo padrão é de 1 (um) ano, contado da contratação, podendo ser ajustado nesta contratação quando o procedimento ou plano pedir prazo diferente. Sessões não realizadas até o fim dessa validade por motivo do(a) CONTRATANTE expiram, salvo adiamento por indicação clínica ou de segurança e as suspensões previstas neste contrato.
+VII. Quando houver aplicação de toxina botulínica: ${DOC_BOTOX_RETORNO}
+VIII. ${DOC_RETORNO_PROGRAMADO}
+
+CLÁUSULA 7ª – DA VIGÊNCIA
+O presente contrato vigorará pelo prazo da contratação registrada, salvo suspensão prevista neste contrato. A validade das sessões é definida nesta contratação conforme o procedimento ou plano contratado — {{sessionValidity}}. O prazo padrão é de 1 (um) ano, contado da contratação, podendo ser ajustado nesta contratação quando o procedimento ou plano pedir prazo diferente. Os procedimentos previstos deverão ser realizados dentro dessa validade, respeitando o planejamento individualizado, os intervalos recomendados e os critérios técnicos e de segurança estabelecidos pela CONTRATADA. Caso algum procedimento precise ser adiado por indicação da CONTRATADA, por razões clínicas ou de segurança, o cronograma poderá ser reorganizado sem prejuízo ao(à) CONTRATANTE.
+
+CLÁUSULA 8ª – DO CANCELAMENTO, RESCISÃO E REEMBOLSO
+I. O pedido de cancelamento deverá ser realizado por escrito pelo(a) CONTRATANTE (presencialmente ou pelos canais oficiais da clínica), com registro da data do pedido.
+II. As sessões já realizadas serão descontadas proporcionalmente ao valor final contratado. Procedimentos já realizados não serão objeto de restituição.
+III. Do saldo correspondente às sessões não realizadas, serão retidos somente: (a) o imposto já recolhido sobre esse valor; e (b) a taxa de cartão/antecipação já incorrida sobre essa parte, quando o pagamento tiver sido realizado no cartão. Não há multa percentual de cancelamento.
+IV. O restante será devolvido em até 30 (trinta) dias após a solicitação formal de cancelamento, preferencialmente pela mesma forma de pagamento. No cartão de crédito, o estorno segue os prazos da operadora e do banco emissor após a solicitação da clínica.
+V. No procedimento avulso ainda não realizado, o cancelamento antes da realização segue os incisos II a IV: devolve-se o valor pago, retidos apenas o imposto e a taxa já incorridos.
+VI. Quando a continuidade dos procedimentos se tornar temporária ou definitivamente inviável em razão de gestação ou condição de saúde devidamente informada e, quando necessário, comprovada, o(a) CONTRATANTE poderá optar, conforme avaliação e possibilidade técnica, por: (a) suspender o plano e utilizar posteriormente o saldo correspondente aos procedimentos não realizados, observadas as condições clínicas e os prazos acordados entre as partes; (b) converter o saldo referente aos procedimentos não realizados em crédito para utilização em outros procedimentos estéticos oferecidos pela CONTRATADA, desde que clinicamente indicados; ou (c) solicitar a rescisão do contrato, hipótese em que os valores correspondentes aos serviços não realizados serão restituídos, retidos apenas o imposto e a taxa já incorridos, conforme o inciso III.
+VII. Na hipótese de impossibilidade definitiva de continuidade dos serviços por responsabilidade da CONTRATADA, serão restituídos integralmente os valores correspondentes aos serviços não realizados.
+VIII. O(A) CONTRATANTE compromete-se a procurar a clínica antes de contestar qualquer cobrança junto à operadora do cartão (chargeback/estorno). Valores estornados referentes a sessões já realizadas ou a parcelas vencidas não extinguem o débito, que poderá ser cobrado com os encargos da cláusula 5ª e eventuais custos da contestação, observada a legislação aplicável.
+IX. Em caso de gestação, o prazo de vigência poderá ser suspenso durante o período em que houver contraindicação aos procedimentos, voltando a correr após liberação para retomada dos cuidados, mediante reorganização do cronograma pela CONTRATADA.
+
+CLÁUSULA 9ª – DOS REGISTROS FOTOGRÁFICOS E PROTEÇÃO DE DADOS (LGPD)
+Fica autorizada a realização de registros fotográficos e/ou audiovisuais necessários ao prontuário, acompanhamento da evolução e comparação dos resultados. O uso de imagem para divulgação só acontece com o termo específico de uso de imagem assinado, gratuito, separado deste contrato e limitado às finalidades, destinos e prazo nele assinalados.
+
+${DOC_LGPD}
+
+CLÁUSULA 10ª – DA ASSINATURA ELETRÔNICA
+Este contrato pode ser assinado eletronicamente pelo EstetikSign, com a mesma validade da assinatura em papel, ficando uma via guardada no prontuário da paciente no sistema da clínica. As partes reconhecem a validade dos registros eletrônicos de aceite, data, hora e identificação do signatário.
+
+CLÁUSULA 11ª – DAS DISPOSIÇÕES FINAIS
+O(A) CONTRATANTE declara ter recebido informações suficientes sobre o funcionamento da contratação, sua duração, procedimentos incluídos, condições financeiras e necessidade de avaliação profissional antes da realização dos procedimentos. A eventual impossibilidade de realização de determinado procedimento por contraindicação clínica será avaliada individualmente pela profissional responsável, priorizando-se a segurança do(a) CONTRATANTE. Alterações neste contrato só valem por termo aditivo assinado pelas partes, sem modificar o original em silêncio.
+
+CLÁUSULA 12ª – DO FORO
+Fica eleito o foro da comarca de Viçosa/MG para dirimir quaisquer controvérsias oriundas deste contrato, observadas as regras legais aplicáveis à relação de consumo.
+E, por estarem justas e acordadas, firmam o presente contrato.
+
+Viçosa/MG, ____ de ____________________ de ________.`,clauses:[
+  {id:'beneficios',title:'Benefícios e cortesias',text:'Benefícios/cortesias desta contratação: {{courtesies}}. O benefício promocional é pessoal, vinculado à contratação e não poderá ser convertido em dinheiro.',optional:true},
+  {id:'produtos-domiciliares',title:'Produtos de uso domiciliar',text:'Os produtos de skincare destinados ao uso domiciliar não estão incluídos no valor contratado, salvo registro expresso em contrário na contratação.',optional:true},
+ ],questions:[],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
 ];
 function defaultDocumentTemplates(){
  return DEFAULT_DOCUMENT_TEMPLATES.map(row=>({...validateDocumentTemplate(row),id:row.id,version:row.version}));
@@ -752,6 +1367,10 @@ async function extractModelFileText(file){
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,
     suggestConsentTerms,
+    addOneYear,
+    documentSignedOn,
+    annualDocumentStatus,
+    annualDocumentCycle,
     ANAMNESIS_ALERT_FIELDS,
     validateAnamnesisResponses,
     anamnesisAlertsFromResponses,

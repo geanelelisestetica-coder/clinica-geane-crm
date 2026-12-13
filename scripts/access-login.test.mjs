@@ -136,10 +136,12 @@ test('logout revoga a sessão e ela deixa de validar',async()=>{
  assert.equal(await currentSession(fixture.db,cookie),null);
 });
 const chartFixture=()=>({personId:'p1',entries:[
- {id:'e1',kind:'procedure-detail',version:1,data:{procedureId:'x',name:'Botox',professional:'Dra. Geane',quantity:1,product:'Toxina botulínica',lot:'LOTE-123',applicationUnits:20,volumeMl:1,notes:'Anotação clínica da aplicação.',performedTime:'10:00'}},
- {id:'e2',kind:'combo-session',version:1,data:{groupId:'g',sessionNumber:1,status:'completed',notes:'Evolução clínica da sessão.',items:[{procedureId:'x',quantity:1,procedureName:'Microagulhamento',product:'Sérum',lot:'LOTE-ABC',applicationUnits:2,notes:'Pele reagiu bem.'}]}},
+ {id:'e1',kind:'procedure-detail',version:1,data:{procedureId:'x',name:'Botox',professional:'Dra. Geane',quantity:1,product:'Toxina botulínica',lot:'LOTE-123',applicationUnits:20,volumeMl:1,notes:'Anotação clínica da aplicação.',guidanceDelivered:'Cuidados explicados.',performedTime:'10:00'}},
+ {id:'e2',kind:'combo-session',version:1,data:{groupId:'g',sessionNumber:1,status:'completed',notes:'Evolução clínica da sessão.',items:[{procedureId:'x',quantity:1,procedureName:'Microagulhamento',product:'Sérum',lot:'LOTE-ABC',executor:'Dra. Geane',guidanceDelivered:'Cuidados entregues.',applicationUnits:2,notes:'Pele reagiu bem.'}]}},
  {id:'e3',kind:'identity',version:1,data:{name:'Paciente',intake:{origin:'Instagram',email:'paciente@exemplo.com',city:'Viçosa'}}},
  {id:'e4',kind:'document',version:1,data:{title:'Termo de consentimento',filename:'termo.pdf',base64:'aGVsbG8=',notes:'Assinado em consulta.'}},
+ {id:'e6',kind:'appointment',version:1,data:{title:'Sessão',status:'completed',contractSession:{targetType:'contract',targetId:'c1',itemId:'i1',performedOn:'2026-12-01',product:'Produto',lot:'LOTE-1',executor:'Dra. Geane',guidanceDelivered:'Cuidados entregues.'}}},
+ {id:'e7',kind:'contract',version:1,data:{title:'Contrato',chartData:{product:'Produto',lot:'LOTE-2',professional:'Dra. Geane',guidanceDelivered:'Cuidados entregues.'}}},
  {id:'e5',kind:'planning',version:1,data:{mode:'custom-protocol',title:'Protocolo',items:[{id:'i1',name:'Peeling',procedureKey:'peeling',quantity:1,product:'Ácido',notes:'Aplicar com cuidado.'}]}},
 ],procedures:[{id:'pr1',procedure_key:'botox',performed_on:'2026-12-01',amount:1500,status:'active',notes:'Detalhe clínico do procedimento.',manual_steps:['Aplicar 20 unidades']}],
 history:[{id:'h1',kind:'chart:save',payload:{after:{kind:'procedure-detail',data:{product:'Toxina',lot:'LOTE-9',notes:'Clínico.'}}}}]});
@@ -148,10 +150,10 @@ test('operadora e visitante não veem dados clínicos sensíveis; admin vê tudo
  const forOperator=restrictClinicalData(original,'operator');
  assert.equal(forOperator.entries[0].data.product,undefined);assert.equal(forOperator.entries[0].data.lot,undefined);assert.equal(forOperator.entries[0].data.applicationUnits,undefined);assert.equal(forOperator.entries[0].data.notes,undefined);
  assert.equal(forOperator.entries[0].data.name,'Botox');assert.equal(forOperator.entries[0].data.professional,'Dra. Geane');
- assert.equal(forOperator.entries[1].data.notes,undefined);assert.equal(forOperator.entries[1].data.items[0].product,undefined);assert.equal(forOperator.entries[1].data.items[0].procedureName,'Microagulhamento');
+ assert.equal(forOperator.entries[1].data.notes,undefined);assert.equal(forOperator.entries[1].data.items[0].product,undefined);assert.equal(forOperator.entries[1].data.items[0].procedureName,'Microagulhamento');assert.equal(forOperator.entries[0].data.guidanceDelivered,undefined);assert.equal(forOperator.entries[1].data.items[0].guidanceDelivered,undefined);assert.equal(forOperator.entries[1].data.items[0].executor,'Dra. Geane');assert.equal(forOperator.entries[4].data.contractSession.product,undefined);assert.equal(forOperator.entries[4].data.contractSession.guidanceDelivered,undefined);assert.equal(forOperator.entries[4].data.contractSession.executor,'Dra. Geane');assert.equal(forOperator.entries[5].data.chartData.product,undefined);assert.equal(forOperator.entries[5].data.chartData.guidanceDelivered,undefined);
  assert.deepEqual(forOperator.entries[2].data.intake,{restricted:true});assert.equal(forOperator.entries[2].data.name,'Paciente');
  assert.equal(forOperator.entries[3].data.base64,undefined);assert.equal(forOperator.entries[3].data.title,'Termo de consentimento');
- assert.equal(forOperator.entries[4].data.items[0].product,undefined);assert.equal(forOperator.entries[4].data.items[0].name,'Peeling');
+ assert.equal(forOperator.entries[6].data.items[0].product,undefined);assert.equal(forOperator.entries[6].data.items[0].name,'Peeling');
  assert.equal(forOperator.procedures[0].notes,undefined);assert.equal(forOperator.procedures[0].manual_steps,undefined);assert.equal(forOperator.procedures[0].amount,1500);
  assert.equal(forOperator.history[0].payload.after.data.product,undefined);
  assert.equal(forOperator.clinicalRestricted,true);

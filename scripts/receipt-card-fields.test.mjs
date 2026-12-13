@@ -58,8 +58,8 @@ test('bandeira e autorizacao com mais de 40 caracteres sao recusadas no financei
 
 test('detalhe do procedimento aceita e guarda o profissional responsavel',()=>{
  const id='00000000-0000-4000-8000-000000000001';
- const saved=validateChartData('procedure-detail',{procedureId:id,professional:'Dra. Geane Lelis'});
- assert.equal(saved.professional,'Dra. Geane Lelis');
+ const saved=validateChartData('procedure-detail',{procedureId:id,professional:'Dra. Geane Lelis',product:'Toxina botulínica',lot:'LOTE-1',guidanceDelivered:'Folha de cuidados entregue.'});
+ assert.equal(saved.professional,'Dra. Geane Lelis');assert.equal(saved.product,'Toxina botulínica');assert.equal(saved.lot,'LOTE-1');assert.equal(saved.guidanceDelivered,'Folha de cuidados entregue.');
  assert.equal(validateChartData('procedure-detail',{procedureId:id}).professional,'');
  assert.throws(()=>validateChartData('procedure-detail',{procedureId:id,professional:'x'.repeat(241)}),/Confira/);
 });
@@ -78,11 +78,21 @@ test('formulario do procedimento pergunta o profissional e o devolve na leitura'
  });
  t.after(()=>dom.window.close());
  const html=controller.procedureFields(null);
- assert.match(html,/Profissional responsável/);
- assert.match(html,/name="professional"/);
+ assert.match(html,/Executor \/ profissional responsável/);
+ assert.match(html,/name="professional"/);assert.match(html,/Produtos e materiais utilizados/);assert.match(html,/name="product"/);assert.match(html,/name="lot"/);assert.match(html,/Orientações entregues/);assert.match(html,/name="guidanceDelivered"/);assert.equal(html.indexOf('Registro clínico')<html.indexOf('<details'),true);
  const form=d.createElement('form');form.innerHTML=html;d.body.append(form);
  form.elements.professional.value='Dra. Geane Lelis';
+ form.elements.product.value='Toxina botulínica';form.elements.lot.value='LOTE-1';form.elements.guidanceDelivered.value='Folha de cuidados entregue.';
  form.elements.chartName.value='Botox';
  const read=controller.readProcedure(form,null);
- assert.equal(read.professional,'Dra. Geane Lelis');
+ assert.equal(read.professional,'Dra. Geane Lelis');assert.equal(read.product,'Toxina botulínica');assert.equal(read.lot,'LOTE-1');assert.equal(read.guidanceDelivered,'Folha de cuidados entregue.');
+});
+
+
+test('realização por agendamento e sessão de combo guardam produto, lote, executor e orientações',()=>{
+ const targetId='00000000-0000-4000-8000-000000000002',procedureId='00000000-0000-4000-8000-000000000003',groupId='00000000-0000-4000-8000-000000000004';
+ const appointment=validateChartData('appointment',{title:'Sessão contratada',scheduledOn:'2026-11-10',scheduledTime:'10:00',status:'completed',contractSession:{targetType:'contract',targetId,itemId:'item-1',performedOn:'2026-11-10',product:'Produto',lot:'LOTE-1',executor:'Dra. Geane Lelis',guidanceDelivered:'Cuidados entregues.'}},{today:'2026-11-10'});
+ assert.deepEqual(appointment.contractSession,{targetType:'contract',targetId,itemId:'item-1',performedOn:'2026-11-10',product:'Produto',lot:'LOTE-1',executor:'Dra. Geane Lelis',guidanceDelivered:'Cuidados entregues.'});
+ const combo=validateChartData('combo-session',{groupId,sessionNumber:1,performedOn:'2026-11-10',status:'completed',items:[{procedureId,quantity:1,product:'Produto',lot:'LOTE-1',executor:'Dra. Geane Lelis',guidanceDelivered:'Cuidados entregues.'}]},{today:'2026-11-10'});
+ assert.equal(combo.items[0].executor,'Dra. Geane Lelis');assert.equal(combo.items[0].guidanceDelivered,'Cuidados entregues.');
 });

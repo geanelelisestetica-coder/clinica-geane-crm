@@ -18,7 +18,9 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  let view={mode:'overview',category:'',status:'',query:''};
  let templates=null,templatesError='',templatesLoading=false;
  let currentPad=null,currentSessionDocs=[];
- const CLINIC_DEFAULTS={name:'Clínica Geane',tradeName:'EstetikHub',cnpj:'',address:'',clinicName:'Clínica Geane',clinicTradeName:'EstetikHub',clinicCnpj:'',clinicAddress:'',professionalName:'Dra. Geane Lelis',professionalRegistration:''};
+ // Identidade da clínica nos documentos (harmonizada em 13/12/2026 a
+ // partir do contrato e do termo de uso de imagem da Geane).
+ const CLINIC_DEFAULTS={name:'Geane Lelis Estética Avançada e Saúde LTDA',tradeName:'EstetikHub',cnpj:'59.430.636/0001-16',address:'Avenida Bernardes Filho, nº 155, Bairro Lourdes, CEP 36572-016 – Viçosa/MG',phone:'(31) 99312-6906',email:'geane.biomed@yahoo.com',clinicName:'Geane Lelis Estética Avançada e Saúde LTDA',clinicTradeName:'EstetikHub',clinicCnpj:'59.430.636/0001-16',clinicAddress:'Avenida Bernardes Filho, nº 155, Bairro Lourdes, CEP 36572-016 – Viçosa/MG',clinicPhone:'(31) 99312-6906',clinicEmail:'geane.biomed@yahoo.com',professionalName:'Dra. Geane Aparecida Simões Lelis',professionalRegistration:'CRBM 3ª região nº 13923'};
  const uuid=()=>crypto.randomUUID();
  const DOC_VIEWS=[['overview','Visão geral'],['anamnesis','Anamnese'],['templates','Modelos'],['authorizations','Autorizações de imagem'],['signatures','Assinaturas · EstetikSign']];
  const docNav=active=>`<nav class="doc-subnav" aria-label="Áreas dos documentos">${DOC_VIEWS.map(([mode,label])=>`<button type="button" class="${active===mode?'active':''}" data-doc-view="${mode}">${label}</button>`).join('')}</nav>`;
@@ -37,6 +39,14 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const p=person()||{},id=ctx.identityData?.()||{};
   return {name:p.name||'',cpf:id.cpf||'',document:id.document||'',birthDate:id.birthDate||'',phone:p.phone||'',email:id.intake?.email||'',legalGuardian:id.intake?.legalGuardian||''};
  }
+ // Documento gerado de modelo nasce com os campos dinâmicos resolvidos
+ // (paciente/clínica) e com os signatários das áreas de assinatura do
+ // modelo — paciente e profissional nos termos harmonizados.
+ const renderTemplateBody=template=>D.renderDocumentBody(template,{patient:patientFields(),clinic:CLINIC_DEFAULTS,contract:null,planning:null,ledger:null,today:today()}).body;
+ const templateSignatories=template=>{
+  const areas=template?.signatureAreas?.length?template.signatureAreas:[{role:'patient',label:'Assinatura da paciente'}];
+  return areas.map(area=>({role:area.role,name:area.role==='patient'?patientFields().name:area.role==='professional'?CLINIC_DEFAULTS.professionalName:'',document:area.role==='patient'?patientFields().cpf:area.role==='professional'?CLINIC_DEFAULTS.professionalRegistration:'',status:'pending'}));
+ };
  function planForContract(control){
   const contractRow=ctx.entries('contract').find(row=>row.id===control.targetId);
   const planId=contractRow?.data?.proposalSource?.entryId?ctx.entries('budget').find(row=>row.id===contractRow.data.proposalSource.entryId)?.data?.planId:null;
@@ -75,6 +85,35 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    documents:documents(),authorizations:authorizations(),anamnesis:latestAnamnesis(),
    contracts,plans,appointments:ctx.entries('appointment'),today:today(),
   });
+ }
+ function cycleStatus(){
+  return D.annualDocumentCycle({documents:documents(),procedureKeys:contractedProcedureKeys(),today:today()});
+ }
+ const cycleStateLabel=state=>({current:'Vigente',expiring:'Vencendo',expired:'Vencido',unsigned:'Aguardando assinatura',missing:'Sem assinatura'}[state]||state);
+ const cycleLine=(label,row)=>`<li><strong>${esc(label)}</strong> · ${esc(cycleStateLabel(row.state))}${row.signedOn?` · assinado em ${fmt(row.signedOn)} · válido até ${fmt(row.expiresOn)}`:''}${row.state==='expiring'?` · faltam ${row.daysLeft} dia(s)`:''}</li>`;
+ function cycleSection(){
+  const cycle=cycleStatus();
+  const needsTerm=cycle.consents.some(row=>row.needsTerm);
+  return section('Ciclo anual — anamnese e termos',`<div class="chart-row-actions">${button('Atualizar anamnese','data-doc-anamnesis-fill',true)}${needsTerm?button('Preparar termo novo','data-doc-new-consent',true):''}</div>`,
+   `<p class="rel-muted">Anamnese completa e termo de cada procedimento são assinados 1 vez por ano. A cada sessão, a pergunta “algo mudou?” confirma as condições; mudança, vencimento ou procedimento novo gera atualização e termo novo para assinar.</p>
+   <ul class="fin-list">${cycleLine('Anamnese',cycle.anamnesis)}${cycle.consents.map(row=>cycleLine('Termo — '+row.procedureKey,row)).join('')||'<li>Nenhum procedimento contratado com termo vinculado ainda.</li>'}</ul>`);
+ }
+ async function prepareConsentTerms({forceRenew=false}={}){
+  await loadTemplates();
+  const suggested=D.suggestConsentTerms({contractedProcedureKeys:contractedProcedureKeys(),templates:templates||[],documents:documents(),today:today(),forceRenew});
+  let created=0;
+  for(const item of suggested){
+   const template=(templates||[]).find(row=>row.id===item.templateId);
+   if(!template)continue;
+   const data={category:'consent',title:`${template.name} — ${item.procedureKey}`,templateId:item.templateId,templateVersion:template.version||null,status:'awaiting-signature',procedureKeys:[item.procedureKey],body:renderTemplateBody(template),clauses:(template.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),signatories:templateSignatories(template),signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:forceRenew?'Termo novo gerado após relato de mudança nas condições da paciente.':'Termo gerado pelo ciclo anual (procedimento novo, vencido ou vencendo).'}]};
+   await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data,requestId:uuid()});
+   created++;
+  }
+  return created;
+ }
+ async function openAnamnesisUpdate(notice=''){
+  await loadTemplates();
+  anamnesisFillModal(notice);
  }
  function anamnesisAlerts(){
   const anamnesis=latestAnamnesis();
@@ -138,6 +177,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   +section('Documentos da paciente',`<div class="chart-row-actions">${button('Novo documento','data-doc-new',true)}${button('Preparar documentos','data-doc-prepare')}</div>`,
    `<div class="chart-totals"><div><span>Total de documentos</span><strong>${docs.length}</strong></div><div><span>Assinados</span><strong>${signed}</strong></div><div><span>Pendentes</span><strong>${pending.length}</strong></div><div><span>Precisam de atualização</span><strong>${needsUpdate}</strong></div></div>
    <p class="rel-muted">Contratos, anamneses, termos, autorizações, orientações e documentos financeiros num só lugar. Emitir um documento não cria movimentação financeira; um documento assinado só muda por nova versão ou termo aditivo.</p>`)
+  +cycleSection()
   +section('Documentação pendente',pending.length?button('Preparar documentos','data-doc-prepare',true):'',pending.length?`<ul class="fin-list">${pending.map(item=>`<li><strong>${esc(item.label)}</strong> · ${esc(item.detail||'')}${item.documentId?` <button type="button" class="rel-link" data-doc-view-doc="${esc(item.documentId)}">Abrir</button>`:item.action==='anamnesis'?` <button type="button" class="rel-link" data-doc-view="anamnesis">Abrir anamnese</button>`:item.action==='authorizations'?` <button type="button" class="rel-link" data-doc-view="authorizations">Abrir autorizações</button>`:item.action==='consent'?` <button type="button" class="rel-link" data-doc-new-consent>Preparar termo</button>`:''}</li>`).join('')}</ul>`:empty('Nenhuma pendência documental. Contratos assinados, anamnese em dia e termos conforme os procedimentos contratados.'))
   +section('Filtrar documentos','',`<form id="doc-filter-form" class="doc-filters">${field('Categoria',`<select name="category"><option value="">Todas</option>${options(D.DOCUMENT_CATEGORIES,view.category)}</select>`)}${field('Situação',`<select name="status"><option value="">Todas</option>${options(D.DOCUMENT_STATUSES,view.status)}</select>`)}${field('Buscar',`<input name="query" type="search" value="${esc(view.query)}" placeholder="Título ou categoria">`)}<div class="rel-form-actions"><button class="btn secondary">Filtrar</button></div></form>`)
   +section('Documentos',button('Novo documento','data-doc-new',true),filtered.length?filtered.map(docCard).join(''):empty('Nenhum documento nesta seleção. Gere o contrato a partir de uma contratação confirmada ou crie um documento a partir de um modelo.'))
@@ -150,9 +190,10 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const alerts=anamnesisAlerts();
   const alertLine=(label,items)=>`<p><strong>${esc(label)}:</strong> ${items.length?esc(items.join('; ')):'Nenhum registro'}</p>`;
   const history=documents().filter(row=>row.data.category==='anamnesis').sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  const cycle=cycleStatus();
   return docNav('anamnesis')+docBack()
-  +section('Anamnese',anamnesis?`<div class="chart-row-actions">${button('Atualizar anamnese','data-doc-anamnesis-fill',true)}${anamnesis.data.status==='filled'?button('Confirmar revisão','data-doc-anamnesis-review',true):''}</div>`:button('Iniciar anamnese','data-doc-anamnesis-fill',true),
-   anamnesis?`<p class="rel-muted">Última atualização: ${alerts.updatedOn?fmt(alerts.updatedOn):'a conferir'}${anamnesis.data.reviewedBy?` · Revisada por ${esc(anamnesis.data.reviewedBy)} em ${fmt(anamnesis.data.reviewedOn||'')}`:''} · Modelo v${esc(anamnesis.data.templateVersion||'—')}</p>
+  +section('Anamnese',anamnesis?`<div class="chart-row-actions">${button('Atualizar anamnese','data-doc-anamnesis-fill',true)}${anamnesis.data.status==='filled'?button('Confirmar revisão','data-doc-anamnesis-review',true):''}${cycle.anamnesis.state==='unsigned'?`<button type="button" class="btn primary" data-doc-sign="${esc(anamnesis.id)}">Assinar anamnese</button>`:''}</div>`:button('Iniciar anamnese','data-doc-anamnesis-fill',true),
+   anamnesis?`<p class="rel-muted">Ciclo anual: <strong>${esc(cycleStateLabel(cycle.anamnesis.state))}</strong>${cycle.anamnesis.signedOn?` · assinada em ${fmt(cycle.anamnesis.signedOn)} · válida até ${fmt(cycle.anamnesis.expiresOn)}`:' · ainda não assinada'} · Última atualização: ${alerts.updatedOn?fmt(alerts.updatedOn):'a conferir'}${anamnesis.data.reviewedBy?` · Revisada por ${esc(anamnesis.data.reviewedBy)} em ${fmt(anamnesis.data.reviewedOn||'')}`:''} · Modelo v${esc(anamnesis.data.templateVersion||'—')}</p>
    <div class="ficha-alert-grid"><div class="ficha-alert-col"><span>Alergias</span><strong>${alerts.allergies.length?esc(alerts.allergies.join('; ')):'Nenhuma alergia registrada'}</strong></div><div class="ficha-alert-col"><span>Medicamentos em uso</span><strong>${alerts.medications.length?esc(alerts.medications.join('; ')):'Nenhum medicamento registrado'}</strong></div><div class="ficha-alert-col"><span>Intercorrências</span><strong>${alerts.incidents.length?esc(alerts.incidents.join('; ')):'Nenhuma intercorrência'}</strong></div><div class="ficha-alert-col"><span>Condições de atenção</span><strong>${alerts.conditions.length?esc(alerts.conditions.join('; ')):'Nenhuma condição registrada'}</strong></div></div>
    <p class="ficha-alert-note">As condições acima pedem atenção profissional. Nenhuma delas é, por si só, uma contraindicação absoluta — e o sistema nunca gera diagnóstico ou contraindicação automaticamente.</p>
    <p>${alertLine('Alergias',alerts.allergies)}${alertLine('Medicamentos em uso',alerts.medications)}${alertLine('Intercorrências anteriores',alerts.incidents)}${alertLine('Condições de atenção',alerts.conditions)}</p>
@@ -176,7 +217,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const purposeRow=([id,label])=>{const state=auth?.data?.purposes?.[id]||'pending';return `<li><strong>${esc(label)}</strong> · ${state==='granted'?'Autorizada':state==='refused'?'Recusada':'A definir'}</li>`;};
   return docNav('authorizations')+docBack()
   +section('Autorizações de uso de imagem',auth?button('Atualizar autorizações','data-doc-auth-edit',true):button('Registrar autorizações','data-doc-auth-edit',true),
-   auth?`<p class="rel-muted">Registrada em ${auth.created_at?fmt(String(auth.created_at).slice(0,10)):'data a conferir'}${auth.data.signedOn?` · assinada em ${fmt(auth.data.signedOn)}`:''}${auth.data.revokedOn?` · <strong>revogada em ${fmt(auth.data.revokedOn)}</strong>${auth.data.revokedReason?` — ${esc(auth.data.revokedReason)}`:''}`:''}</p>
+   auth?`<p class="rel-muted">Registrada em ${auth.created_at?fmt(String(auth.created_at).slice(0,10)):'data a conferir'}${auth.data.signedOn?` · assinada em ${fmt(auth.data.signedOn)}`:''}${auth.data.expiresOn?` · válida até ${fmt(auth.data.expiresOn)}`:' · sem data final registrada'}${auth.data.revokedOn?` · <strong>revogada em ${fmt(auth.data.revokedOn)}</strong>${auth.data.revokedReason?` — ${esc(auth.data.revokedReason)}`:''}`:''}</p>
    <ul class="fin-list">${D.IMAGE_PURPOSES.map(purposeRow).join('')}</ul>
    ${auth.data.notes?`<p>${esc(auth.data.notes)}</p>`:''}
    ${auth.data.revokedOn?'':`<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-auth-revoke>Revogar autorização</button></div>`}
@@ -213,7 +254,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function editDocumentModal(row){
   const d=row.data;
   if(!['draft','awaiting-review'].includes(d.status))return ctx.toast('Documentos assinados ou em assinatura só mudam por nova versão ou termo aditivo.');
-  if(ctx.modal('Editar rascunho',`<form id="doc-edit-form">${field('Título *',input('title',d.title,'text','required maxlength="240"'))}${field('Prazo de execução',input('executionDeadline',d.executionDeadline||'','date'))}${field('Texto do documento *',textarea('body',d.body||'',12))}${(d.clauses||[]).map((clause,index)=>`<label class="finance-check"><input type="checkbox" name="clause-${index}" ${clause.included?'checked':''}> Incluir cláusula: ${esc(clause.title)}</label>`).join('')}${field('Observações',textarea('notes',d.notes||'',2))}<div class="rel-form-actions"><button class="btn primary">Salvar rascunho</button></div></form>`)===false)return;
+  if(ctx.modal('Editar rascunho',`<form id="doc-edit-form">${field('Título *',input('title',d.title,'text','required maxlength="240"'))}${field('Validade das sessões (conforme procedimento/plano contratado)',input('executionDeadline',d.executionDeadline||'','date'))}${field('Texto do documento *',textarea('body',d.body||'',12))}${(d.clauses||[]).map((clause,index)=>`<label class="finance-check"><input type="checkbox" name="clause-${index}" ${clause.included?'checked':''}> Incluir cláusula: ${esc(clause.title)}</label>`).join('')}${field('Observações',textarea('notes',d.notes||'',2))}<div class="rel-form-actions"><button class="btn primary">Salvar rascunho</button></div></form>`)===false)return;
   const form=$('doc-edit-form');
   form.onsubmit=event=>{event.preventDefault();
    const clauses=(d.clauses||[]).map((clause,index)=>({...clause,included:form.elements['clause-'+index]?.checked===true}));
@@ -251,15 +292,15 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    ctx.submit(form,'patient-chart-save',ctx.request(null,'patient-document',doc),'Contrato gerado para revisão. Confira os dados antes de liberar para assinatura.');};
  }
  function consentModal(){
-  const suggested=D.suggestConsentTerms({contractedProcedureKeys:contractedProcedureKeys(),templates:templates||[],documents:documents()});
-  if(!suggested.length)return ctx.toast('Nenhum termo de consentimento pendente para os procedimentos contratados.');
-  if(ctx.modal('Preparar termos de consentimento',`<form id="doc-consent-form"><p class="rel-muted">Termos identificados conforme os procedimentos contratados. Os já assinados não aparecem aqui.</p>${suggested.map((item,index)=>`<label class="finance-check"><input type="checkbox" name="term-${index}" checked> ${esc(item.templateName)} · procedimento ${esc(item.procedureKey)}</label>`).join('')}<div class="rel-form-actions"><button class="btn primary">Criar termos selecionados</button></div></form>`)===false)return;
+  const suggested=D.suggestConsentTerms({contractedProcedureKeys:contractedProcedureKeys(),templates:templates||[],documents:documents(),today:today()});
+  if(!suggested.length)return ctx.toast('Nenhum termo novo a preparar: os termos dos procedimentos contratados estão vigentes.');
+  if(ctx.modal('Preparar termos de consentimento',`<form id="doc-consent-form"><p class="rel-muted">Procedimento novo, termo vencido ou vencendo em até 30 dias. Termos vigentes não aparecem aqui.</p>${suggested.map((item,index)=>`<label class="finance-check"><input type="checkbox" name="term-${index}" checked> ${esc(item.templateName)} · procedimento ${esc(item.procedureKey)}</label>`).join('')}<div class="rel-form-actions"><button class="btn primary">Criar termos selecionados</button></div></form>`)===false)return;
   const form=$('doc-consent-form');
   form.onsubmit=async event=>{event.preventDefault();
    const selected=suggested.filter((item,index)=>form.elements['term-'+index]?.checked);
    for(const item of selected){
     const template=(templates||[]).find(row=>row.id===item.templateId);
-    const data={category:'consent',title:`${template?.name||'Termo de consentimento'} — ${item.procedureKey}`,templateId:item.templateId,templateVersion:template?.version||null,status:'awaiting-signature',procedureKeys:[item.procedureKey],body:template?.body||'',clauses:(template?.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:'Termo sugerido conforme os procedimentos contratados.'}]};
+    const data={category:'consent',title:`${template?.name||'Termo de consentimento'} — ${item.procedureKey}`,templateId:item.templateId,templateVersion:template?.version||null,status:'awaiting-signature',procedureKeys:[item.procedureKey],body:template?renderTemplateBody(template):'',clauses:(template?.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),signatories:templateSignatories(template),signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:'Termo sugerido conforme os procedimentos contratados.'}]};
     await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data,requestId:uuid()});
    }
    ctx.editor.close();ctx.setTab('documentos');};
@@ -267,14 +308,15 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function prepareModal(){
   const controls=(ctx.contractControls?.()||[]).filter(row=>row.targetType==='contract');
   const unsignedContracts=controls.filter(control=>!documents().some(row=>row.data.category==='contract'&&row.data.contractId===control.targetId&&row.data.status==='signed'));
-  const suggested=D.suggestConsentTerms({contractedProcedureKeys:contractedProcedureKeys(),templates:templates||[],documents:documents()});
+  const suggested=D.suggestConsentTerms({contractedProcedureKeys:contractedProcedureKeys(),templates:templates||[],documents:documents(),today:today()});
   const anamnesis=latestAnamnesis();
+  const cycle=cycleStatus();
   const auth=latestAuthorization();
   const next=nextAppointment();
   const items=[];
   for(const control of unsignedContracts)items.push({key:'contract:'+control.targetId,label:`Contrato — ${control.title}`,hint:'Gerado da contratação confirmada, com cláusula de contratação parcial quando aplicável.'});
   for(const item of suggested)items.push({key:'consent:'+item.templateId+':'+item.procedureKey,label:`Termo de consentimento — ${item.templateName} (${item.procedureKey})`,hint:'Identificado conforme os procedimentos contratados.'});
-  if(!anamnesis)items.push({key:'anamnesis',label:'Anamnese',hint:'Preencha antes da próxima avaliação.'});
+  if(!anamnesis||['expired','expiring','unsigned'].includes(cycle.anamnesis.state))items.push({key:'anamnesis',label:'Anamnese do ciclo anual',hint:cycle.anamnesis.signedOn?`Assinada em ${fmt(cycle.anamnesis.signedOn)}, válida até ${fmt(cycle.anamnesis.expiresOn)} — atualizar e assinar.`:'Preencha e assine antes da próxima avaliação. Vale por 1 ano.'});
   if(!auth)items.push({key:'image-authorization',label:'Autorização de uso de imagem',hint:'Registre as finalidades autorizadas e as recusadas.'});
   if(next)items.push({key:'guidance:'+next.id,label:`Orientações pré-procedimento — ${next.data.title}`,hint:'Para o atendimento de '+fmt(next.data.scheduledOn)+'.'});
   if(!items.length)return ctx.toast('Nada a preparar: contratos assinados, anamnese em dia e termos conforme os procedimentos.');
@@ -294,7 +336,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
      const [,templateId,procedureKey]=item.key.split(':');
      const template=(templates||[]).find(row=>row.id===templateId);
      if(!template)continue;
-     await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:{category:'consent',title:`${template.name} — ${procedureKey}`,templateId:template.id,templateVersion:template.version||null,status:'awaiting-signature',procedureKeys:[procedureKey],body:template.body||'',clauses:(template.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:'Termo preparado em lote.'}]},requestId:uuid()});
+     await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:{category:'consent',title:`${template.name} — ${procedureKey}`,templateId:template.id,templateVersion:template.version||null,status:'awaiting-signature',procedureKeys:[procedureKey],body:renderTemplateBody(template),clauses:(template.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),signatories:templateSignatories(template),signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:'Termo preparado em lote.'}]},requestId:uuid()});
     }else if(kind==='anamnesis'){
      ctx.toast('Anamnese: preencha na aba Anamnese.');
     }else if(kind==='image-authorization'){
@@ -303,14 +345,14 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
      const appointment=ctx.entries('appointment').find(row=>row.id===rest);
      const template=templateOptions('pre-guidance')[0];
      if(!appointment||!template)continue;
-     await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:{category:'pre-guidance',title:`${template.name} — ${appointment.data.title}`,templateId:template.id,templateVersion:template.version||null,status:'awaiting-review',appointmentId:appointment.id,body:template.body||'',clauses:[],signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:'Orientação preparada para o próximo atendimento.'}]},requestId:uuid()});
+     await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:{category:'pre-guidance',title:`${template.name} — ${appointment.data.title}`,templateId:template.id,templateVersion:template.version||null,status:'awaiting-review',appointmentId:appointment.id,body:renderTemplateBody(template),clauses:[],signatories:templateSignatories(template),signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:'Orientação preparada para o próximo atendimento.'}]},requestId:uuid()});
     }
    }
    ctx.editor.close();ctx.setTab('documentos');};
  }
  function addendumModal(row){
   const d=row.data;
-  if(ctx.modal('Gerar termo aditivo',`<form id="doc-addendum-form"><p><strong>${esc(d.title)}</strong> · o original é preservado; o aditivo vincula-se a ele com todas as versões.</p><div data-doc-changes>${field('Alteração 1 *','<textarea name="change-0" rows="2" required maxlength="2000" placeholder="Ex.: prorrogar o prazo de execução para 30/06/2027."></textarea>')}</div><button type="button" class="btn secondary" data-doc-add-change>Adicionar alteração</button><div class="rel-form-actions"><button class="btn primary">Gerar termo aditivo</button></div></form>`)===false)return;
+  if(ctx.modal('Gerar termo aditivo',`<form id="doc-addendum-form"><p><strong>${esc(d.title)}</strong> · o original é preservado; o aditivo vincula-se a ele com todas as versões.</p><div data-doc-changes>${field('Alteração 1 *','<textarea name="change-0" rows="2" required maxlength="2000" placeholder="Ex.: prorrogar a validade das sessões para 30/06/2027."></textarea>')}</div><button type="button" class="btn secondary" data-doc-add-change>Adicionar alteração</button><div class="rel-form-actions"><button class="btn primary">Gerar termo aditivo</button></div></form>`)===false)return;
   const form=$('doc-addendum-form');
   form.querySelector('[data-doc-add-change]').addEventListener('click',()=>{
    const count=form.querySelectorAll('[data-doc-changes] textarea').length;
@@ -340,11 +382,11 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    if(type==='date')return field(label+(question.required?' *':''),`<input name="q-${esc(question.id)}" type="date" ${question.required?'required':''}>`);
    return field(label+(question.required?' *':''),`<textarea name="q-${esc(question.id)}" rows="2" ${question.required?'required':''}></textarea>`);}).join('');
  }
- function anamnesisFillModal(){
+ function anamnesisFillModal(notice=''){
   const existing=latestAnamnesis();
   const anamnesisTemplates=templateOptions('anamnesis');
   if(!anamnesisTemplates.length)return ctx.toast('Crie primeiro um modelo de anamnese na aba Modelos.');
-  if(ctx.modal(existing?'Atualizar anamnese':'Iniciar anamnese',`<form id="doc-anamnesis-form">${field('Modelo de anamnese *',`<select name="templateId" required>${anamnesisTemplates.map(template=>`<option value="${esc(template.id)}" ${existing?.data?.templateId===template.id?'selected':''}>${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')}</select>`)}<div id="doc-anamnesis-questions"></div>${field('Complementação profissional',textarea('professionalNotes',existing?.data?.professionalNotes||'',3))}<div class="rel-form-actions"><button class="btn primary">${existing?'Salvar atualização':'Salvar anamnese'}</button></div></form>`)===false)return;
+  if(ctx.modal(existing?'Atualizar anamnese':'Iniciar anamnese',`<form id="doc-anamnesis-form">${notice?`<p class="rel-notice" role="status">${esc(notice)}</p>`:''}<p class="rel-muted">Anamnese do ciclo anual: depois de salvar, a paciente assina. Vale por 1 ano; a cada sessão, a pergunta “algo mudou?” confirma as condições.</p>${field('Modelo de anamnese *',`<select name="templateId" required>${anamnesisTemplates.map(template=>`<option value="${esc(template.id)}" ${existing?.data?.templateId===template.id?'selected':''}>${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')}</select>`)}<div id="doc-anamnesis-questions"></div>${field('Complementação profissional',textarea('professionalNotes',existing?.data?.professionalNotes||'',3))}<div class="rel-form-actions"><button class="btn primary">${existing?'Salvar atualização':'Salvar anamnese'}</button></div></form>`)===false)return;
   const form=$('doc-anamnesis-form');
   const renderQuestions=()=>{
    const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
@@ -365,8 +407,9 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    let normalized;
    try{normalized=D.validateAnamnesisResponses(template,responses);}
    catch(error){return ctx.toast(error.message);}
-   const data={category:'anamnesis',title:'Anamnese',templateId:template.id,templateVersion:template.version||null,status:'filled',responses:normalized,alerts:D.anamnesisAlertsFromResponses(normalized),professionalNotes:form.elements.professionalNotes.value,signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,body:'Anamnese registrada conforme o modelo '+template.name+'.',clauses:[],versionHistory:existing?[...(existing.data.versionHistory||[]),{version:(existing.data.versionHistory||[]).length+1,on:today(),by:'Equipe',note:'Anamnese atualizada; respostas anteriores preservadas.'}]:[],audit:[...(existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'anamnesis-update',note:existing?'Anamnese atualizada parcialmente, com histórico.':'Anamnese preenchida.'}]};
-   ctx.submit(form,'patient-chart-save',ctx.request(existing||null,'patient-document',data),'Anamnese registrada. Os alertas clínicos foram atualizados.');};
+   const renewing=Boolean(existing&&['signed','reviewed'].includes(existing.data.status));
+   const data={category:'anamnesis',title:'Anamnese',templateId:template.id,templateVersion:template.version||null,status:'filled',responses:normalized,alerts:D.anamnesisAlertsFromResponses(normalized),professionalNotes:form.elements.professionalNotes.value,signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,body:'Anamnese registrada conforme o modelo '+template.name+'.',clauses:[],versionHistory:existing?[...(existing.data.versionHistory||[]),{version:(existing.data.versionHistory||[]).length+1,on:today(),by:'Equipe',note:renewing?'Nova anamnese do ciclo anual; a anterior assinada foi preservada.':'Anamnese atualizada; respostas anteriores preservadas.'}]:[],audit:[...(renewing?[]:existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'anamnesis-update',note:renewing?'Nova anamnese gerada para assinatura (ciclo anual ou mudança relatada).':existing?'Anamnese atualizada parcialmente, com histórico.':'Anamnese preenchida.'}]};
+   ctx.submit(form,'patient-chart-save',ctx.request(renewing?null:existing||null,'patient-document',data),'Anamnese registrada. Agora colha a assinatura da paciente em Documentos.');};
  }
  function anamnesisReviewModal(){
   const anamnesis=latestAnamnesis();
@@ -380,25 +423,25 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function authEditorModal(){
   const existing=latestAuthorization();
   const purposes=existing?.data?.purposes||{};
-  if(ctx.modal(existing?'Atualizar autorizações de uso de imagem':'Registrar autorizações de uso de imagem',`<form id="doc-auth-form"><p class="rel-muted">Cada finalidade é independente. A recusa de divulgação nunca impede o atendimento.</p>${D.IMAGE_PURPOSES.map(([id,label])=>field(label,`<select name="purpose-${id}"><option value="pending" ${purposes[id]==='pending'||!purposes[id]?'selected':''}>A definir</option><option value="granted" ${purposes[id]==='granted'?'selected':''}>Autorizada</option><option value="refused" ${purposes[id]==='refused'?'selected':''}>Recusada</option></select>`)).join('')}${field('Observações',textarea('notes',existing?.data?.notes||'',2))}<div class="rel-form-actions"><button class="btn primary">Salvar autorizações</button></div></form>`)===false)return;
+  if(ctx.modal(existing?'Atualizar autorizações de uso de imagem':'Registrar autorizações de uso de imagem',`<form id="doc-auth-form"><p class="rel-muted">Cada finalidade e destino é independente. A recusa de divulgação nunca impede o atendimento. Informe a validade conforme o prazo assinalado no termo assinado.</p>${D.IMAGE_PURPOSES.map(([id,label])=>field(label,`<select name="purpose-${id}"><option value="pending" ${purposes[id]==='pending'||!purposes[id]?'selected':''}>A definir</option><option value="granted" ${purposes[id]==='granted'?'selected':''}>Autorizada</option><option value="refused" ${purposes[id]==='refused'?'selected':''}>Recusada</option></select>`)).join('')}${field('Validade da autorização (conforme o termo assinado)',input('expiresOn',existing?.data?.expiresOn||'','date'))}${field('Observações',textarea('notes',existing?.data?.notes||'',2))}<div class="rel-form-actions"><button class="btn primary">Salvar autorizações</button></div></form>`)===false)return;
   const form=$('doc-auth-form');
   form.onsubmit=event=>{event.preventDefault();
    const nextPurposes={};for(const [id]of D.IMAGE_PURPOSES)nextPurposes[id]=form.elements['purpose-'+id].value;
    const decided=Object.values(nextPurposes).filter(value=>value!=='pending');
-   const data={purposes:nextPurposes,notes:form.elements.notes.value,signedOn:today(),signedBy:patientFields().name,status:decided.length&&decided.every(value=>value==='refused')?'refused':decided.length?'active':'pending',revokedOn:existing?.data?.revokedOn||null,revokedReason:existing?.data?.revokedReason||null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'autorizacao-imagem',note:'Autorizações de uso de imagem registradas por finalidade.'}]};
+   const data={purposes:nextPurposes,notes:form.elements.notes.value,signedOn:existing?.data?.signedOn||today(),expiresOn:form.elements.expiresOn.value||null,signedBy:patientFields().name,status:decided.length&&decided.every(value=>value==='refused')?'refused':decided.length?'active':'pending',revokedOn:existing?.data?.revokedOn||null,revokedReason:existing?.data?.revokedReason||null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'autorizacao-imagem',note:'Autorizações de uso de imagem registradas por finalidade.'}]};
    ctx.submit(form,'patient-chart-save',ctx.request(existing||null,'image-authorization',data),'Autorizações de uso de imagem registradas.');};
  }
  function authRevokeModal(){
   const auth=latestAuthorization();
   if(!auth)return;
-  if(ctx.modal('Revogar autorização de uso de imagem',`<form id="doc-auth-revoke-form"><p>Esta ação revoga as autorizações ativas e impede novos usos das imagens para divulgação. O atendimento continua normalmente.</p>${field('Motivo da revogação',textarea('reason','',3))}<div class="rel-form-actions"><button class="btn primary">Confirmar revogação</button></div></form>`)===false)return;
+  if(ctx.modal('Revogar autorização de uso de imagem',`<form id="doc-auth-revoke-form"><p>Esta ação revoga as autorizações ativas para usos futuros e impede novas publicações. O material já publicado de boa-fé antes da revogação não é apagado automaticamente por este registro. O atendimento continua normalmente.</p>${field('Motivo da revogação',textarea('reason','',3))}<div class="rel-form-actions"><button class="btn primary">Confirmar revogação</button></div></form>`)===false)return;
   const form=$('doc-auth-revoke-form');
   form.onsubmit=event=>{event.preventDefault();
    const data={...auth.data,status:'revoked',revokedOn:today(),revokedReason:form.elements.reason.value,audit:[...(auth.data.audit||[]),{on:today(),by:'Equipe',action:'revogacao-imagem',note:'Autorização de uso de imagem revogada.'}]};
    ctx.submit(form,'patient-chart-save',ctx.request(auth,'image-authorization',data),'Autorização revogada.');};
  }
  function templatePreviewModal(template){
-  const rendered=D.renderDocumentBody(template,{patient:patientFields(),clinic:CLINIC_DEFAULTS,contract:{title:'Exemplo de documento',amount:5196.50,total:5196.50,items:[{name:'Botox — 3 aplicações',quantity:3,unitPrice:800}],terms:{endOn:today()}},planning:null,ledger:null,today:today()});
+  const rendered=D.renderDocumentBody(template,{patient:patientFields(),clinic:CLINIC_DEFAULTS,contract:{title:'Exemplo de documento',amount:5196.50,total:5196.50,items:[{name:'Botox — 3 aplicações',quantity:3,unitPrice:800}],executionDeadline:today(),sessionValidity:'1 ano, contado da contratação',terms:{endOn:today()}},planning:null,ledger:null,today:today()});
   if(ctx.modal('Pré-visualização — '+template.name,`<div class="doc-view"><p><strong>${esc(D.documentCategoryLabel(template.category))}</strong> · versão ${esc(template.version||1)}</p><div class="doc-body">${esc(rendered.body)}</div>${(template.clauses||[]).map(clause=>`<h4>${esc(clause.title)}</h4><p>${esc(clause.text)}</p>`).join('')}</div>`)===false)return;
  }
  function templateEditorModal(template){
@@ -530,7 +573,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
    if(!template)return ctx.toast('Escolha um modelo para criar o documento.');
    const rendered=D.renderDocumentBody(template,{patient:patientFields(),clinic:CLINIC_DEFAULTS,contract:null,planning:null,ledger:null,today:today()});
-   const data={category,title:form.elements.title.value.trim(),templateId:template.id,templateVersion:template.version||null,status:'awaiting-review',body:rendered.body,fields:rendered.fields,clauses:(template.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),missingFields:rendered.missingFields,signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Equipe',action:'gerado',note:'Documento criado a partir do modelo '+template.name+'.'}]};
+   const data={category,title:form.elements.title.value.trim(),templateId:template.id,templateVersion:template.version||null,status:'awaiting-review',body:rendered.body,fields:rendered.fields,clauses:(template.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),missingFields:rendered.missing,signatories:templateSignatories(template),signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Equipe',action:'gerado',note:'Documento criado a partir do modelo '+template.name+'.'}]};
    ctx.submit(form,'patient-chart-save',ctx.request(null,'patient-document',data),'Documento criado em rascunho. Revise antes de liberar para assinatura.');};
  }
  function render(){
@@ -584,6 +627,6 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  return {
   render,bind,handleClick,
   reset(){view={mode:'overview',category:'',status:'',query:''};templates=null;templatesError='';currentPad=null;currentSessionDocs=[];},
-  pendingItems,anamnesisAlerts,
+  pendingItems,anamnesisAlerts,cycleStatus,openAnamnesisUpdate,prepareConsentTerms,
  };
 }};

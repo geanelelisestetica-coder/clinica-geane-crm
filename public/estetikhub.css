@@ -425,6 +425,11 @@ body.luxury-dark .ficha-avatar{background:rgba(212,175,114,.2);color:#E3C98F}
 .ficha-pront-alerts p{font-size:14px;line-height:1.7;color:#5A5148;margin:0}
 .ficha-pront-pre p{font-size:14px;line-height:1.7;color:#5A5148;margin:0 0 12px}
 .ficha-pront-pre-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ficha-pront-pre .ficha-pront-pre-seal{background:#EAF4EE;border:1px solid #BFE3D2;color:#1F5C42;border-radius:12px;padding:10px 12px;font-weight:700}
+.ficha-pront-pre .rel-notice{margin:0 0 12px}
+.ficha-pront-saved-error{background:#FDF0EC;border-color:#F0C4B8;color:#8A3B2A}
+.ficha-pront-saved-error .ficha-pront-saved-check{background:#C96F4A}
+.ficha-pront-pre-gate .rel-form-actions{flex-wrap:wrap}
 .ficha-pront-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:start}
 .ficha-pront-protocols{display:grid;gap:10px}
 .ficha-pront-protocol{border:1px solid #EFE7DB;border-radius:14px;background:#FDFBF8;overflow:hidden}
