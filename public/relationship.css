@@ -637,3 +637,61 @@ body.dense-workspace .rel-filters>label:has(#rel-patient-type) select{min-width:
 .rel-cadence-step{border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px}
 .rel-cadence-step legend{font-weight:600;padding:0 6px}
 .rel-cadence-step .rel-field{margin-bottom:10px}
+
+/* Frente B (13/12/2026) — kanban, aniversariantes e planos.
+   Terroso Acolhedor: neutros quentes + dourado #D4AF72 + marrom #51463C,
+   compacto mas legível, zero truncamento de nome/valor. */
+/* Kanban: contador por extenso, nome da fase inteiro e rolagem própria
+   visível dentro de cada coluna. */
+.rel-board-lane-head h2 span{overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
+.rel-board-count{font-size:calc(14 * var(--board-unit));white-space:nowrap}
+.rel-crm-cards{scrollbar-width:thin;scrollbar-color:#C8B7A6 transparent}
+.rel-crm-cards::-webkit-scrollbar{width:6px}
+.rel-crm-cards::-webkit-scrollbar-thumb{background:#C8B7A6;border-radius:6px}
+body.dense-workspace .rel-board-card .rel-name{display:block;-webkit-line-clamp:none;overflow:visible}
+/* Aba ativa do Relacionamento também fora da tela do kanban. */
+.relationship-section .routine-context-nav [aria-current="page"]{background:#8F8883;border-color:#8F8883;color:#fff}
+/* Aniversariantes do mês */
+.rel-bday-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.rel-bday-head h2{margin:0;font-size:19px;color:#51463C}
+.rel-bday-head p{margin:4px 0 0;font-size:13px;color:var(--muted,#8F8883)}
+.rel-bday-month{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rel-bday-month select{min-height:40px;border:1px solid var(--line,#E9DDD1);border-radius:9px;background:#fff;padding:8px 10px;color:var(--ink,#3A3230);font-size:13px}
+.rel-bday-rule{display:flex;flex-direction:column;gap:3px;border:1px solid #D4AF72;border-radius:12px;background:#F7EFDD;padding:13px 16px;font-size:13px;line-height:1.65;color:#51463C}
+.rel-bday-list{display:grid;gap:10px}
+.rel-bday{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid var(--line,#E9DDD1);border-radius:12px;background:#fff;padding:12px 16px}
+.rel-bday.today{border-color:#D4AF72;background:#F9F6F2;box-shadow:inset 3px 0 0 #D4AF72}
+.rel-bday-date{display:flex;flex-direction:column;align-items:center;min-width:52px;color:#51463C}
+.rel-bday-date strong{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}
+.rel-bday-date span{font-size:12px;color:var(--muted,#8F8883)}
+.rel-bday-who{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.rel-bday-who .rel-name{font-size:15px;min-height:0;padding:0}
+.rel-bday-who span{font-size:13px;line-height:1.6;color:var(--muted,#8F8883);overflow-wrap:anywhere}
+.rel-bday-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}
+.rel-seal-gold{display:inline-flex;align-items:center;border:1px solid #D4AF72;border-radius:999px;background:linear-gradient(180deg,#F7EFDD,#EFE0C8);color:#6B5320;font-size:12.5px;font-weight:750;line-height:1.5;padding:5px 11px;overflow-wrap:anywhere}
+.rel-wa-btn{display:inline-flex;align-items:center;gap:6px;background:#075e54;border:1px solid #075e54;color:#fff;text-decoration:none;border-radius:9px;padding:9px 14px;font-size:13px;font-weight:750;min-height:40px}
+.rel-wa-btn:hover{background:#054d44}
+.rel-bday-nophone{font-size:12.5px;color:var(--muted,#8F8883)}
+.rel-bday-note{margin:0;font-size:12.5px;line-height:1.7;color:var(--muted,#8F8883)}
+/* Planos de Recorrência: número de pacientes em destaque */
+.rel-plans-intro{margin:0;font-size:13.5px;line-height:1.7;color:#51463C}
+.rel-plans-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:16px;align-items:start}
+.rel-plan-bigcount{display:flex;align-items:baseline;gap:10px;margin:6px 0 2px}
+.rel-plan-bigcount-n{font-size:44px;line-height:1;font-weight:800;color:#51463C;font-variant-numeric:tabular-nums}
+.rel-plan-bigcount-t{font-size:15px;font-weight:700;color:#8F8883}
+.rel-plan-care{margin:4px 0 12px;font-size:13.5px;line-height:1.65;color:var(--muted,#8F8883)}
+.rel-plan-variants{display:grid;gap:8px;margin-bottom:12px}
+.rel-plan-variant{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--line,#E9DDD1);border-radius:10px;background:#F9F6F2;padding:10px 14px}
+.rel-plan-variant>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rel-plan-variant strong{font-size:14px;color:#51463C;overflow-wrap:anywhere}
+.rel-plan-variant span{font-size:12.5px;color:var(--muted,#8F8883);overflow-wrap:anywhere}
+.rel-plan-variant-count{flex:none;font-size:13px;font-weight:800;color:#51463C;background:#E9DDD1;border-radius:999px;padding:4px 11px}
+.rel-plan-names{font-size:13px;line-height:1.7;color:var(--muted,#8F8883);overflow-wrap:anywhere}
+.rel-plan-members{margin-top:10px}
+.rel-plan-members>summary{cursor:pointer;font-size:13px;font-weight:700;color:#51463C;min-height:36px;display:flex;align-items:center}
+.rel-plan-members .rel-club-list{margin-top:10px}
+@media(max-width:600px){
+ .rel-bday{align-items:flex-start}
+ .rel-bday-acts{margin-left:66px}
+ .rel-plan-bigcount-n{font-size:36px}
+}

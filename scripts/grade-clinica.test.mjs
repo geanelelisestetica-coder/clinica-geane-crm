@@ -11,7 +11,7 @@ import { procedurePlan } from '../lib/relationship-engine.js';
 await import('../public/avisos-lib.js');
 const { buildAvisos, countAvisos, unreadAvisos, unreadCount, markAllReadIds } = globalThis.GeaneAvisosLib;
 await import('../public/agenda-grade-lib.js');
-const { slotIndex, eventDurationMinutes, eventSlotSpan, eventTone, eventToneLabel, weekFirstDay, monthCells, intervalLabel, addMonths, greeting, nextAppointment, initials, whatsappLink } = globalThis.GeaneAgendaGrade;
+const { slotIndex, eventDurationMinutes, eventSlotSpan, eventTone, eventToneLabel, weekFirstDay, monthCells, intervalLabel, addMonths, greeting, nextAppointment, initials, whatsappLink, isDay, addMinutes, endTime, agendaEventEnd, VISIT_TYPES, visitTypeOf, visitTypeLabel, overlaps, findConflicts, expandRecurrence, applyAgendaPrivacy, freeSlots, AGENDA_EVENT_KINDS, normalizeAgendaEvent } = globalThis.GeaneAgendaGrade;
 await import('../public/session-progress-lib.js');
 const { formatSessionProgress } = globalThis.GeaneSessionProgress;
 import { JSDOM } from 'jsdom';
@@ -323,6 +323,100 @@ test('agenda: saudação, próximo atendimento, iniciais e link de WhatsApp', ()
   assert.equal(whatsappLink('', 'Olá'), null);
 });
 
+test('agenda: horário final, tipos de visita e tons novos', () => {
+  assert.equal(isDay('2026-12-08'), true);
+  assert.equal(isDay('2026-13-08'), false);
+  assert.equal(isDay('08/12/2026'), false);
+  assert.equal(addMinutes('09:00', 60), '10:00');
+  assert.equal(addMinutes('17:30', 30), '18:00');
+  assert.equal(addMinutes('23:30', 60), null);
+  assert.equal(endTime('09:00', 60), '10:00');
+  assert.equal(endTime('10:00', 90), '11:30');
+  assert.equal(agendaEventEnd({ time: '10:00', durationMinutes: 60 }), '11:00');
+  assert.equal(agendaEventEnd({ allDay: true }), null);
+  assert.equal(visitTypeOf({ visitType: 'first' }), 'first');
+  assert.equal(visitTypeOf({}), 'patient');
+  assert.equal(visitTypeOf({ visitType: 'invalido' }), 'patient');
+  assert.equal(visitTypeOf({ kind: 'personal' }), null);
+  assert.equal(visitTypeLabel({ visitType: 'return' }), 'Retorno');
+  assert.equal(VISIT_TYPES.first, 'Primeira consulta');
+  assert.equal(eventTone({ kind: 'personal', status: 'active' }), 'personal');
+  assert.equal(eventTone({ kind: 'professional', status: 'active' }), 'professional');
+  assert.equal(eventTone({ kind: 'vacation', status: 'active' }), 'vacation');
+  assert.equal(eventTone({ kind: 'block', status: 'active' }), 'blocked');
+  assert.equal(eventTone({ status: 'arrived' }), 'arrived');
+  assert.equal(eventTone({ status: 'in_progress' }), 'inprogress');
+  assert.equal(eventToneLabel({ status: 'arrived' }), 'Paciente chegou');
+  assert.equal(eventToneLabel({ status: 'in_progress' }), 'Em atendimento');
+  assert.equal(eventToneLabel({ kind: 'vacation' }), 'Férias / Ausência');
+});
+
+test('agenda: conflitos de horário e horários livres', () => {
+  const rows = [
+    { id: 'a', kind: 'appointment', on: '2026-12-08', time: '10:00', durationMinutes: 60, status: 'confirmed' },
+    { id: 'b', kind: 'block', on: '2026-12-08', time: '12:30', durationMinutes: 90, status: 'active' },
+    { id: 'c', kind: 'appointment', on: '2026-12-08', time: '11:00', durationMinutes: 60, status: 'cancelled' },
+    { id: 'd', kind: 'vacation', on: '2026-12-09', allDay: true, status: 'active' },
+  ];
+  assert.equal(overlaps(600, 660, 630, 690), true);
+  assert.equal(overlaps(600, 660, 660, 720), false);
+  assert.deepEqual(findConflicts(rows, { on: '2026-12-08', time: '10:30', durationMinutes: 30 }).map(row => row.id), ['a']);
+  assert.deepEqual(findConflicts(rows, { on: '2026-12-08', time: '11:00', durationMinutes: 60 }), []);
+  assert.deepEqual(findConflicts(rows, { on: '2026-12-08', time: '12:00', durationMinutes: 60 }).map(row => row.id), ['b']);
+  assert.deepEqual(findConflicts(rows, { id: 'a', on: '2026-12-08', time: '10:00', durationMinutes: 60 }), []);
+  assert.deepEqual(findConflicts(rows, { on: '2026-12-08', allDay: true }).map(row => row.id), ['a', 'b']);
+  assert.equal(freeSlots(rows, '2026-12-08'), 13);
+  assert.equal(freeSlots(rows, '2026-12-09'), 0);
+  assert.equal(freeSlots(rows, '2026-12-10'), 18);
+});
+
+test('agenda: recorrência expande dias, semanas e meses', () => {
+  assert.deepEqual(expandRecurrence({ frequency: 'weekly', endOn: '2026-12-31' }, '2026-11-02'),
+    ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']);
+  assert.deepEqual(expandRecurrence({ frequency: 'daily', count: 3 }, '2026-11-02'),
+    ['2026-11-02', '2026-11-03', '2026-11-04']);
+  assert.deepEqual(expandRecurrence({ frequency: 'monthly', count: 2 }, '2026-11-15'),
+    ['2026-11-15', '2026-12-15']);
+  assert.deepEqual(expandRecurrence({ frequency: 'custom', weekdays: [1, 3, 5], endOn: '2026-11-08' }, '2026-11-02'),
+    ['2026-11-02', '2026-11-04', '2026-11-06']);
+  assert.deepEqual(expandRecurrence({ frequency: 'biweekly', count: 2 }, '2026-11-02'),
+    ['2026-11-02', '2026-11-16']);
+  assert.deepEqual(expandRecurrence(null, '2026-11-02'), ['2026-11-02']);
+});
+
+test('agenda: compromisso pessoal privado vira só "Indisponível" sem autorização', () => {
+  const rows = [
+    { id: 'p', kind: 'personal', on: '2026-12-08', time: '10:00', durationMinutes: 60, status: 'active', private: true, title: 'Consulta médica', location: 'Clínica X', notes: 'Levar exames', patient: 'Geane' },
+    { id: 'a', kind: 'appointment', on: '2026-12-08', time: '14:00', durationMinutes: 60, status: 'confirmed', patient: 'Marina Costa', title: 'Botox' },
+  ];
+  const hidden = applyAgendaPrivacy(rows, false);
+  assert.equal(hidden[0].title, 'Indisponível');
+  assert.equal(hidden[0].patient, '');
+  assert.equal(hidden[0].location, '');
+  assert.equal(hidden[0].notes, '');
+  assert.equal(hidden[0].redacted, true);
+  assert.equal(hidden[1].title, 'Botox');
+  const shown = applyAgendaPrivacy(rows, true);
+  assert.equal(shown[0].title, 'Consulta médica');
+});
+
+test('agenda: evento de agenda é normalizado e rejeita dados inválidos', () => {
+  const block = normalizeAgendaEvent({ kind: 'block', on: '2026-11-03', time: '12:30', durationMinutes: 90, title: 'Almoço' });
+  assert.equal(block.kind, 'block');
+  assert.equal(block.allDay, false);
+  assert.equal(block.durationMinutes, 90);
+  assert.equal(block.status, 'active');
+  assert.equal(block.blocksAvailability, true);
+  const vacation = normalizeAgendaEvent({ kind: 'vacation', on: '2026-12-24', endOn: '2026-12-26', title: 'Férias' });
+  assert.equal(vacation.allDay, true);
+  assert.equal(vacation.time, null);
+  assert.equal(AGENDA_EVENT_KINDS.length, 4);
+  assert.throws(() => normalizeAgendaEvent({ kind: 'reuniao', on: '2026-11-03', time: '10:00', title: 'X' }), /tipo válido/);
+  assert.throws(() => normalizeAgendaEvent({ kind: 'block', on: '03/11/2026', time: '10:00', title: 'X' }), /data/);
+  assert.throws(() => normalizeAgendaEvent({ kind: 'block', on: '2026-11-03', time: '10:00', title: '  ' }), /título/);
+  assert.throws(() => normalizeAgendaEvent({ kind: 'block', on: '2026-11-03', time: '25:00', title: 'X' }), /horário/);
+});
+
 test('avisos: não lidos contam para o sino e "marcar todas como lidas" zera', () => {
   const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
   assert.equal(unreadCount(items, []), 3);
@@ -386,6 +480,68 @@ test('agenda: posicionamento da grade sem estilos inline (CSP style-src self)', 
   assert.ok(css.includes('[data-grade-row="18"]{grid-row-start:18}'));
   assert.ok(css.includes('[data-grade-span="8"]{grid-row-end:span 8}'));
   assert.ok(css.includes('.grade-hour-label[data-hour="18"]{top:504px}'));
+});
+
+test('agenda: grade limpa sem "+ Agendar" e com slots clicáveis', async () => {
+  const js = await readFile('public/dashboard-ui.js', 'utf8');
+  const lines = js.split('\n');
+  const startLine = lines.findIndex(line => line.includes('function timeGrid('));
+  assert.ok(startLine >= 0, 'timeGrid não encontrada');
+  let endLine = lines.findIndex((line, i) => i > startLine && /^\s*function \w+\(/.test(line));
+  if (endLine === -1) endLine = lines.length;
+  const body = lines.slice(startLine, endLine).join('\n');
+  assert.equal(body.includes('grade-ghost'), false, 'timeGrid ainda renderiza os fantasmas "+ Agendar"');
+  assert.equal(body.includes('+ Agendar'), false, 'timeGrid ainda tem o texto "+ Agendar"');
+  for (const attr of ['data-grade-slot-on', 'data-grade-slot-time', 'data-grade-kind', 'data-grade-visit']) assert.ok(body.includes(attr), `timeGrid sem ${attr}`);
+  const css = await readFile('public/grade-clinica.css', 'utf8');
+  assert.ok(css.includes('.grade-slot-open'));
+  assert.ok(css.includes('[data-grade-tone="arrived"]'));
+  assert.ok(css.includes('[data-grade-tone="vacation"]'));
+  assert.ok(css.includes('.grade-new-menu'));
+  assert.ok(css.includes('.grade-kpis'));
+  assert.ok(css.includes('.grade-waitlist'));
+  assert.ok(css.includes('.grade-list-row'));
+});
+
+test('agenda: "+ Novo" com 5 opções, Lista e ações da API', async () => {
+  const js = await readFile('public/dashboard-ui.js', 'utf8');
+  for (const kind of ['appointment', 'block', 'personal', 'professional', 'vacation']) assert.ok(js.includes(`item('${kind}'`), `menu "+ Novo" sem ${kind}`);
+  assert.ok(js.includes('data-agenda-mode="list"'), 'sem segmento Lista');
+  for (const action of ['agenda-event-save', 'agenda-appointment-save', 'agenda-event-reschedule', 'agenda-event-cancel', 'agenda-event-status', 'agenda-waitlist-save', 'agenda-waitlist-remove']) assert.ok(js.includes(action), `sem chamada ${action}`);
+  assert.ok(js.includes('data-grade-resize'), 'sem alça de redimensionar');
+  assert.ok(js.includes('openRescheduleConfirm'), 'sem confirmação de reagendamento');
+  const settings = await readFile('public/settings-ui.js', 'utf8');
+  assert.ok(settings.includes('data-settings-tab="agenda"'), 'Configurações sem aba Agenda');
+  assert.ok(settings.includes('geane-agenda-settings'), 'Configurações da agenda sem persistência');
+});
+
+test('agenda: motor junta eventos, metadados e lista de espera', async () => {
+  const { buildRelationshipState } = await import('../lib/relationship-engine.js');
+  const db = {
+    people: [{ id: 'p1', name: 'Marina Costa', primary_record_id: 'r1' }],
+    records: [{ id: 'r1', person_id: 'p1', version: 1, cells: ['Em andamento', 'Marina Costa', '31999999999', '', '', ''] }],
+    profiles: [{ id: 'p1', person_id: 'p1', version: 1 }],
+    chartActivities: [{ id: 'a1', person_id: 'p1', kind: 'appointment', version: 1, archived: false, data: { title: 'Botox', scheduledOn: '2026-11-04', scheduledTime: '10:00', status: 'confirmed' } }],
+    agendaEvents: [
+      { id: 'e1', kind: 'block', on: '2026-11-04', time: '12:30', durationMinutes: 90, title: 'Almoço', status: 'active' },
+      { id: 'e2', kind: 'personal', on: '2026-11-04', time: '18:30', durationMinutes: 60, title: 'Consulta médica', status: 'active', private: true },
+    ],
+    agendaEventMeta: { a1: { durationMinutes: 60, visitType: 'first', procedures: ['Botox'], professional: 'Dra. Geane Lelis', room: 'Sala 1', history: [] } },
+    waitlist: [{ id: 'w1', patient: 'Sofia Martins', procedure: 'Botox' }],
+  };
+  const state = buildRelationshipState({ ...db, viewerCanSeePrivate: true }, '2026-11-04');
+  const appointment = state.agenda.find(row => row.id === 'a1');
+  assert.ok(appointment, 'atendimento não entrou na agenda');
+  assert.equal(appointment.kind, 'appointment');
+  assert.equal(appointment.visitType, 'first');
+  assert.deepEqual(appointment.procedures, ['Botox']);
+  assert.equal(appointment.durationMinutes, 60);
+  assert.equal(state.agenda.find(row => row.id === 'e1').kind, 'block');
+  assert.equal(state.waitlist.length, 1);
+  const hidden = buildRelationshipState({ ...db, viewerCanSeePrivate: false }, '2026-11-04');
+  const personal = hidden.agenda.find(row => row.id === 'e2');
+  assert.equal(personal.title, 'Indisponível');
+  assert.equal(personal.redacted, true);
 });
 
 test('agenda: cartão ocupa a largura total da tela', async () => {
@@ -481,13 +637,13 @@ test('ficha: seções no fluxo da Geane, nesta ordem', async () => {
 // detalhe do procedimento por clique, painel geral de insumos e
 // adicionar procedimento com tempo, margem, preço atual e insumos. ---
 
-test('gestão: três abas, Métricas por padrão, última aba lembrada', async () => {
+test('gestão: três abas, Financeiro por padrão, última aba lembrada', async () => {
   const app = await readFile('public/app.js', 'utf8');
-  assert.ok(app.includes("GESTAO_TAB_KEY='geane-gestao-tab'"));
-  assert.ok(app.includes("['metricas','Métricas'],['financeiro','Financeiro'],['precificacao','Precificação']"));
+  assert.ok(app.includes("GESTAO_TAB_KEY='geane-gestao-tab-v2'"));
+  assert.ok(app.includes("[['financeiro','Financeiro'],['metricas','Métricas'],['precificacao','Precificação']]"));
   assert.ok(app.includes('applyGestaoTab(gestaoTab())'));
   assert.ok(app.includes('delete document.body.dataset.gestaoTab'));
-  assert.ok(app.includes("return 'metricas'"));
+  assert.ok(app.includes("return 'financeiro'"));
   const css = await readFile('public/grade-clinica.css', 'utf8');
   assert.ok(css.includes('.gestao-tabs'));
   assert.ok(css.includes('body[data-gestao-tab="metricas"] #finance-section,body[data-gestao-tab="metricas"] #pricing-section{display:none!important}'));

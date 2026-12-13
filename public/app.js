@@ -9,18 +9,21 @@ let sharedDataStale=false,syncRequested=false,syncBusy=false,syncTimer=null,load
 const controllers=()=>[dashboardUI,recoveryUI,relationshipUI,financeUI,campaignUI,settingsUI,pricingUI,avisosUI];
 const can=permission=>Boolean(workspaceState?.permissions?.[permission]);
 const relationshipViews=['relationship-patients','relationship-week','relationship-board','relationship-settings','relationship-clubs'];
-/* Gestão em abas (Métricas / Financeiro / Precificação): a última aba
-   escolhida fica salva e a Métricas abre por padrão. A visibilidade por
-   aba é CSS (grade-clinica.css, body[data-gestao-tab]) porque os módulos
-   voltam a mostrar suas seções ao repintar. */
-const GESTAO_TAB_KEY='geane-gestao-tab';
-const GESTAO_TABS=[['metricas','Métricas'],['financeiro','Financeiro'],['precificacao','Precificação']];
+/* Gestão em abas (Financeiro / Métricas / Precificação — ordem e abertura
+   no Financeiro decididas pela Geane em 13/12/2026): a última aba escolhida
+   fica salva; sem escolha salva, abre no Financeiro. A chave ganhou versão
+   (v2) para a escolha antiga, salva quando Métricas era o padrão, não
+   prender a abertura fora do Financeiro. A visibilidade por aba é CSS
+   (grade-clinica.css, body[data-gestao-tab]) porque os módulos voltam a
+   mostrar suas seções ao repintar. */
+const GESTAO_TAB_KEY='geane-gestao-tab-v2';
+const GESTAO_TABS=[['financeiro','Financeiro'],['metricas','Métricas'],['precificacao','Precificação']];
 function gestaoTab(){
  try{const saved=localStorage.getItem(GESTAO_TAB_KEY);if(GESTAO_TABS.some(([value])=>value===saved))return saved;}catch{}
- return 'metricas';
+ return 'financeiro';
 }
 function applyGestaoTab(tab){
- const value=GESTAO_TABS.some(([item])=>item===tab)?tab:'metricas';
+ const value=GESTAO_TABS.some(([item])=>item===tab)?tab:'financeiro';
  try{localStorage.setItem(GESTAO_TAB_KEY,value);}catch{}
  document.body.dataset.gestaoTab=value;
  document.querySelectorAll('#gestao-tabs [data-gestao-tab]').forEach(button=>{button.setAttribute('aria-pressed',String(button.dataset.gestaoTab===value));});
@@ -163,7 +166,7 @@ const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchr
    A ordem dos scripts de cada pacote respeita as dependências lidas na
    instalação (ex.: receipt/finance antes de relationship; offer-editor
    antes de procedure-pricing; proposta e simulador antes da ficha). */
-const ASSET_VERSION='2026-12-13.3';
+const ASSET_VERSION='2026-12-13.4';
 const assetUrl=path=>path+'?v='+ASSET_VERSION;
 const loadedStyles=new Set(),loadedScripts=new Set(),loadingBundles=new Map();
 function loadStyle(path){

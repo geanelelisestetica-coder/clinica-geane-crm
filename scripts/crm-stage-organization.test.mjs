@@ -33,7 +33,7 @@ test('menu Planos de Recorrência abre a área de planos de recorrência em vez 
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.ok(app.includes("'relationship-clubs'"), 'rota de clubes fora da lista de telas do app');
   const ui = readFileSync(new URL('../public/relationship-ui.js', import.meta.url), 'utf8');
-  assert.ok(ui.includes('[WEEK,PATIENTS,BOARD,RULES,CLUBS].includes(view)'), 'render do relacionamento não aceita a tela de clubes');
+  assert.ok(ui.includes('[WEEK,PATIENTS,BOARD,BIRTHDAYS,RULES,CLUBS].includes(view)'), 'render do relacionamento não aceita a tela de clubes');
 });
 
 test('filtro paciente x lead cabe sem cortar o texto', () => {

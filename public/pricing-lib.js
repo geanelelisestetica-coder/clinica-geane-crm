@@ -228,6 +228,164 @@ export function pricingForProcedure(input = {}, basis = defaultPricingBasis()) {
   };
 }
 
+// ---- Classificação do catálogo: Avulso / Pacote / Plano de recorrência ----
+// Decisão de 13/12/2026: os planos moram em Procedimentos (Precificação),
+// classificados ao lado de avulsos e pacotes, precificados pela mesma conta.
+// A classificação convive com o `type` histórico (procedure/combo/annual-club)
+// para não quebrar contratação, clubes e financeiro: um é o espelho do outro.
+export const CATALOG_CLASSIFICATIONS = [
+  { id: 'avulso', label: 'Avulso', type: 'procedure' },
+  { id: 'pacote', label: 'Pacote', type: 'combo' },
+  { id: 'plano-recorrencia', label: 'Plano de recorrência', type: 'annual-club' },
+];
+export const PLAN_PAYMENT_METHODS = ['Pix mensal', 'Cartão de crédito', 'Recorrência', 'Boleto', 'Pix', 'Dinheiro'];
+export const BIRTHDAY_CREDIT_VALIDITIES = [
+  { id: 'birthday-month', label: 'Mês do aniversário' },
+  { id: 'birthday-week', label: 'Semana do aniversário' },
+  { id: 'birthday-day', label: 'Dia do aniversário' },
+];
+const foldName = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+export const classificationLabel = id => CATALOG_CLASSIFICATIONS.find(row => row.id === id)?.label || 'Avulso';
+export const typeForClassification = id => CATALOG_CLASSIFICATIONS.find(row => row.id === id)?.type || 'procedure';
+export const classificationForType = type => CATALOG_CLASSIFICATIONS.find(row => row.type === type)?.id || null;
+
+// Migração defensiva: vale a classificação salva; senão o `type` existente;
+// só então o nome, e apenas nos casos inequívocos (clube/Glow/Pele em Dia =
+// plano; combo/pacote = pacote). Nada é apagado nem recadastrado.
+export function catalogClassificationOf(item = {}) {
+  if (CATALOG_CLASSIFICATIONS.some(row => row.id === item.classification)) return item.classification;
+  const byType = classificationForType(item.type);
+  if (byType) return byType;
+  const name = foldName(item.name);
+  if (/^clube\b/.test(name) || /\bglow 365\b/.test(name) || /\bpele em dia\b/.test(name) || /\bplano de recorrencia\b/.test(name)) return 'plano-recorrencia';
+  if (/\b(combo|pacote)\b/.test(name) || (item.isCombo && Number(item.sessions) > 1)) return 'pacote';
+  return 'avulso';
+}
+
+// Sessões conhecidas dos planos padrão, quando o cadastro antigo não traz:
+// Clube 2x = 2 aplicações, Clube 3x/Full face = 3, Pele em Dia = 12.
+export function inferredPlanSessions(item = {}) {
+  const sessions = Number(item.sessions);
+  if (Number.isInteger(sessions) && sessions >= 1 && sessions <= 1000) return sessions;
+  const name = foldName(item.name);
+  if (/^clube 2x$/.test(name) || /2 aplicacoes/.test(name)) return 2;
+  if (/^clube 3x$/.test(name) || /3 aplicacoes/.test(name) || /^clube full face$/.test(name)) return 3;
+  if (item.clubKind === 'skin' || /pele em dia/.test(name)) return 12;
+  return null;
+}
+
+export function defaultBirthdayCredit(item = {}) {
+  // Regra da Geane (13/12/2026): membro do Clube do Botox tem R$ 200 no mês
+  // do aniversário, em qualquer procedimento menos limpeza de pele. Nos
+  // outros planos o benefício começa desligado, mas editável no plano.
+  const isBotoxClub = item.clubKind === 'botox' || /clube do botox|glow 365|^clube [23]x$|^clube full face$/.test(foldName(item.name));
+  return { enabled: isBotoxClub, amountCents: 20000, validity: 'birthday-month', excludedProcedures: ['Limpeza de pele'] };
+}
+
+export function normalizeBirthdayCredit(value, item = {}) {
+  if (value == null) return defaultBirthdayCredit(item);
+  if (!own(value)) fail('Confira o crédito de aniversário do plano.');
+  const amountCents = cents(value.amountCents ?? (value.amount != null ? Math.round(Number(value.amount) * 100) : null));
+  if (amountCents === null) fail('Informe o valor do crédito de aniversário.');
+  const validity = value.validity || 'birthday-month';
+  if (!BIRTHDAY_CREDIT_VALIDITIES.some(row => row.id === validity)) fail('Confira a validade do crédito de aniversário.');
+  const excluded = value.excludedProcedures ?? value.excluded ?? [];
+  if (!Array.isArray(excluded) || excluded.length > 40 || excluded.some(row => typeof row !== 'string' || !row.trim() || row.length > 120)) fail('Confira os procedimentos excluídos do crédito de aniversário.');
+  return { enabled: value.enabled !== false, amountCents, validity, excludedProcedures: [...new Set(excluded.map(row => row.trim()))] };
+}
+
+// Campos do plano/pacote persistidos no próprio item do catálogo (sem
+// cadastro duplicado): vigência, valor mensal, formas aceitas e benefícios.
+// Relacionamento/Início leem daqui (clinic-settings → items[].benefits).
+export function normalizeCatalogPlanFields(value = {}, item = {}) {
+  const classification = catalogClassificationOf({ ...item, classification: value.classification ?? item.classification });
+  const plan = own(value.plan) ? value.plan : own(item.plan) ? item.plan : {};
+  const validityMonths = plan.validityMonths == null ? 12 : Number(plan.validityMonths);
+  if (!Number.isInteger(validityMonths) || validityMonths < 1 || validityMonths > 60) fail('Informe a vigência do plano em meses (1 a 60; padrão: 12).');
+  const priceCents = item.price == null ? null : Math.round(Number(item.price) * 100);
+  let monthlyPriceCents = plan.monthlyPriceCents == null ? null : cents(plan.monthlyPriceCents);
+  if (plan.monthlyPriceCents != null && monthlyPriceCents === null) fail('Confira o valor mensal do plano.');
+  if (monthlyPriceCents === null && classification === 'plano-recorrencia' && priceCents != null && validityMonths > 0) monthlyPriceCents = Math.round(priceCents / validityMonths);
+  const methods = plan.paymentMethods ?? null;
+  if (methods != null && (!Array.isArray(methods) || methods.length > PLAN_PAYMENT_METHODS.length || methods.some(row => !PLAN_PAYMENT_METHODS.includes(row)))) fail('Confira as formas de pagamento aceitas no plano.');
+  const benefits = own(value.benefits) ? value.benefits : own(item.benefits) ? item.benefits : null;
+  return {
+    classification,
+    plan: classification === 'avulso' ? null : {
+      validityMonths: classification === 'plano-recorrencia' ? validityMonths : (plan.validityMonths == null ? null : validityMonths),
+      monthlyPriceCents: classification === 'plano-recorrencia' ? monthlyPriceCents : null,
+      paymentMethods: methods ? [...new Set(methods)] : (classification === 'plano-recorrencia' ? ['Pix mensal', 'Cartão de crédito', 'Recorrência'] : []),
+    },
+    benefits: classification === 'plano-recorrencia'
+      ? { birthdayCredit: normalizeBirthdayCredit(benefits?.birthdayCredit ?? null, item) }
+      : null,
+  };
+}
+
+// Enriquece um item existente para leitura (lista, selo, aniversariantes)
+// sem gravar nada: classificação, sessões e benefícios padrão aparecem
+// mesmo antes de a Geane salvar o item pela primeira vez.
+export function withCatalogClassification(item = {}) {
+  try {
+    const fields = normalizeCatalogPlanFields(item, item);
+    const sessions = fields.classification === 'avulso' ? (item.sessions ?? null) : inferredPlanSessions(item);
+    return { ...item, ...fields, sessions, type: typeForClassification(fields.classification), isCombo: fields.classification !== 'avulso' };
+  } catch {
+    return { ...item, classification: catalogClassificationOf(item) };
+  }
+}
+
+// Regra do crédito pronta para Relacionamento/Início exibirem o selo.
+export function birthdayCreditRule(item = {}) {
+  const enriched = withCatalogClassification(item);
+  if (enriched.classification !== 'plano-recorrencia') return null;
+  const credit = enriched.benefits?.birthdayCredit;
+  if (!credit?.enabled || !(credit.amountCents > 0)) return null;
+  return {
+    planId: enriched.id ?? null,
+    planName: enriched.name ?? '',
+    amountCents: credit.amountCents,
+    validity: credit.validity,
+    validityLabel: BIRTHDAY_CREDIT_VALIDITIES.find(row => row.id === credit.validity)?.label || 'Mês do aniversário',
+    excludedProcedures: credit.excludedProcedures,
+  };
+}
+
+// A conta do plano/pacote: mesma fórmula por sessão (tempo + insumos +
+// outros, margem e 20% sobre o sugerido), multiplicada pelas sessões.
+// Margem visível = preço cobrado − custo das sessões − 20% sobre o cobrado.
+export function planPricingForProcedure(input = {}, basis = defaultPricingBasis()) {
+  const sessions = Number(input.sessions);
+  if (!Number.isInteger(sessions) || sessions < 1 || sessions > 1000) return null;
+  const perSession = pricingForProcedure({ ...input, currentPriceCents: null, currentPrice: null }, basis);
+  if (!perSession) return null;
+  if (!perSession.ready) return perSession;
+  const chargedCents = input.currentPriceCents != null ? cents(input.currentPriceCents)
+    : input.currentPrice != null ? Math.round(Number(input.currentPrice) * 100) : null;
+  const sessionsBaseCents = perSession.baseCents * sessions;
+  const suggestedPriceCents = perSession.suggestedPriceCents * sessions;
+  const taxOnChargedCents = chargedCents == null ? null : Math.round(chargedCents * PRICING_TAX_RATE);
+  const marginCents = chargedCents == null ? null : chargedCents - sessionsBaseCents - taxOnChargedCents;
+  return {
+    ...perSession,
+    sessions,
+    perSessionBaseCents: perSession.baseCents,
+    perSessionSuggestedCents: perSession.suggestedPriceCents,
+    sessionsBaseCents,
+    suggestedPriceCents,
+    taxParts: perSession.taxParts.map(part => ({ ...part, amountCents: part.amountCents * sessions })),
+    taxTotalCents: perSession.taxTotalCents * sessions,
+    totalCostCents: perSession.totalCostCents * sessions,
+    marginCents: perSession.marginCents * sessions,
+    currentPriceCents: chargedCents,
+    currentProfitCents: marginCents,
+    chargedMarginCents: marginCents,
+    chargedMarginPercent: chargedCents ? Math.round((marginCents / chargedCents) * 1000) / 10 : null,
+    taxOnChargedCents,
+    needsReview: chargedCents != null && suggestedPriceCents > chargedCents,
+  };
+}
+
 // Simulador: faturamento = quantidade × preço atual; lucro = quantidade × lucro atual.
 export function simulateProcedureRevenue(pricing, quantity) {
   if (!pricing?.ready || pricing.currentPriceCents == null || pricing.currentProfitCents == null) return null;
@@ -245,5 +403,10 @@ if (typeof globalThis !== 'undefined') {
     pricingBasisTotals, clinicalHourCents, validatePricingSupplies,
     suppliesCostCents, normalizeProcedureCadence, cadenceOverrideForCatalog,
     pricingForProcedure, simulateProcedureRevenue,
+    CATALOG_CLASSIFICATIONS, PLAN_PAYMENT_METHODS, BIRTHDAY_CREDIT_VALIDITIES,
+    classificationLabel, typeForClassification, classificationForType,
+    catalogClassificationOf, inferredPlanSessions, defaultBirthdayCredit,
+    normalizeBirthdayCredit, normalizeCatalogPlanFields,
+    withCatalogClassification, birthdayCreditRule, planPricingForProcedure,
   };
 }

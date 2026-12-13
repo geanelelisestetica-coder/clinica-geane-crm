@@ -155,8 +155,10 @@ test('dashboard: funil e rankings com drill-down, graficos, gestao, oportunidade
  await x.settle();
  const d=x.d;
  assert.ok(d.querySelector('[data-drill="stage:closed"]'),'funil clicavel');
- assert.ok(d.querySelector('.lux-chart'),'grafico de evolucao');
- assert.ok(d.querySelector('.lux-funnel'),'funil em grafico');
+ assert.ok(d.querySelector('.eh-rank'),'grafico estilo C de evolucao');
+ assert.ok(d.querySelector('.eh-rank-fill[data-bar-width]'),'funil em grafico estilo C');
+ assert.ok(d.querySelector('[data-metrics-period="custom"]'),'seletor de periodo');
+ d.querySelector('[data-metrics-period="custom"]').click();
  assert.ok(d.querySelector('#metrics-from'),'periodo livre');
  assert.ok(d.querySelector('#metrics-procedure'),'filtro por procedimento');
  assert.ok(d.querySelector('#metrics-origin'),'filtro por origem');

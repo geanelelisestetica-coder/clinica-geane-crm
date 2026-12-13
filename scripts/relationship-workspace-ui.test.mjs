@@ -208,20 +208,23 @@ test('pending tasks group by patient with pending count',async t=>{
  assert.equal(x.writes.length,0);
 });
 
-test('planos de recorrência screen lists members with plan and "x/y sessões realizadas", without the patient tab', async t => {
+test('planos de recorrência screen highlights patient count without session progress, without the patient tab', async t => {
  const x=await setup(t);
  x.people[0].club_memberships=[{id:'botox',kind:'botox',name:'Clube do Botox',label:'Membro Clube do Botox',automatic:true,manual:false,entryId:'plan-1',startOn:'2026-08-08',endOn:'2027-08-08',sessionsDone:2,sessionsTotal:3,planLabel:'3 aplicações'}];
  x.people[0].badges=[{label:'3 aplicações'}];
  x.ui.render('relationship-clubs');await x.ui.refresh();
  assert.equal(x.d.querySelector('#page-title').textContent,'Planos de Recorrência');
- assert.match(x.d.querySelector('#page-subtitle').textContent,/Glow 365 · Clube do Botox e Clube da Pele/);
+ assert.match(x.d.querySelector('#page-subtitle').textContent,/cuidado planejado por 1 ano/);
  assert.equal(x.d.querySelector('.rel-patient-tabs'),null);
  const section=x.d.querySelector('#relationship-section');
  assert.match(section.textContent,/Glow 365 · Clube do Botox/);
  assert.match(section.textContent,/Plano: 3 aplicações/);
- assert.match(section.textContent,/2\/3 sessões realizadas/);
- assert.equal(section.querySelector('progress.rel-session-progress')?.getAttribute('value'),'2');
- assert.equal(section.querySelector('progress.rel-session-progress')?.getAttribute('max'),'3');
+ // 13/12/2026: destaque é o número de pacientes; o progresso x/y fica
+ // na ficha, não nesta tela.
+ assert.equal(section.querySelector('.rel-plan-bigcount-n').textContent,'1');
+ assert.match(section.textContent,/paciente faz parte/);
+ assert.doesNotMatch(section.textContent,/sessões realizadas/);
+ assert.equal(section.querySelector('progress.rel-session-progress'),null);
  assert.match(section.textContent,/Vigência: 08\/08\/2026 a 08\/08\/2027/);
  x.click('[data-rel-patient="'+ids.ana+'"]');await x.settle();
  const dialog=x.d.querySelector('#relationship-dialog');

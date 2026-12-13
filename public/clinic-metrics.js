@@ -145,7 +145,7 @@ globalThis.GeaneClinicMetrics=(()=>{
    spenders.set(id,entry);
   }
   const topSpenders=[...spenders.entries()].map(([personId,entry])=>({personId,name:names.get(personId)||entry.name||'Paciente',total:entry.total,purchases:entry.purchases,members:[{personId,name:names.get(personId)||entry.name||'Paciente'}]})).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'pt-BR')).slice(0,10);
-  const originPatients=inMonth?monthFacts(monthKey).map(fact=>fact.patient):active;
+  const originPatients=inMonth?monthFacts(monthKey).map(fact=>fact.patient):(rangeFrom||rangeTo)?facts.map(fact=>fact.patient):active;
   const originMembers=new Map(),cityMembers=new Map();
   for(const patient of originPatients){
    const o=String(patient.intake?.origin||'').trim()||'Não informada',c=String(patient.intake?.city||'').trim()||'Não informada',m={personId:personIdOf(patient),name:patient.name||'Paciente'};
@@ -183,15 +183,19 @@ globalThis.GeaneClinicMetrics=(()=>{
   // Série mensal (vendas e recebido por mês) e distribuição por forma
   // de pagamento, para os gráficos. O recebido vem dos receipts do
   // financeiro; as vendas, das mesmas linhas comerciais do financeiro.
+  const inPeriod=value=>{const d=day(value);if(!d)return false;if(inMonth)return monthOf(d)===monthKey;return inRange(d);};
   const seriesMap=new Map();
   const bumpSeries=(key,kind,value)=>{const entry=seriesMap.get(key)||{month:key,sales:0,received:0};entry[kind]+=moneyOf(value);seriesMap.set(key,entry);};
-  for(const row of sales0)if(day(row.date))bumpSeries(day(row.date).slice(0,7),'sales',row.sale);
-  for(const receipt of Array.isArray(receipts)?receipts:[])if(receipt.receivedOn&&day(receipt.receivedOn))bumpSeries(day(receipt.receivedOn).slice(0,7),'received',receipt.net);
+  // A série de 6 meses do gráfico precisa dos meses anteriores ao mês
+  // escolhido, então ela ignora o recorte de mês e respeita só o
+  // intervalo livre (semana/ano/personalizado).
+  for(const row of sales0)if(day(row.date)&&(inMonth||inRange(row.date)))bumpSeries(day(row.date).slice(0,7),'sales',row.sale);
+  for(const receipt of Array.isArray(receipts)?receipts:[])if(receipt.receivedOn&&day(receipt.receivedOn)&&(inMonth||inRange(receipt.receivedOn)))bumpSeries(day(receipt.receivedOn).slice(0,7),'received',receipt.net);
   const monthlySeries=[...seriesMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12);
   const paymentGroups=new Map();
-  for(const receipt of Array.isArray(receipts)?receipts:[]){const label=String(receipt.paymentMethod||receipt.payment_method||'').trim()||'Não informado',entry=paymentGroups.get(label)||{label,count:0,total:0};entry.count++;entry.total+=moneyOf(receipt.net);paymentGroups.set(label,entry);}
+  for(const receipt of Array.isArray(receipts)?receipts:[]){if(!inPeriod(receipt.receivedOn))continue;const label=String(receipt.paymentMethod||receipt.payment_method||'').trim()||'Não informado',entry=paymentGroups.get(label)||{label,count:0,total:0};entry.count++;entry.total+=moneyOf(receipt.net);paymentGroups.set(label,entry);}
   const distributions={paymentMethods:[...paymentGroups.values()].sort((a,b)=>b.total-a.total)};
-  const availableFilters={procedures:[...new Set(proceduresAll.map(row=>catalogLabel(procedureCatalog,row.key||row.name,row.key||row.name)))].sort((a,b)=>a.localeCompare(b,'pt-BR')),origins:[...new Set(active.map(p=>String(p.intake?.origin||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')),paymentMethods:[...paymentGroups.keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'))};
+  const availableFilters={procedures:[...new Set(proceduresAll.map(row=>catalogLabel(procedureCatalog,row.key||row.name,row.key||row.name)))].sort((a,b)=>a.localeCompare(b,'pt-BR')),origins:[...new Set(active.map(p=>String(p.intake?.origin||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')),paymentMethods:[...new Set((Array.isArray(receipts)?receipts:[]).map(receipt=>String(receipt.paymentMethod||receipt.payment_method||'').trim()||'Não informado'))].sort((a,b)=>a.localeCompare(b,'pt-BR'))};
   return {totals:{contacts:funnel.contacted,attendedPatients,activePatients},stages,topProcedures,topSpenders,origins,cities,months,month:monthReview,management,opportunities,monthlySeries,distributions,filters:{from:rangeFrom,to:rangeTo,procedure:procedureWanted?procedure:null,origin:originWanted?origin:null,paymentMethod:paymentWanted?paymentMethod:null},availableFilters};
  }
  return {buildClinicMetrics};

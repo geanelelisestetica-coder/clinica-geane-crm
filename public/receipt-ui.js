@@ -49,7 +49,7 @@
    ${field('Taxa descontada',`<output data-receipt-fee>—</output>`)}
    <div class="receipt-immediate wide" data-receipt-immediate>${field('O dinheiro já entrou no caixa? *',`<select name="receiptReceived"><option value="pending" ${!plan?.confirmations?.['1']?'selected':''}>Ainda não · a receber</option><option value="received" ${plan?.confirmations?.['1']?'selected':''}>Sim · recebimento confirmado</option></select>`)}${field('Data real de entrada no caixa',dayInput('receiptReceivedOn',plan?.confirmations?.['1']||data.date||today(),`max="${today()}"`))}</div>
    <div class="receipt-preview wide" data-receipt-preview aria-live="polite"></div>
-   ${allowSplit?`<label class="finance-check wide"><input type="checkbox" name="splitPayment"> Pagamento combinado · dividir em duas formas</label><div class="receipt-split wide" data-receipt-split hidden>${splitPart('1. Primeira forma',data.paymentMethod||'Pix')}${splitPart('2. Segunda forma','Cartão de crédito')}<output data-receipt-split-total aria-live="polite"></output></div>`:''}
+   ${allowSplit?`<label class="finance-check wide"><input type="checkbox" name="splitPayment"> Personalizada · combina 2 formas de pagamento</label><div class="receipt-split wide" data-receipt-split hidden>${splitPart('1. Primeira forma',data.paymentMethod||'Pix')}${splitPart('2. Segunda forma','Cartão de crédito')}<output data-receipt-split-total aria-live="polite"></output></div>`:''}
   </div></fieldset>`;
  }
  function bind(form,onChange=()=>{}){
@@ -127,8 +127,8 @@
      splitBinds.forEach(partBind=>partBind?.sync());
      for(const part of splitParts)for(const control of part.querySelectorAll('input,select'))control.disabled=!enabled||!splitActive;
      const firstMethod=splitControl(0,'paymentMethod')?.value||'',secondMethod=splitControl(1,'paymentMethod')?.value||'';
-     const summary='<strong>Pagamento combinado</strong><p>'+esc(firstMethod)+' '+money(entry)+' · '+esc(secondMethod)+' '+money(rest)+' · total '+money(total)+'.</p>';
-     const totalOut=splitBox.querySelector('[data-receipt-split-total]');if(totalOut)totalOut.textContent=firstMethod+' '+money(entry)+' · '+secondMethod+' '+money(rest)+' · total '+money(total);
+     const summary='<strong>Pagamento personalizado · 2 formas</strong><p>'+esc(firstMethod)+' '+money(entry)+' · '+esc(secondMethod)+' '+money(rest)+' · total '+money(total)+'.</p>';
+     const totalOut=splitBox.querySelector('[data-receipt-split-total]');const checked=total!==null&&Number.isFinite(total)&&entry>0&&rest>0&&Math.round((entry+rest)*100)===Math.round(total*100);const falta=total!==null&&Number.isFinite(total)?Math.round((total-entry-rest)*100)/100:0;if(totalOut)totalOut.textContent=firstMethod+' '+money(entry)+' + '+secondMethod+' '+money(rest)+' · total '+money(total)+(checked?' ✓ conferido':falta>0?' · faltam '+money(falta)+' para fechar o total':falta<0?' · excede o total em '+money(-falta):' · informe valor maior que zero nas duas formas');
      preview.innerHTML=summary;
      if(!splitWasActive){
       splitParts.forEach(part=>{

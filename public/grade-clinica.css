@@ -337,6 +337,26 @@ body.grade-drawer-open{overflow:hidden}
 .pricing-summary-values{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .pricing-summary-values strong{color:var(--ink)}
 .pricing-summary-cta{margin-left:auto;font-weight:700;color:var(--navy)}
+/* Classificação Avulso/Pacote/Plano de recorrência (13/12/2026): selo em
+   cada item, filtro por classificação e editor do plano com benefícios.
+   Tons terrosos da identidade; compacto, sem truncar nomes nem valores. */
+.pricing-filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.pricing-filter{min-height:40px;padding:8px 14px;border-radius:99px;border:1px solid #DCC9AE;background:#F9F6F2;color:#51463C;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.pricing-filter.on{background:#51463C;border-color:#51463C;color:#F9F6F2}
+.pricing-badges{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pricing-class-badge{display:inline-block;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap;vertical-align:2px}
+.pricing-class-badge.avulso{background:#E9DDD1;color:#51463C}
+.pricing-class-badge.pacote{background:#E4D5BE;color:#6B5636}
+.pricing-class-badge.plano-recorrencia{background:#D4AF72;color:#3A2E1E}
+.pricing-plan-methods{border:1px solid #EFE3D2;border-radius:12px;padding:12px 14px;margin:0 0 14px}
+.pricing-plan-methods legend{font-size:13px;font-weight:700;color:#51463C;padding:0 6px}
+.pricing-method-row{display:flex;gap:8px;flex-wrap:wrap}
+.pricing-method{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border:1px solid #DCC9AE;border-radius:99px;background:#F9F6F2;font-size:13px;color:#51463C;cursor:pointer}
+.pricing-method input{width:18px;height:18px;accent-color:#8A6D3B}
+.pricing-benefits{border:1px solid #EFE3D2;border-radius:12px;padding:14px;margin:0 0 14px;background:#FDFBF8}
+.pricing-benefits h4{font-size:14px;margin:0 0 6px;color:#51463C}
+.pricing-benefits h5{font-size:14px;margin:8px 0 4px;color:#51463C}
+@media (max-width:720px){.pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pricing-filter{flex:1 1 auto}}
 /* Painel geral de insumos: todos os insumos do catálogo, com custo
    unitário e os procedimentos onde cada um é usado. */
 .pricing-supplies-panel{margin-top:8px}
@@ -650,6 +670,7 @@ body.luxury-dark .grade-fab{box-shadow:0 10px 24px rgba(0,0,0,.5)}
   .grade-fab svg{width:26px;height:26px}
   .grade-fab-wrap .grade-new-menu{top:auto;bottom:calc(100% + 10px);right:0;left:auto}
 }
+
 /* ---- Agenda: nomes completos na Semana do computador (Geane, 11/12/2026)
    Na Semana as colunas são estreitas e o cartão de 30 min (1 slot = 28px)
    só cabia uma linha cortada ("09:00 — Mari…"). Na Semana do computador

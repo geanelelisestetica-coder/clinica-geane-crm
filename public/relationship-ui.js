@@ -21,8 +21,8 @@ globalThis.GeaneRelationshipUI={install(B){
  'use strict';
  const R=globalThis.GeaneReceiptUI;
  const $=id=>document.getElementById(id),esc=B.esc,fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
- const WEEK='relationship-week',PATIENTS='relationship-patients',BOARD='relationship-board',RULES='relationship-settings',CLUBS='relationship-clubs',GROUPS=[['overdue','Atrasadas'],['today','Hoje'],['week','Esta semana'],['upcoming','Próximas'],['undated','Sem data definida']];
- let data=null,loading=null,active=WEEK,query='',weekStage='',patientStatus='active',selectedGroup='priority',boardScope='all',boardScroll=0,patientStage='',patientTypeFilter='all',stageMoving=false,stageDrag=null,weekMode='grouped',taskStatusFilter='pending',ownerFilter='',detail=null,detailTab='visao-geral',modalDirty=false,saving=false,messageTask=null,generation=0,stale=true,dataGeneration=0,refreshQueued=false,weekGridCell=null;
+ const WEEK='relationship-week',PATIENTS='relationship-patients',BOARD='relationship-board',BIRTHDAYS='relationship-birthdays',RULES='relationship-settings',CLUBS='relationship-clubs',GROUPS=[['overdue','Atrasadas'],['today','Hoje'],['week','Esta semana'],['upcoming','Próximas'],['undated','Sem data definida']];
+ let data=null,loading=null,active=WEEK,query='',weekStage='',patientStatus='active',selectedGroup='priority',boardScope='all',boardScroll=0,patientStage='',patientTypeFilter='all',stageMoving=false,stageDrag=null,weekMode='grouped',taskStatusFilter='pending',ownerFilter='',detail=null,detailTab='visao-geral',modalDirty=false,saving=false,messageTask=null,generation=0,stale=true,dataGeneration=0,refreshQueued=false,weekGridCell=null,birthdayMonth=null;
  const shown=new Map(),pending=new Set(),detailPanels=new Map(),queries=new Map();let chart=null,detailSection=null,detailReturn=null,weekAdvanced=false;
  // Cobrança dos clubes: parcelamentos do financeiro (cobrados pelo Asaas).
  let clubFinance=null,clubFinanceLoading=null;
@@ -157,14 +157,14 @@ globalThis.GeaneRelationshipUI={install(B){
  function invalidate(){stale=true;dataGeneration++;}
  async function refresh(){
   if(loading){if(stale)refreshQueued=true;return loading;}const token=dataGeneration;
-  if(stageDrag||stageMoving)return data; loading=B.api('relationship-state').then(value=>{if(token!==dataGeneration){stale=true;refreshQueued=true;return value;}if(stageDrag||stageMoving||editor.open&&modalDirty&&!saving){stale=true;return value;}data=value;stale=false;if([WEEK,PATIENTS,BOARD,RULES,CLUBS].includes(active))paint();return value;}).catch(error=>{if([WEEK,PATIENTS,BOARD,RULES,CLUBS].includes(active)&&!editor.open){host.innerHTML=(active===WEEK||active===BOARD?B.relationshipNav?.(active)||'':'')+`<div class="rel-empty" role="alert"><h2>Não foi possível carregar o relacionamento.</h2><p>${esc(error.message)}</p><button type="button" class="btn secondary" data-rel-refresh>Tentar novamente</button></div>`;}throw error;}).finally(()=>{loading=null;if(refreshQueued){refreshQueued=false;if(!editor.open)void refresh().catch(reportRefreshError);}});return loading;
+  if(stageDrag||stageMoving)return data; loading=B.api('relationship-state').then(value=>{if(token!==dataGeneration){stale=true;refreshQueued=true;return value;}if(stageDrag||stageMoving||editor.open&&modalDirty&&!saving){stale=true;return value;}data=value;stale=false;if([WEEK,PATIENTS,BOARD,BIRTHDAYS,RULES,CLUBS].includes(active))paint();return value;}).catch(error=>{if([WEEK,PATIENTS,BOARD,BIRTHDAYS,RULES,CLUBS].includes(active)&&!editor.open){host.innerHTML=([WEEK,BOARD,BIRTHDAYS].includes(active)?relationshipNav(active):'')+`<div class="rel-empty" role="alert"><h2>Não foi possível carregar o relacionamento.</h2><p>${esc(error.message)}</p><button type="button" class="btn secondary" data-rel-refresh>Tentar novamente</button></div>`;}throw error;}).finally(()=>{loading=null;if(refreshQueued){refreshQueued=false;if(!editor.open)void refresh().catch(reportRefreshError);}});return loading;
  }
 
- function display(view){active=view;query=queries.get(view)||'';for(const id of ['source-tabs','stats','records-section','backup-section','priority-dashboard','workflow-section','operations-section','recovery-section'])$(id)?.classList.add('hidden');host.classList.remove('hidden');$('new-record')?.classList.add('hidden');$('export')?.classList.add('hidden');document.querySelector('.view-switch')?.classList.add('hidden');$('page-title').textContent=[WEEK,BOARD].includes(view)?'Relacionamento':view===RULES?'Regras do CRM':view===CLUBS?'Planos de Recorrência':'Pacientes';$('breadcrumb').textContent=$('page-title').textContent;$('page-subtitle').textContent=[WEEK,BOARD].includes(view)?'Organize as fases do CRM e acompanhe contatos e campanhas.':view===RULES?'Cadências e critérios usados no acompanhamento.':view===CLUBS?'Glow 365 · Clube do Botox e Clube da Pele — contrato, vigência e cobrança juntos por paciente.':'Encontre, consulte e cadastre fichas de pacientes.';}
+ function display(view){active=view;query=queries.get(view)||'';for(const id of ['source-tabs','stats','records-section','backup-section','priority-dashboard','workflow-section','operations-section','recovery-section'])$(id)?.classList.add('hidden');host.classList.remove('hidden');$('new-record')?.classList.add('hidden');$('export')?.classList.add('hidden');document.querySelector('.view-switch')?.classList.add('hidden');$('page-title').textContent=[WEEK,BOARD,BIRTHDAYS].includes(view)?'Relacionamento':view===RULES?'Regras do CRM':view===CLUBS?'Planos de Recorrência':'Pacientes';$('breadcrumb').textContent=$('page-title').textContent;$('page-subtitle').textContent=view===BIRTHDAYS?'Quem faz aniversário no mês, por dia — com o crédito do Clube do Botox.':[WEEK,BOARD].includes(view)?'Organize as fases do CRM e acompanhe contatos e campanhas.':view===RULES?'Cadências e critérios usados no acompanhamento.':view===CLUBS?'Quantos pacientes fazem parte de cada plano de cuidado planejado por 1 ano.':'Encontre, consulte e cadastre fichas de pacientes.';}
  function paint(){
   host.classList.toggle('rel-board-view',active===BOARD);
   if(!data){host.innerHTML='<p class="rel-loading" role="status">Organizando seus contatos…</p>';return;}
-  if(active===WEEK)paintWeek();else if(active===BOARD)paintBoard();else if(active===RULES)paintRules();else if(active===CLUBS)paintClubs();else paintPatients();
+  if(active===WEEK)paintWeek();else if(active===BOARD)paintBoard();else if(active===BIRTHDAYS)paintBirthdays();else if(active===RULES)paintRules();else if(active===CLUBS)paintClubs();else paintPatients();
  }
  function paintRules(){host.innerHTML=`<details class="rel-detail-section routine-crm-guide"><summary>Como o CRM organiza os contatos</summary></details><section class="rel-detail-section"><h2>Acompanhamentos por procedimento</h2><div class="rel-rules-grid">${(data.procedure_catalog||[]).map(c=>{const cad=c.cadence,cadParts=[];if(cad?.posDias?.length)cadParts.push('mensagens pós-procedimento D'+cad.posDias.join(', D'));if(cad?.avisoVencimentoDias!=null)cadParts.push('aviso de vencimento D'+cad.avisoVencimentoDias);if(cad?.retornoDias!=null)cadParts.push('retorno D'+cad.retornoDias);if(cad?.novaSessaoDias!=null)cadParts.push('nova sessão D'+cad.novaSessaoDias);return `<article class="rel-task-card"><h3>${esc(c.label)}</h3><p>${c.step_purposes?.length?c.step_purposes.map(step=>'D'+step.offset_days+' · '+({assistencial:'Assistencial',acompanhamento:'Acompanhamento',manutencao:'Manutenção'}[step.purpose]||'Acompanhamento')).join(', '):c.days?.length?c.days.map(d=>'D'+d).join(', '):'Cadência definida manualmente'}${c.id==='botox'?' · D15 pode ser ajustado até D28':''}</p><p>Manutenção: ${cad?.novaSessaoDias!=null?'D'+cad.novaSessaoDias:c.maintenance_months?c.maintenance_months+' meses':c.maintenance_days?'D'+c.maintenance_days:'conforme avaliação'}${c.maintenance_purpose?' · Manutenção':''}</p>${cadParts.length?`<p class="rel-cadence-custom">Cadência personalizada: ${esc(cadParts.join(' · '))} — editada por você.</p>`:''}<button type="button" class="btn secondary" data-rel-edit-cadence="${esc(c.id)}">Editar cadência</button></article>`;}).join('')}</div></section><details class="rel-detail-section routine-crm-guide"><summary>Fases e acompanhamento clínico</summary></details>`;}
  function cadenceEditor(procedureId){
@@ -275,6 +275,79 @@ globalThis.GeaneRelationshipUI={install(B){
   groups.sort((a,b)=>{const aOverdue=a.tasks.some(t=>t.group==='overdue'),bOverdue=b.tasks.some(t=>t.group==='overdue');if(aOverdue!==bOverdue)return aOverdue?-1:1;const aDate=a.tasks.map(t=>t.scheduled_on||'9999').sort()[0],bDate=b.tasks.map(t=>t.scheduled_on||'9999').sort()[0];return aDate.localeCompare(bDate)||a.p.name.localeCompare(b.p.name,'pt-BR');});
   return groups.map(group=>patientTaskGroup(group.p,group.tasks)).join('');
  }
+
+ // Abas do Relacionamento (13/12/2026): Contatos, Kanban e, ao lado do
+ // Kanban, Aniversariantes do mês. A aba nova é interna a este módulo
+ // (data-rel-birthdays) para não depender de rota nova no app.js; as
+ // demais continuam data-view, como a navegação existente.
+ function relationshipNav(current){
+  const items=[[WEEK,'Contatos'],[BOARD,'Kanban'],[BIRTHDAYS,'Aniversariantes do mês'],['campaigns','Campanhas'],[RULES,'Regras']];
+  return '<nav class="routine-context-nav" aria-label="Relacionamento">'+items.map(([route,label])=>{
+   const currentAttr=current===route?' aria-current="page"':'';
+   return route===BIRTHDAYS
+    ?`<button type="button" data-rel-birthdays${currentAttr}>${label}</button>`
+    :`<button type="button" data-view="${route}"${currentAttr}>${label}</button>`;
+  }).join('')+'</nav>';
+ }
+ const relLib=()=>globalThis.GeaneRelationshipLib||{};
+ const MONTH_NAMES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+ const monthLabel=(year,month)=>MONTH_NAMES[month-1][0].toUpperCase()+MONTH_NAMES[month-1].slice(1)+' de '+year;
+ function paintBirthdays(){
+  const lib=relLib(),rule=lib.birthdayCreditRule?lib.birthdayCreditRule(data.clinic_catalog||[]):{amount:200,validity:'birthday-month',excluded:['limpeza de pele']};
+  if(!birthdayMonth)birthdayMonth=today().slice(0,7);
+  const [year,month]=birthdayMonth.split('-').map(Number);
+  const result=lib.birthdaysForMonth?lib.birthdaysForMonth(data.patients||[],year,month,today()):(()=>{const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate(),rows=[];let withBirthDate=0,withoutBirthDate=0;for(const patient of data.patients||[]){if(patient.archived)continue;const birth=patient.birth_date||patient.birthDate;if(!/^\d{4}-\d{2}-\d{2}$/.test(birth||'')){withoutBirthDate++;continue;}withBirthDate++;if(Number(birth.slice(5,7))!==month)continue;const day=Math.min(Number(birth.slice(8,10)),lastDay),occurrence=year+'-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');rows.push({patient,birthDate:birth,day,occurrence,adjusted:day!==Number(birth.slice(8,10)),diffDays:Math.round((Date.parse(occurrence+'T12:00:00Z')-Date.parse(today()+'T12:00:00Z'))/86400000),botoxClub:Boolean(patient.club_botox)||(patient.club_memberships||[]).some(m=>m.kind==='botox')});}rows.sort((a,b)=>a.day-b.day||a.patient.name.localeCompare(b.patient.name,'pt-BR'));return {rows,withBirthDate,withoutBirthDate,lastDay};})();
+  const rows=result.rows,clubCount=rows.filter(row=>row.botoxClub).length;
+  const prev=new Date(Date.UTC(year,month-2,1)),next=new Date(Date.UTC(year,month,1));
+  const prevKey=prev.toISOString().slice(0,7),nextKey=next.toISOString().slice(0,7);
+  const excludedText=rule.excluded.length?'menos '+rule.excluded.join(', '):'sem procedimentos excluídos';
+  const validityText=rule.validity==='birthday-month'||rule.validity==='mes-do-aniversario'
+   ?'para usar durante todo o mês do aniversário'
+   :'validade: '+rule.validity;
+  const weekday=new Intl.DateTimeFormat('pt-BR',{weekday:'short',timeZone:'UTC'});
+  const whenText=row=>{
+   const base='Aniversário em '+row.day+' de '+MONTH_NAMES[month-1];
+   if(row.diffDays===0)return 'Aniversário hoje, '+row.day+' de '+MONTH_NAMES[month-1];
+   if(row.diffDays===1)return base+' · amanhã';
+   if(row.diffDays>1)return base+' · em '+row.diffDays+' dias';
+   if(row.diffDays===-1)return base+' · ontem, já passou';
+   return base+' · já passou';
+  };
+  const creditUntil=String(result.lastDay).padStart(2,'0')+'/'+String(month).padStart(2,'0');
+  const rowHtml=row=>{
+   const p=row.patient,firstName=String(p.name||'').trim().split(/\s+/)[0]||'';
+   const message='Oi, '+firstName+'! Feliz aniversário! A equipe da Dra. Geane deseja um ano lindo para você.'+(row.botoxClub?' Como membro do Clube do Botox, você tem '+money(rule.amount)+' de crédito para usar em '+MONTH_NAMES[month-1]+' — em qualquer procedimento, '+excludedText+'. Quer agendar?':' Quando quiser, passa aqui para um cuidado com você.');
+   const href=p.contact_preference==='do_not_contact'?null:phoneHref(p.phone,message);
+   const wa=p.contact_preference==='do_not_contact'
+    ?'<span class="rel-bday-nophone">Não quer contato</span>'
+    :href?`<a class="btn rel-wa-btn" href="${esc(href)}" target="_blank" rel="noopener" aria-label="WhatsApp de ${esc(p.name)}">${B.icon('whatsapp')}WhatsApp</a>`
+    :'<span class="rel-bday-nophone">Sem telefone</span>';
+   const seal=row.botoxClub?`<span class="rel-seal-gold">Clube do Botox · ${esc(money(rule.amount))} de crédito · válido em ${MONTH_NAMES[month-1]}</span>`:'';
+   const creditNote=row.botoxClub?` · crédito válido até ${creditUntil}, exceto ${esc(rule.excluded.join(', ')||'nenhum procedimento')}`:'';
+   const adjustedNote=row.adjusted?' · nasceu em 29 de fevereiro, celebrado em 28/02 neste ano':'';
+   return `<article class="rel-bday${row.diffDays===0?' today':''}">
+    <div class="rel-bday-date"><strong>${String(row.day).padStart(2,'0')}</strong><span>${esc(weekday.format(new Date(row.occurrence+'T12:00:00Z')).replace('.',''))} · ${MONTH_NAMES[month-1].slice(0,3)}</span></div>
+    <div class="rel-bday-who"><button type="button" class="rel-name" data-rel-patient="${esc(p.id)}">${esc(p.name)}</button><span>${esc(whenText(row))}${creditNote}${adjustedNote}</span></div>
+    <div class="rel-bday-acts">${seal}${wa}</div>
+   </article>`;
+  };
+  const empty=!rows.length
+   ?result.withBirthDate===0
+    ?`<p class="rel-empty">Nenhuma data de nascimento cadastrada ainda — por isso ninguém aparece aqui. Preencha o nascimento na ficha da paciente (Editar ficha → Dados da paciente) e ela passa a aparecer no mês do aniversário.</p>`
+    :`<p class="rel-empty">Nenhum aniversariante em ${MONTH_NAMES[month-1]} de ${year} entre as fichas com data de nascimento cadastrada.</p>`
+   :'';
+  host.innerHTML=`<div id="rel-notice" class="rel-notice hidden" role="status"></div>${relationshipNav(BIRTHDAYS)}
+   <div class="rel-bday-head"><div><h2>Aniversariantes do mês</h2><p>${monthLabel(year,month)} · ${rows.length} ${rows.length===1?'aniversariante':'aniversariantes'} · ${clubCount} do Clube do Botox com crédito</p></div>
+   <div class="rel-bday-month" role="group" aria-label="Escolher o mês">
+    <button type="button" class="btn secondary" data-rel-birthday-month="${prevKey}" aria-label="Mês anterior">‹ ${MONTH_NAMES[prev.getUTCMonth()][0].toUpperCase()+MONTH_NAMES[prev.getUTCMonth()].slice(1)}</button>
+    <label><span class="sr-only">Mês</span><select id="rel-birthday-month-select" aria-label="Mês dos aniversariantes">${MONTH_NAMES.map((name,index)=>`<option value="${year}-${String(index+1).padStart(2,'0')}" ${index+1===month?'selected':''}>${name[0].toUpperCase()+name.slice(1)} de ${year}</option>`).join('')}</select></label>
+    <button type="button" class="btn secondary" data-rel-birthday-month="${nextKey}" aria-label="Próximo mês">${MONTH_NAMES[next.getUTCMonth()][0].toUpperCase()+MONTH_NAMES[next.getUTCMonth()].slice(1)} ›</button>
+   </div></div>
+   <div class="rel-bday-rule" role="note"><strong>Crédito de aniversário do Clube do Botox: ${esc(money(rule.amount))}</strong><span>Membros do clube têm ${esc(money(rule.amount))} de crédito ${esc(validityText)} — em qualquer procedimento, <strong>${esc(excludedText)}</strong>.</span></div>
+   ${rows.length?`<div class="rel-bday-list">${rows.map(rowHtml).join('')}</div>`:empty}
+   ${result.withoutBirthDate?`<p class="rel-bday-note">${result.withoutBirthDate} ${result.withoutBirthDate===1?'ficha ativa ainda não tem':'fichas ativas ainda não têm'} data de nascimento cadastrada e não ${result.withoutBirthDate===1?'aparece':'aparecem'} nesta lista.</p>`:''}
+   <p class="rel-bday-note">O crédito vale o mês inteiro do aniversário, não só no dia — dá para lembrar a paciente com calma e já agendar o procedimento.</p>`;
+ }
  function paintWeek(){
   const people=(data.patients||[]).filter(p=>!p.archived),tasks=weekTasks(),openTasks=tasks.filter(t=>contactStatus(t)==='pending');
   const filtered=tasks.filter(t=>(taskStatusFilter==='all'||contactStatus(t)===taskStatusFilter)&&(selectedGroup==='all'||t.group===selectedGroup||selectedGroup==='priority'&&['overdue','today'].includes(t.group)));
@@ -284,7 +357,7 @@ globalThis.GeaneRelationshipUI={install(B){
   const priorityCount=openTasks.filter(t=>['overdue','today'].includes(t.group)).length;
   const priorities=[['priority','Atrasados e hoje',priorityCount],['all','Todos os contatos',openTasks.length]];
   const grouped=weekMode==='grouped'&&!historical;
-  host.innerHTML=`<div id="rel-notice" class="rel-notice hidden" role="status"></div>${B.relationshipNav?.(WEEK)||''}
+  host.innerHTML=`<div id="rel-notice" class="rel-notice hidden" role="status"></div>${relationshipNav(WEEK)}
    <div class="routine-queue-tools"><div class="routine-segments" role="group" aria-label="Prazo dos contatos">${priorities.map(([id,label,count])=>`<button type="button" data-rel-group="${id}" aria-pressed="${selectedGroup===id&&!historical}">${label} <span>${count}</span></button>`).join('')}</div><details class="routine-filter-panel" data-rel-advanced ${weekAdvanced?'open':''}><summary>Filtros e visualização${filterActive?' · ativos':''}</summary>${filters(true)}${stageFilters(people,weekStage)}<div class="rel-view-options" role="group" aria-label="Visualização dos contatos"><button type="button" class="btn secondary" data-rel-week-mode="list" aria-pressed="${weekMode==='list'}">Lista</button><button type="button" class="btn secondary" data-rel-week-mode="cards" aria-pressed="${weekMode==='cards'}">Cartões</button><button type="button" class="btn secondary" data-rel-week-mode="grouped" aria-pressed="${weekMode==='grouped'}">Por paciente</button></div>${filterActive?'<button type="button" class="rel-link rel-reset" data-rel-reset-filters>Limpar filtros</button>':''}</details></div>${weekGridSection()}${weekStageRoster(people)}<div id="rel-task-groups">${grouped?`<section class="rel-task-group grouped" aria-label="Contatos agrupados por paciente">${visible.length?groupedTaskList(visible):`<p class="rel-empty">${filterActive?'Nenhum contato corresponde aos filtros. Use Limpar filtros para ver todas as pendências.':'Nenhum contato atrasado ou previsto para este período.'}</p>`}</section>`:groups.map(([id,label])=>{
    const rows=visible.filter(row=>historical?contactStatus(row)===id:row.group===id).sort((a,b)=>String(historical?(b.response_on||b.sent_on||b.scheduled_on||''):(a.scheduled_on||'9999')).localeCompare(String(historical?(a.response_on||a.sent_on||a.scheduled_on||''):(b.scheduled_on||'9999')))||String(a.patient_name).localeCompare(String(b.patient_name),'pt-BR')),limit=shown.get(id)||12;if(!rows.length)return '';
    return `<section class="rel-task-group ${id}" aria-labelledby="rel-group-${id}"><header><h2 id="rel-group-${id}">${label}<span>${rows.length}</span></h2></header><div class="${weekMode==='list'?'rel-task-list':'rel-task-grid'}">${rows.slice(0,limit).map(row=>taskCard(row,weekMode)).join('')}</div>${rows.length>limit?`<button type="button" class="btn secondary rel-show-more" data-rel-more="${id}">Ver mais ${rows.length-limit} contatos</button>`:''}</section>`;
@@ -347,19 +420,47 @@ globalThis.GeaneRelationshipUI={install(B){
   if(renewal!=='Vigência a confirmar')parts.push(renewal);
   if(m.automatic)parts.push('Automático pelo contrato');
   if(m.manual)parts.push('Registro manual');
-  const progress=sessionProgressText(m.sessionsDone,m.sessionsTotal);
-  return `<p>${vigencia}</p>${m.planLabel&&m.planLabel!==m.name?`<p>Plano: <strong>${esc(m.planLabel)}</strong></p>`:''}${progress?`<p class="rel-club-progress"><strong>${esc(progress)}</strong><progress class="rel-session-progress" value="${m.sessionsDone}" max="${m.sessionsTotal}" aria-label="${esc(progress)}"></progress></p>`:''}${parts.length?`<p>${esc(parts.join(' · '))}</p>`:''}<p>Contrato: ${m.entryId?'vinculado à contratação':'sem contrato vinculado'}</p>${clubBilling(p,m)}`;
+  // Sem sessões a executar nesta tela (13/12/2026): o progresso x/y fica
+  // na ficha da paciente; aqui o destaque é quantas pacientes fazem parte.
+  return `<p>${vigencia}</p>${m.planLabel&&m.planLabel!==m.name?`<p>Plano: <strong>${esc(m.planLabel)}</strong></p>`:''}${parts.length?`<p>${esc(parts.join(' · '))}</p>`:''}<p>Contrato: ${m.entryId?'vinculado à contratação':'sem contrato vinculado'}</p>${clubBilling(p,m)}`;
  }
  function paintClubs(){
   loadClubFinance();
-  const members=(data.patients||[]).filter(p=>!p.archived&&(p.club_memberships||[]).length);
-  const groups=new Map();
-  for(const p of members)for(const m of p.club_memberships){if(!groups.has(m.kind))groups.set(m.kind,[]);groups.get(m.kind).push({p,m});}
-  const order=['botox','skin'];
-  const sorted=[...groups.entries()].sort(([a],[b])=>((order.indexOf(a)<0?99:order.indexOf(a))-(order.indexOf(b)<0?99:order.indexOf(b)))||String(a).localeCompare(String(b)));
+  // Planos de Recorrência (13/12/2026): visão de gestão — número de
+  // pacientes por plano em destaque, puxando dos procedimentos
+  // classificados como plano quando eles existem no catálogo (sem
+  // cadastro duplicado) e contando pelos contratos/clubes atuais.
+  // Sem sessões a executar e sem atalhos para a Precificação.
+  const lib=relLib();
+  const plans=lib.recurrencePlans?lib.recurrencePlans(data.clinic_catalog||[],data.patients||[]):(()=>{const byKind=new Map();for(const patient of data.patients||[]){if(patient.archived)continue;for(const membership of patient.club_memberships||[]){const kind=membership.kind==='skin'?'skin':membership.kind==='botox'?'botox':'other';if(!byKind.has(kind))byKind.set(kind,[]);byKind.get(kind).push({patient,membership});}}return [...byKind.entries()].sort(([a],[b])=>({botox:0,skin:1,other:2}[a]-{botox:0,skin:1,other:2}[b])).map(([kind,members])=>({kind,title:kind==='botox'?'Glow 365 · Clube do Botox':kind==='skin'?'Clube da Pele em Dia':members[0].membership.name||'Plano de recorrência',patients:new Set(members.map(row=>row.patient.id)).size,members,variants:[],fromCatalog:false}));})();
+  const totalPatients=new Set(plans.flatMap(plan=>plan.members.map(row=>row.patient.id))).size;
+  const careText=kind=>kind==='botox'
+   ?'Cuidado planejado por 1 ano: botox nas épocas certas, mensalidade no Pix ou cartão.'
+   :kind==='skin'
+   ?'Cuidado planejado por 1 ano: pele cuidada o ano inteiro, com as sessões combinadas na contratação.'
+   :'Cuidado planejado por 1 ano, com as sessões combinadas na contratação.';
+  const variantLine=variant=>{
+   const parts=[];
+   if(variant.sessions)parts.push(variant.sessions+(variant.sessions===1?' sessão':' sessões')+' em 1 ano de cuidado');
+   if(variant.monthlyPrice)parts.push(money(variant.monthlyPrice)+'/mês');
+   if(variant.totalPrice)parts.push('total '+money(variant.totalPrice));
+   return `<div class="rel-plan-variant"><div><strong>${esc(variant.name)}</strong>${parts.length?`<span>${esc(parts.join(' · '))}</span>`:''}</div><span class="rel-plan-variant-count">${variant.patients} ${variant.patients===1?'paciente':'pacientes'}</span></div>`;
+  };
+  const planSection=plan=>{
+   const names=[...new Map(plan.members.map(row=>[row.patient.id,row.patient.name])).values()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+   const memberCards=[...plan.members].sort((a,b)=>a.patient.name.localeCompare(b.patient.name,'pt-BR')).map(({patient:p,membership:m})=>`<article class="rel-club-card"><div><button type="button" class="rel-name" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">${esc(p.name)}</button>${clubCardLines(m,p)}</div><button type="button" class="btn secondary" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">Abrir ficha</button></article>`).join('');
+   return `<section class="rel-detail-section rel-plan-section">
+    <div class="rel-section-title"><h3>${esc(plan.title)}</h3></div>
+    <div class="rel-plan-bigcount"><span class="rel-plan-bigcount-n">${plan.patients}</span><span class="rel-plan-bigcount-t">${plan.patients===1?'paciente faz parte':'pacientes fazem parte'}</span></div>
+    <p class="rel-plan-care">${careText(plan.kind)}</p>
+    ${plan.variants.length?`<div class="rel-plan-variants">${plan.variants.map(variantLine).join('')}</div>`:''}
+    ${names.length?`<p class="rel-plan-names">Pacientes: ${esc(names.slice(0,5).join(', '))}${names.length>5?' e mais '+(names.length-5)+'.':'.'}</p>`:''}
+    ${memberCards?`<details class="rel-plan-members"><summary>Ver as pacientes do plano (${plan.patients})</summary><div class="rel-club-list">${memberCards}</div></details>`:''}
+   </section>`;
+  };
   host.innerHTML=`<div id="rel-notice" class="rel-notice hidden" role="status"></div>
-  <section class="rel-detail-section"><h2>Glow 365 · Clube do Botox</h2></section>
-  ${sorted.map(([kind,rows])=>`<section class="rel-detail-section"><div class="rel-section-title"><h3>${esc(kind==='botox'?'Glow 365 · Clube do Botox':(rows[0].m.name||rows[0].m.label||kind))}</h3><span>${rows.length} ${rows.length===1?'membro':'membros'}</span></div><div class="rel-club-list">${rows.sort((a,b)=>a.p.name.localeCompare(b.p.name,'pt-BR')).map(({p,m})=>`<article class="rel-club-card"><div><button type="button" class="rel-name" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">${esc(p.name)}</button>${clubCardLines(m,p)}</div><button type="button" class="btn secondary" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">Abrir ficha</button></article>`).join('')}</div></section>`).join('')||'<p class="rel-empty">Nenhum membro de clube encontrado.</p>'}`;
+  <p class="rel-plans-intro">${totalPatients} ${totalPatients===1?'paciente nos planos':'pacientes nos planos'} · cuidado planejado por 1 ano — Glow 365 para o botox, Pele em Dia para a pele. O progresso de sessões de cada paciente fica na ficha dela.</p>
+  ${plans.length?`<div class="rel-plans-grid">${plans.map(planSection).join('')}</div>`:'<p class="rel-empty">Nenhum plano de recorrência encontrado. Quando um procedimento for classificado como plano de recorrência, ele aparece aqui automaticamente, com as pacientes dos contratos atuais.</p>'}`;
  }
  function paintPatients(){
   const rows=(data.patients??[]).filter(p=>(patientStatus==='all'||Boolean(p.archived)===(patientStatus==='archived'))&&matchesPatientType(p)&&(!patientStage||patientDisplayStatus(p)?.id===patientStage)&&matches(p)).sort(byName);
@@ -379,8 +480,8 @@ globalThis.GeaneRelationshipUI={install(B){
   ]));
   const rows=(data.patients??[]).filter(p=>!p.archived&&matches(p)&&(boardScope==='all'||p.next_task&&(boardScope==='pending'||['overdue','today'].includes(p.next_task.group))))
    .sort((a,b)=>String(a.next_task?.scheduled_on||'9999').localeCompare(String(b.next_task?.scheduled_on||'9999'))||byName(a,b));
-  $('page-subtitle').textContent='Acompanhe contatos e organize as fases do CRM.';
-  host.innerHTML=`<div id="rel-notice" class="rel-notice hidden" role="status"></div>${B.relationshipNav?.(BOARD)||''}
+  $('page-subtitle').textContent='Todas as pacientes de cada fase — role dentro de cada coluna para ver todas.';
+  host.innerHTML=`<div id="rel-notice" class="rel-notice hidden" role="status"></div>${relationshipNav(BOARD)}
    <div class="rel-board-toolbar">
     <label class="rel-board-search"><span class="sr-only">Buscar pacientes</span>${B.icon('search')}<input id="rel-search" type="search" value="${esc(query)}" placeholder="Buscar nome, telefone ou interesse" aria-label="Buscar nome, telefone ou interesse" maxlength="200"></label>
     <label class="rel-board-scope"><span class="sr-only">Próximo contato</span><select id="rel-board-scope">${[['all','Todos os contatos'],['priority','Atrasados e hoje'],['pending','Com contato pendente']].map(([id,label])=>`<option value="${id}" ${boardScope===id?'selected':''}>${label}</option>`).join('')}</select></label>
@@ -429,7 +530,7 @@ globalThis.GeaneRelationshipUI={install(B){
    ${(data.stages??[]).map(s=>{
     const patients=rows.filter(p=>p.crm_stage?.id===s.id);
     return `<section class="rel-patient-column rel-crm-column rel-stage-${esc(s.id)}" data-rel-stage-column="${esc(s.id)}" aria-label="${esc(s.label)}">
-     <header class="rel-board-lane-head"><h2 title="${esc(s.label)}"><span>${esc(s.label)}</span></h2><span class="rel-board-count">${patients.length}</span></header>
+     <header class="rel-board-lane-head"><h2 title="${esc(s.label)}"><span>${esc(s.label)}</span></h2><span class="rel-board-count" aria-label="${patients.length} ${patients.length===1?'paciente':'pacientes'} nesta fase">${patients.length} ${patients.length===1?'paciente':'pacientes'}</span></header>
      ${s.action?`<p class="rel-board-lane-hint">${esc(s.action)}</p>`:''}
      <div class="rel-crm-cards" ${patients.length?'tabindex="0" role="region" aria-label="Cartões em '+esc(s.label)+'"':''}>${patients.map(boardCard).join('')||'<p class="rel-group-empty">Sem pendências aqui.</p>'}</div>
     </section>`;
@@ -1669,7 +1770,7 @@ globalThis.GeaneRelationshipUI={install(B){
   if(event.target.matches('.rel-board-scrollbar')){$('rel-crm-board').scrollLeft=event.target.valueAsNumber;return;}
   if(event.target.id==='rel-search'){query=event.target.value;queries.set(active,query);const pos=event.target.selectionStart;paint();$('rel-search')?.focus();$('rel-search')?.setSelectionRange(pos,pos);}
  });
- host.addEventListener('change',event=>{if(event.target.matches('[data-rel-stage-move]')){void moveStage(event.target.dataset.relStageMove,event.target.value,true);return;}if(event.target.id==='rel-patient-status')patientStatus=event.target.value;else if(event.target.id==='rel-patient-stage')patientStage=event.target.value;else if(event.target.id==='rel-patient-type')patientTypeFilter=event.target.value;else if(event.target.id==='rel-board-scope')boardScope=event.target.value;else if(event.target.id==='rel-task-status')taskStatusFilter=event.target.value;else if(event.target.id==='rel-due-filter')selectedGroup=event.target.value;else if(event.target.id==='rel-owner-filter')ownerFilter=event.target.value;else return;shown.clear();paint();});
+ host.addEventListener('change',event=>{if(event.target.matches('[data-rel-stage-move]')){void moveStage(event.target.dataset.relStageMove,event.target.value,true);return;}if(event.target.id==='rel-patient-status')patientStatus=event.target.value;else if(event.target.id==='rel-patient-stage')patientStage=event.target.value;else if(event.target.id==='rel-patient-type')patientTypeFilter=event.target.value;else if(event.target.id==='rel-board-scope')boardScope=event.target.value;else if(event.target.id==='rel-task-status')taskStatusFilter=event.target.value;else if(event.target.id==='rel-due-filter')selectedGroup=event.target.value;else if(event.target.id==='rel-owner-filter')ownerFilter=event.target.value;else if(event.target.id==='rel-birthday-month-select')birthdayMonth=event.target.value;else return;shown.clear();paint();});
  async function handleClick(event){const target=event.target.closest('button');if(!target)return;
   if(target.dataset.relBoardScroll){
    const board=$('rel-crm-board');
@@ -1687,6 +1788,8 @@ globalThis.GeaneRelationshipUI={install(B){
    return;
   }
   target.closest('.rel-board-menu')?.hidePopover();
+  if(target.hasAttribute('data-rel-birthdays')){active=BIRTHDAYS;display(BIRTHDAYS);paint();return;}
+  if(target.dataset.relBirthdayMonth){birthdayMonth=target.dataset.relBirthdayMonth;paint();return;}
   if(target.hasAttribute('data-rel-refresh')){try{await B.load();await refresh();}catch{}};
   if(target.dataset.relEditCadence){cadenceEditor(target.dataset.relEditCadence);return;}
   if(target.hasAttribute('data-rel-group')){selectedGroup=target.dataset.relGroup;taskStatusFilter='pending';shown.clear();paint();}
@@ -1746,5 +1849,5 @@ globalThis.GeaneRelationshipUI={install(B){
  /* I22: sem polling próprio — a sincronização é feita pelo agendador único
     de public/app.js (scheduleSyncCycle), que chama pollSync e invalida as
     visões; este módulo só reage via refresh()/invalidate(). */
- return {render(view){if(active===BOARD)boardScroll=host.querySelector('.rel-crm-board')?.scrollLeft??boardScroll;if(![WEEK,PATIENTS,BOARD,RULES,CLUBS].includes(view)){active=null;host.classList.add('hidden');return false;}const entering=active!==view;display(view);if(!editor.open){if(data&&view!==BOARD&&(stale||entering))host.innerHTML='<p class="rel-loading" role="status">Atualizando pacientes…</p>';else paint();}if((!data||stale||entering)&&!editor.open)refresh().catch(reportRefreshError);return true;},refresh,invalidate,hasUnsavedChanges(){return modalDirty&&editor.open;},canRefresh(){return !dialog.open&&!editor.open&&!saving&&!stageDrag&&!stageMoving;},clear(){finishStageDrag(null,false);editorErrorObserver.disconnect();dialogCurrency?.clear();editorCurrency?.clear();confirmBox.remove();},state:()=>data,taskCard,handleAction(event){return handleClick(event);},ensureData(){if(data)return Promise.resolve(data);if(loading)return loading;return refresh().catch(()=>null);}};
+ return {render(view){if(active===BOARD)boardScroll=host.querySelector('.rel-crm-board')?.scrollLeft??boardScroll;if(![WEEK,PATIENTS,BOARD,BIRTHDAYS,RULES,CLUBS].includes(view)){active=null;host.classList.add('hidden');return false;}const entering=active!==view;display(view);if(!editor.open){if(data&&view!==BOARD&&(stale||entering))host.innerHTML='<p class="rel-loading" role="status">Atualizando pacientes…</p>';else paint();}if((!data||stale||entering)&&!editor.open)refresh().catch(reportRefreshError);return true;},refresh,invalidate,hasUnsavedChanges(){return modalDirty&&editor.open;},canRefresh(){return !dialog.open&&!editor.open&&!saving&&!stageDrag&&!stageMoving;},clear(){finishStageDrag(null,false);editorErrorObserver.disconnect();dialogCurrency?.clear();editorCurrency?.clear();confirmBox.remove();},state:()=>data,taskCard,handleAction(event){return handleClick(event);},ensureData(){if(data)return Promise.resolve(data);if(loading)return loading;return refresh().catch(()=>null);}};
 }};

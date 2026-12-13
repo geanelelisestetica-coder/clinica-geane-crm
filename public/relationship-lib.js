@@ -533,6 +533,157 @@ function relationshipHistoryItems({detailHistory=[],chartHistory=[],interactions
  return items.filter(item=>item.on).sort((a,b)=>String(b.on).localeCompare(String(a.on)));
 }
 
+// Frente B (13/12/2026) — aniversariantes, crédito do Clube do Botox e
+// Planos de Recorrência. Funções puras: leem o estado que já existe
+// (pacientes com data de nascimento, club_memberships e o catálogo de
+// procedimentos classificados como plano) sem inventar aniversário, membro
+// ou regra. A regra do crédito mora nos Benefícios do plano (Precificação);
+// aqui ela é só lida, com o padrão confirmado pela Geane como fallback:
+// R$ 200, válido no mês do aniversário, qualquer procedimento menos
+// limpeza de pele.
+const BIRTHDAY_CREDIT_DEFAULT={amount:200,validity:'birthday-month',excluded:['limpeza de pele']};
+const catalogData=item=>(item&&typeof item==='object'?(item.data&&typeof item.data==='object'?item.data:item):{});
+const PLAN_CLASSIFICATIONS=['plano','plano-recorrencia','plano-de-recorrencia','recurrence-plan','annual-club','clube-anual'];
+const isRecurrencePlanItem=item=>{
+ const d=catalogData(item);
+ if(d.archived||d.status==='archived'||d.active===false)return false;
+ const classification=fold(d.classification??d.classificacao??d.classificationId??'').replace(/\s+/g,'-');
+ if(PLAN_CLASSIFICATIONS.includes(classification))return true;
+ return d.type==='annual-club'||d.catalogType==='annual-club';
+};
+const planKindOf=item=>{
+ const d=catalogData(item),kind=d.clubKind??d.planKind??d.kind;
+ if(kind==='botox'||kind==='skin')return kind;
+ const name=fold(d.name??d.label??d.title??'');
+ if(/glow|botox/.test(name))return 'botox';
+ if(/pele em dia|clube da pele/.test(name))return 'skin';
+ return 'other';
+};
+function birthdayCreditRule(catalog=[]){
+ const items=(Array.isArray(catalog)?catalog:[]).filter(isRecurrencePlanItem);
+ const botox=items.find(item=>planKindOf(item)==='botox');
+ const d=catalogData(botox);
+ const benefits=d.benefits??d.beneficios??d.planBenefits??d.beneficiosDoPlano??{};
+ const credit=(benefits&&typeof benefits==='object'
+  ?benefits.birthdayCredit??benefits.creditoAniversario??benefits.creditoDeAniversario??benefits.aniversario
+  :null)??d.birthdayCredit??d.creditoAniversario??null;
+ if(!credit||typeof credit!=='object')return {...BIRTHDAY_CREDIT_DEFAULT,excluded:[...BIRTHDAY_CREDIT_DEFAULT.excluded],source:'default'};
+ const amount=Number(credit.amount??credit.valor??credit.value);
+ const rawExcluded=credit.excludedProcedures??credit.procedimentosExcluidos??credit.excluded??credit.excecoes;
+ const excluded=Array.isArray(rawExcluded)
+  ?rawExcluded.map(row=>typeof row==='string'?row.trim():String(row?.name??row?.label??row?.title??'').trim()).filter(Boolean)
+  :[...BIRTHDAY_CREDIT_DEFAULT.excluded];
+ const validity=credit.validity??credit.validade;
+ return {
+  amount:Number.isFinite(amount)&&amount>0?amount:BIRTHDAY_CREDIT_DEFAULT.amount,
+  validity:typeof validity==='string'&&validity.trim()?validity.trim():BIRTHDAY_CREDIT_DEFAULT.validity,
+  excluded,
+  source:'plan-benefits',
+ };
+}
+const birthDateOf=patient=>{
+ const value=patient?.birth_date??patient?.birthDate??patient?.date_of_birth??patient?.identity?.birthDate??patient?.identityData?.birthDate;
+ if(!day(value))return null;
+ const date=new Date(value+'T12:00:00Z');
+ return date.toISOString().slice(0,10)===value?value:null;
+};
+const isBotoxClubMember=patient=>Boolean(patient?.club_botox)||(patient?.club_memberships||[]).some(m=>m&&m.kind==='botox'&&!m.archived&&m.status!=='cancelled');
+// Aniversariantes de um mês (year/month do seletor), por dia. Quem não tem
+// data de nascimento cadastrada não aparece — a contagem volta em
+// withoutBirthDate para a tela explicar a ausência. 29/02 em ano não
+// bissexto é celebrado em 28/02 (adjusted=true).
+function birthdaysForMonth(patients=[],year,month,todayIso){
+ const rows=[],seen=new Set();let withBirthDate=0,withoutBirthDate=0;
+ const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
+ for(const patient of Array.isArray(patients)?patients:[]){
+  if(!patient||patient.archived)continue;
+  const id=patient.id??patient.person_id;
+  if(id&&seen.has(id))continue;
+  if(id)seen.add(id);
+  const birth=birthDateOf(patient);
+  if(!birth){withoutBirthDate++;continue;}
+  withBirthDate++;
+  const birthMonth=Number(birth.slice(5,7)),birthDay=Number(birth.slice(8,10));
+  if(birthMonth!==month)continue;
+  const occurrenceDay=Math.min(birthDay,lastDay);
+  const occurrence=`${year}-${String(month).padStart(2,'0')}-${String(occurrenceDay).padStart(2,'0')}`;
+  const diffDays=day(todayIso)?Math.round((Date.parse(occurrence+'T12:00:00Z')-Date.parse(todayIso+'T12:00:00Z'))/86400000):null;
+  rows.push({patient,birthDate:birth,day:occurrenceDay,occurrence,adjusted:occurrenceDay!==birthDay,diffDays,botoxClub:isBotoxClubMember(patient)});
+ }
+ rows.sort((a,b)=>a.day-b.day||String(a.patient.name||'').localeCompare(String(b.patient.name||''),'pt-BR',{sensitivity:'base'}));
+ return {rows,withBirthDate,withoutBirthDate,lastDay};
+}
+// Planos de Recorrência: puxa dos procedimentos classificados como plano
+// quando eles existem no catálogo (sem cadastro duplicado) e conta as
+// pacientes pelos contratos/clubes atuais (club_memberships). Sem catálogo
+// classificado, as variantes nascem das próprias memberships para a
+// contagem continuar real. Nunca soma sessões a executar.
+function recurrencePlans(catalog=[],patients=[]){
+ const membersByKind=new Map();
+ for(const patient of Array.isArray(patients)?patients:[]){
+  if(!patient||patient.archived)continue;
+  for(const m of patient.club_memberships||[]){
+   if(!m||m.archived||m.status==='cancelled')continue;
+   const kind=m.kind==='botox'||m.kind==='skin'?m.kind:'other';
+   if(!membersByKind.has(kind))membersByKind.set(kind,[]);
+   membersByKind.get(kind).push({patient,membership:m});
+  }
+ }
+ // Sem memberships (estado antigo), os selos club_botox/club_skin ainda contam.
+ if(!membersByKind.size){
+  for(const patient of Array.isArray(patients)?patients:[]){
+   if(!patient||patient.archived)continue;
+   for(const [flag,kind]of[['club_botox','botox'],['club_skin','skin']]){
+    if(!patient[flag])continue;
+    if(!membersByKind.has(kind))membersByKind.set(kind,[]);
+    membersByKind.get(kind).push({patient,membership:{kind,name:kind==='botox'?'Clube do Botox':'Clube da Pele em Dia'}});
+   }
+  }
+ }
+ const catalogPlans=(Array.isArray(catalog)?catalog:[]).filter(isRecurrencePlanItem);
+ const kinds=[...new Set([...catalogPlans.map(planKindOf),...membersByKind.keys()])]
+  .sort((a,b)=>({botox:0,skin:1,other:2}[a]-{botox:0,skin:1,other:2}[b]));
+ return kinds.map(kind=>{
+  const members=membersByKind.get(kind)||[];
+  const patientIds=new Set(members.map(row=>row.patient.id??row.patient.person_id??row.patient.name));
+  const items=catalogPlans.filter(item=>planKindOf(item)===kind);
+  const variantCount=item=>{
+   const d=catalogData(item),sessions=Number(d.sessions??d.sessionCount??d.sessoes);
+   const ids=new Set();
+   for(const {patient,membership}of members){
+    const catalogId=membership.catalogId??membership.catalog_id??(String(membership.id||'').startsWith('club:')?String(membership.id).slice(5):null);
+    const matches=catalogId?catalogId===item.id
+     :Number.isInteger(sessions)&&sessions>0&&membership.sessionsTotal===sessions;
+    if(matches)ids.add(patient.id??patient.person_id??patient.name);
+   }
+   return ids.size;
+  };
+  let variants=items.map(item=>{
+   const d=catalogData(item);
+   return {
+    id:item.id,name:String(d.name??d.label??d.title??'Plano de recorrência'),
+    sessions:Number.isInteger(Number(d.sessions??d.sessionCount??d.sessoes))?Number(d.sessions??d.sessionCount??d.sessoes):null,
+    monthlyPrice:Number(d.monthlyPrice??d.valorMensal??d.monthly)>0?Number(d.monthlyPrice??d.valorMensal??d.monthly):null,
+    totalPrice:Number(d.price??d.totalPrice??d.valorTotal)>0?Number(d.price??d.totalPrice??d.valorTotal):null,
+    validityMonths:Number(d.validityMonths??d.vigenciaMeses??d.validity_months)>0?Number(d.validityMonths??d.vigenciaMeses??d.validity_months):12,
+    patients:variantCount(item),
+    fromCatalog:true,
+   };
+  });
+  if(!variants.length){
+   const byLabel=new Map();
+   for(const {patient,membership}of members){
+    const label=membership.planLabel&&membership.planLabel!==membership.name?membership.planLabel:(membership.name||'Plano de recorrência');
+    if(!byLabel.has(label))byLabel.set(label,{id:'membership:'+kind+':'+fold(label),name:label,sessions:Number.isInteger(membership.sessionsTotal)?membership.sessionsTotal:null,monthlyPrice:null,totalPrice:null,validityMonths:12,patientIds:new Set(),fromCatalog:false});
+    byLabel.get(label).patientIds.add(patient.id??patient.person_id??patient.name);
+   }
+   variants=[...byLabel.values()].map(({patientIds:ids,...variant})=>({...variant,patients:ids.size}));
+  }
+  const title=kind==='botox'?'Glow 365 · Clube do Botox':kind==='skin'?'Clube da Pele em Dia':(variants[0]?.name||members[0]?.membership?.name||'Plano de recorrência');
+  return {kind,title,patients:patientIds.size,members,variants,fromCatalog:items.length>0};
+ });
+}
+
 globalThis.GeaneRelationshipLib={
  own,fail,uuid,string,required,day,optionalDay,decimal,integer,stable,plain,optionalText,addDays,fold,
  RELATIONSHIP_CHANNELS,RELATIONSHIP_CHANNEL_IDS,relationshipChannelLabel,
@@ -563,6 +714,8 @@ globalThis.GeaneRelationshipLib={
  validateRelationshipOpportunity,validateMessageTemplate,validateRelationshipSettings,
  renderMessageTemplate,relationshipOpportunities,followUpSteps,relationshipNextActions,
  relationshipAlerts,relationshipHistoryItems,
+ BIRTHDAY_CREDIT_DEFAULT,isRecurrencePlanItem,planKindOf,birthdayCreditRule,
+ birthDateOf,isBotoxClubMember,birthdaysForMonth,recurrencePlans,
 };
 
 })();
