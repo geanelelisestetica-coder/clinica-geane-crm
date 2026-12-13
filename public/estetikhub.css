@@ -1318,3 +1318,7 @@ body.dense-workspace:not(.luxury-dark) .login-name{font-size:22px;font-weight:80
 body.dense-workspace:not(.luxury-dark) .login-submit{width:100%;padding:13px;font-size:14.5px;font-weight:700;border-radius:11px;background:#B08D4F;color:#fff}
 body.dense-workspace:not(.luxury-dark) .login-card input{font-size:13.5px;border:1.5px solid #DCC9AE;border-radius:11px;padding:10px 12px;background:#FFFDF9}
 body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) [data-fin-pay]{background:#B08D4F;border:1px solid #B08D4F;color:#fff;font-size:12.5px;font-weight:700;padding:7px 13px;border-radius:9px;min-height:34px;white-space:nowrap}
+@media(min-width:901px){body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-view .rel-crm-board{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:row;overflow:visible;gap:11px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-scrollbar,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-navigation{display:none}
+body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-item::before{content:none;display:none}}
+@media(min-width:901px){body.dense-workspace:not(.luxury-dark) .sidebar .nav-item svg{display:none!important}}
