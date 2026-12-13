@@ -195,7 +195,7 @@ globalThis.GeaneDashboardUI={install(B){
    if(wlRemove){try{await B.api('agenda-waitlist-remove',{id:wlRemove.dataset.agendaWaitlistRemove});await agendaRefresh();B.toast?.('Removido da lista de espera.');}catch(error){B.toast?.(error.message||'Não foi possível remover.');}return;}
    const slotBtn=event.target.closest('[data-grade-slot]');
    if(slotBtn){if(agendaSuppressClick){agendaSuppressClick=false;return;}openSlotModal(slotBtn.dataset.gradeSlot);return;}
-   if(event.target.closest('[data-grade-slot-close]')){closeSlotModal();return;}
+   if(event.target.closest('[data-grade-slot-close]')){const isBackdrop=event.target.classList?.contains('grade-modal-backdrop');if(isBackdrop&&section.querySelector('#grade-event-form,#grade-cancel-form,#grade-reschedule-form')){B.toast?.('Formulário aberto: use Cancelar para fechar sem salvar.');return;}closeSlotModal();return;}
   });
   // ---- Reestruturação da Agenda: arrastar para reagendar e arrastar a
   // borda inferior para mudar a duração (a altura do slot é medida na

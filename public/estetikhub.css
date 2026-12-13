@@ -1667,3 +1667,12 @@ body:not(.luxury-dark) .ag-gblock[data-gspan="45"]{height:max(40px,calc(var(--ag
 body:not(.luxury-dark) .ag-gblock[data-gspan="46"]{height:max(40px,calc(var(--ag-slot)/3*46 - 2px))}
 body:not(.luxury-dark) .ag-gblock[data-gspan="47"]{height:max(40px,calc(var(--ag-slot)/3*47 - 2px))}
 body:not(.luxury-dark) .ag-gblock[data-gspan="48"]{height:max(40px,calc(var(--ag-slot)/3*48 - 2px))}
+/* Janela de agendamento: rolagem interna e botão sempre alcançável
+   (defeito relatado pela Geane, 13/12/2026 — formulário longo passava
+   da tela e o Salvar ficava fora do alcance). */
+.grade-slot-modal{padding:16px;box-sizing:border-box}
+.grade-modal{max-height:calc(100dvh - 32px);display:flex;flex-direction:column;overflow:hidden}
+.grade-modal form{display:flex;flex-direction:column;min-height:0;flex:1}
+.grade-form-body{overflow-y:auto;min-height:0;flex:1;padding-right:6px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.grade-modal-actions{flex:none;border-top:1px solid #E9DDD1;padding-top:12px;background:inherit}
+@media(max-width:640px){.grade-slot-modal{padding:8px}.grade-modal{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);padding:18px}}
