@@ -698,3 +698,32 @@ test('agenda: intervalos livres e grade de horários', () => {
   assert.deepEqual(layout.map(b => [b.row.id, b.top, b.height, b.lane, b.lanes]),
     [['x', 0, 120, 0, 2], ['y', 30, 30, 1, 2], ['z', 300, 60, 0, 1]]);
 });
+
+test('agenda: semana mostra os 7 dias, sábado agendável como dia normal', async () => {
+  const js = await readFile('public/dashboard-ui.js', 'utf8');
+  const weekStart = js.indexOf('function agendaWeekColumns(');
+  const weekBody = js.slice(weekStart, js.indexOf('function agendaDayTimeline('));
+  // Sem filtro por dia de funcionamento: segunda a domingo sempre.
+  assert.equal(weekBody.includes('workingDays'), false, 'semana ainda filtra dias de funcionamento');
+  assert.ok(weekBody.includes('length:7'), 'semana sem os 7 dias');
+  // Fim de semana entra como agendável (clique no livre + total livre),
+  // feriado continua indicado e sem clique.
+  assert.ok(js.includes('const bookable=!holiday&&(working||weekend)'), 'fim de semana não é agendável');
+  assert.ok(js.includes("ag-gcol${weekend?' weekend':''}"), 'coluna de fim de semana sem diferenciação');
+  assert.ok(js.includes('G.changeDay(first,6)'), 'título da semana não vai até domingo');
+  const css = await readFile('public/estetikhub.css', 'utf8');
+  assert.ok(css.includes('.ag-gcol.weekend'), 'CSS sem coluna de fim de semana');
+  assert.ok(css.includes('.ag-grid[data-cols="7"]'), 'CSS sem grade de 7 colunas');
+});
+
+test('agenda: clicar no bloco abre ações sem colisão de funções', async () => {
+  const js = await readFile('public/dashboard-ui.js', 'utf8');
+  // Regressão: duas funções openSlotModal faziam o clique no bloco quebrar.
+  assert.equal((js.match(/function openSlotModal\(/g) || []).length, 1, 'openSlotModal duplicada');
+  assert.ok(js.includes('function showSlotModal(modal)'), 'sem showSlotModal interna');
+  assert.ok(js.includes('openSlotModal(slotBtn.dataset.gradeSlot)'), 'clique no bloco não abre as ações');
+  for (const label of ['Confirmar presença', 'Abrir ficha', 'WhatsApp', 'Reagendar', 'Cancelar'])
+    assert.ok(js.includes(label), `ações do bloco sem "${label}"`);
+  assert.ok(js.includes("action('confirm','check','Confirmar presença','primary')"), 'confirmar presença não é ação principal');
+  assert.ok(js.includes("B.api('agenda-event-status',{id,status:statusMap[action]})"), 'confirmar não grava o status');
+});

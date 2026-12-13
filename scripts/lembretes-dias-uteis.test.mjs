@@ -149,3 +149,25 @@ test('Carnaval: sexta confirma a quarta de cinzas e pós empurra para a quarta',
  });
  assert.match(quarta.pos,/Pos Carnaval/);
 });
+
+test('sábado com atendimento é dia normal: confirma na sexta e lembra no sábado',async t=>{
+ const data={
+  patients:[
+   patient('sabado',{name:'Paciente Sabado'}),
+   patient('pos',{name:'Pos Sexta',procedures:[procedure('2026-12-18')]}), // D+1 cai no sábado
+   patient('segunda',{name:'Paciente Segunda'}),
+  ],
+  agenda:[
+   appointment('a1','sabado','Paciente Sabado','2026-12-19','10:00'), // sábado
+   appointment('a2','segunda','Paciente Segunda','2026-12-21','09:00'), // segunda
+  ],
+ };
+ const sexta=await remindersOn(t,'2026-12-18',data);
+ assert.match(sexta.confirmacao,/Paciente Sabado/);
+ assert.match(sexta.confirmacao,/Confirmar amanhã às 10:00/);
+ assert.match(sexta.confirmacao,/Paciente Segunda/); // segunda continua confirmando na sexta
+ const sabado=await remindersOn(t,'2026-12-19',data);
+ assert.match(sabado.confirmacao,/Confirmar hoje às 10:00/); // ainda aberta no sábado
+ assert.match(sabado.pos,/Pos Sexta/); // D+1 devido no sábado aparece no sábado
+ assert.doesNotMatch(sabado.confirmacao,/Paciente Segunda/);
+});

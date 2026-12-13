@@ -310,7 +310,7 @@ globalThis.GeaneDashboardUI={install(B){
   const dateOf=on=>new Date(on+'T12:00:00Z');
   let title='Agenda',sub='';
   if(agendaMode==='week'){
-   const first=G?G.weekFirstDay(agendaOn):agendaOn,last=G?G.changeDay(first,4):agendaOn;
+   const first=G?G.weekFirstDay(agendaOn):agendaOn,last=G?G.changeDay(first,6):agendaOn;
    const a=dateOf(first),b=dateOf(last);
    sub=a.getUTCMonth()===b.getUTCMonth()?`Semana de ${a.getUTCDate()} a ${b.getUTCDate()} de ${months[b.getUTCMonth()]} de ${b.getUTCFullYear()}`:`Semana de ${a.getUTCDate()} de ${months[a.getUTCMonth()]} a ${b.getUTCDate()} de ${months[b.getUTCMonth()]} de ${b.getUTCFullYear()}`;
   }else if(agendaMode==='day'){
@@ -361,16 +361,21 @@ globalThis.GeaneDashboardUI={install(B){
    const date=new Date(on+'T12:00:00Z');
    const dow=date.getUTCDay();
    const holiday=settings.holidays.includes(on);
+   const weekend=dow===0||dow===6;
    const working=settings.workingDays.includes(dow)&&!holiday;
+   // Fim de semana aparece na grade e agenda como dia normal (a Geane
+   // atende alguns sábados); feriado continua indicado e sem clique,
+   // e folga em dia de semana continua folga.
+   const bookable=!holiday&&(working||weekend);
    const dayRows=visible.filter(row=>row.on===on);
    const timed=dayRows.filter(row=>!row.allDay&&row.time);
    const untimed=dayRows.filter(row=>row.allDay||!row.time);
-   const free=working&&G?G.freeIntervals(all,on,{startMinutes:settings.startMinutes,endMinutes:settings.endMinutes,minMinutes:settings.slotMinutes||30}):[];
+   const free=bookable&&G?G.freeIntervals(all,on,{startMinutes:settings.startMinutes,endMinutes:settings.endMinutes,minMinutes:settings.slotMinutes||30}):[];
    const freeTotal=free.reduce((sum,item)=>sum+item.minutes,0);
    const chips=untimed.map(row=>`<button type="button" class="ag-chip ${agendaCardTone(row)}" data-grade-slot="${esc(row.id)}" title="${esc(row.patient||row.title)} · ${esc(row.title)}">${esc(row.allDay?'Dia todo · ':'')}${esc(row.patient||row.title)}</button>`).join('');
    // Camada clicável dos espaços livres (blocos de 30 min do expediente).
    let slots='';
-   if(write&&working){
+   if(write&&bookable){
     for(let m=settings.startMinutes;m<settings.endMinutes;m+=30){
      const time=G.minutesLabel(m);
      slots+=`<button type="button" class="ag-gslot" data-gtop="${(m-start)/10}" data-grade-slot-open data-grade-slot-on="${on}" data-grade-slot-time="${time}" aria-label="Horário livre ${time} — agendar" title="Livre · ${time.replace(':','h')} — clique para agendar"></button>`;
@@ -390,21 +395,17 @@ globalThis.GeaneDashboardUI={install(B){
     const action=whats?`<a class="ag-gact" href="${esc(whats)}" target="_blank" rel="noopener">WhatsApp</a>`:'';
     return `<div class="ag-gblock ${tone}${short?' short':''}" draggable="true" data-grade-event-id="${esc(row.id)}" data-gtop="${Math.round(block.top/10)}" data-gspan="${Math.max(1,Math.round(block.height/10))}" data-glane="${Math.min(3,block.lane)}" data-glanes="${Math.min(4,block.lanes)}" title="${esc(range)} · ${esc(name)} · ${esc(sub)} · ${esc(statusLabel)}"><button type="button" class="ag-gmain" data-grade-slot="${esc(row.id)}" aria-label="${esc(range)} · ${esc(name)} · ${esc(sub)} · ${esc(statusLabel)}"><span class="ag-ghour-label">${esc(range)}</span><b>${esc(name)}</b>${short?'':`<span class="ag-gsub">${esc(sub)}${extra}</span>`}</button>${action}</div>`;
    }).join('');
-   const freeNote=working?`<span class="ag-dh-free">${freeTotal?`${agendaFreeLabel(freeTotal)} livres`:'sem horário livre'}</span>`:`<span class="ag-dh-free">${holiday?'feriado':'folga'}</span>`;
-   return `<div class="ag-gcol${on===today?' today':''}" data-agenda-daycol="${on}"><div class="ag-gdh"><span>${weekdays[dow]} · ${date.getUTCDate()}${on===today?' · hoje':''}</span><span class="ag-gcount">${timed.length+untimed.length}</span>${freeNote}</div>${chips?`<div class="ag-chips">${chips}</div>`:''}<div class="ag-gbody" data-grows="${(end-start)/30}">${slots}${blocks}</div></div>`;
+   const freeNote=bookable?`<span class="ag-dh-free">${freeTotal?`${agendaFreeLabel(freeTotal)} livres`:'sem horário livre'}</span>`:`<span class="ag-dh-free">${holiday?'feriado':'folga'}</span>`;
+   return `<div class="ag-gcol${weekend?' weekend':''}${on===today?' today':''}" data-agenda-daycol="${on}"><div class="ag-gdh"><span>${weekdays[dow]} · ${date.getUTCDate()}${on===today?' · hoje':''}</span><span class="ag-gcount">${timed.length+untimed.length}</span>${freeNote}</div>${chips?`<div class="ag-chips">${chips}</div>`:''}<div class="ag-gbody" data-grows="${(end-start)/30}">${slots}${blocks}</div></div>`;
   }).join('');
   return `<div class="ag-grid${dayView?' ag-grid-day':''}" data-cols="${days.length}"><div class="ag-gaxis"><div class="ag-gdh ag-gdh-axis"></div><div class="ag-gaxis-body" data-grows="${(end-start)/30}">${hours.join('')}</div></div>${cols}</div><footer class="ag-legend"><span><i class="ag-i-ok"></i>Confirmado</span><span><i class="ag-i-wait"></i>Aguardando confirmação</span><span><i class="ag-i-new"></i>Primeira vez</span><span><i class="ag-i-free"></i>Livre — clique no espaço vazio para agendar</span></footer>`;
  }
  function agendaWeekColumns(){
   const G=globalThis.GeaneAgendaGrade;
-  const settings=agendaSettings();
   const first=G?G.weekFirstDay(agendaOn):agendaOn;
-  const allDays=Array.from({length:7},(_,index)=>G?G.changeDay(first,index):first);
-  const rows=agendaExpandDays(agendaVisibleRows(),allDays);
-  const days=allDays.filter(on=>{
-   const dow=new Date(on+'T12:00:00Z').getUTCDay();
-   return settings.workingDays.includes(dow)||rows.some(row=>row.on===on);
-  });
+  // Semana inteira visível, segunda a domingo: sábado funciona como
+  // dia normal de atendimento e domingo aparece também.
+  const days=Array.from({length:7},(_,index)=>G?G.changeDay(first,index):first);
   return agendaTimeGrid(days);
  }
  function agendaDayTimeline(){
@@ -469,23 +470,23 @@ globalThis.GeaneDashboardUI={install(B){
   const history=(row.history||[]).slice(-3);
   const action=(id,icn,text,cls)=>`<button type="button" class="btn ${cls||'secondary'}" data-agenda-action="${id}" data-agenda-id="${esc(row.id)}">${icon(icn)}${text}</button>`;
   const actions=isAppointment?[
-   row.status==='scheduled'?action('confirm','check','Confirmar','primary'):'',
-   row.status==='confirmed'?action('arrived','users','Paciente chegou'):'',
-   ['confirmed','arrived'].includes(row.status)?action('start','file','Iniciar atendimento','primary'):'',
-   action('edit','reset','Editar'),
+   row.status==='scheduled'?action('confirm','check','Confirmar presença','primary'):'',
+   action('chart','home','Abrir ficha','primary'),
+   whats?`<a class="btn btn-wa" href="${esc(whats)}" target="_blank" rel="noopener">${icon('whatsapp')}WhatsApp</a>`:'',
    action('reschedule','calendar','Reagendar'),
    action('cancel','close','Cancelar'),
+   row.status==='confirmed'?action('arrived','users','Paciente chegou'):'',
+   ['confirmed','arrived'].includes(row.status)?action('start','file','Iniciar atendimento'):'',
+   action('edit','reset','Editar'),
    row.status!=='no_show'?action('noshow','warning','Não compareceu'):'',
-   whats?`<a class="btn secondary" href="${esc(whats)}" target="_blank" rel="noopener">${icon('whatsapp')}WhatsApp</a>`:'',
    action('documents','archive','Documentos'),
    action('finance','chart','Financeiro'),
-   action('chart','home','Ver ficha','primary'),
   ].filter(Boolean).join(''):[action('edit','reset','Editar'),action('cancel','close','Cancelar')].join('');
-  modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal grade-modal-wide" role="document"><p class="eyebrow grade-modal-eyebrow">${esc(dateLabel)}</p><h2 id="grade-slot-title">${esc(row.patient||row.title)}</h2><p class="grade-modal-line">${row.allDay?'Dia todo':esc(row.time||'Sem horário')}${end?` – ${esc(end)}`:''} · ${esc(row.title)}</p><p><span class="grade-event-seal" data-grade-tone="${tone}">${esc(label)}</span>${visit?` <span class="grade-event-seal grade-seal-soft">${esc(visit)}</span>`:''}${row.recurrenceId?` <span class="grade-event-seal grade-seal-soft">Recorrente</span>`:''}</p>${isAppointment?`<dl class="grade-detail-list">${(row.procedures||[]).length?`<div><dt>Procedimentos</dt><dd>${esc(row.procedures.join(', '))}</dd></div>`:''}${row.professional?`<div><dt>Profissional</dt><dd>${esc(row.professional)}</dd></div>`:''}${row.room?`<div><dt>Sala / recurso</dt><dd>${esc(row.room)}</dd></div>`:''}${phone?`<div><dt>Telefone</dt><dd>${esc(phone)}</dd></div>`:''}${patient?`<div><dt>Financeiro</dt><dd>${patient.total_spent_calculated?'Total já investido: '+money(patient.total_spent_calculated):'Sem valores registrados'}</dd></div>`:''}</dl>`:''}${row.location?`<p class="grade-modal-line">Local: ${esc(row.location)}</p>`:''}${row.notes?`<p class="grade-modal-line">Observações: ${esc(row.notes)}</p>`:''}${history.length?`<details class="grade-history"><summary>Histórico de reagendamentos (${history.length})</summary><ul>${history.map(h=>`<li>${esc(h.note||'Alteração')}${h.from?` — de ${esc(h.from.on)} ${esc(h.from.time||'')} para ${esc(h.to?.on||'')} ${esc(h.to?.time||'')}`:''}</li>`).join('')}</ul></details>`:''}<div class="grade-modal-actions">${actions}<button type="button" class="btn secondary" data-grade-slot-close>Fechar</button></div></div>`;
-  openSlotModal(modal);
+  modal.innerHTML=`<div class="grade-modal-backdrop"></div><div class="grade-modal grade-modal-wide" role="document"><p class="eyebrow grade-modal-eyebrow">${esc(dateLabel)}</p><h2 id="grade-slot-title">${esc(row.patient||row.title)}</h2><p class="grade-modal-line">${row.allDay?'Dia todo':esc(row.time||'Sem horário')}${end?` – ${esc(end)}`:''} · ${esc(row.title)}</p><p><span class="grade-event-seal" data-grade-tone="${tone}">${esc(label)}</span>${visit?` <span class="grade-event-seal grade-seal-soft">${esc(visit)}</span>`:''}${row.recurrenceId?` <span class="grade-event-seal grade-seal-soft">Recorrente</span>`:''}</p>${isAppointment?`<dl class="grade-detail-list">${(row.procedures||[]).length?`<div><dt>Procedimentos</dt><dd>${esc(row.procedures.join(', '))}</dd></div>`:''}${row.professional?`<div><dt>Profissional</dt><dd>${esc(row.professional)}</dd></div>`:''}${row.room?`<div><dt>Sala / recurso</dt><dd>${esc(row.room)}</dd></div>`:''}${phone?`<div><dt>Telefone</dt><dd>${esc(phone)}</dd></div>`:''}${patient?`<div><dt>Financeiro</dt><dd>${patient.total_spent_calculated?'Total já investido: '+money(patient.total_spent_calculated):'Sem valores registrados'}</dd></div>`:''}</dl>`:''}${row.location?`<p class="grade-modal-line">Local: ${esc(row.location)}</p>`:''}${row.notes?`<p class="grade-modal-line">Observações: ${esc(row.notes)}</p>`:''}${history.length?`<details class="grade-history"><summary>Histórico de reagendamentos (${history.length})</summary><ul>${history.map(h=>`<li>${esc(h.note||'Alteração')}${h.from?` — de ${esc(h.from.on)} ${esc(h.from.time||'')} para ${esc(h.to?.on||'')} ${esc(h.to?.time||'')}`:''}</li>`).join('')}</ul></details>`:''}<div class="grade-modal-actions">${actions}<button type="button" class="btn secondary" data-grade-slot-close>Fechar</button></div></div>`;
+  showSlotModal(modal);
   modal.querySelector('.grade-modal-actions .btn.primary')?.focus();
  }
- function openSlotModal(modal){modal.classList.remove('hidden');document.body.classList.add('grade-modal-open');}
+ function showSlotModal(modal){modal.classList.remove('hidden');document.body.classList.add('grade-modal-open');}
  function closeSlotModal(){const modal=$('grade-slot-modal');document.body.classList.remove('grade-modal-open');if(!modal)return;modal.classList.add('hidden');modal.innerHTML='';agendaFormCtx=null;}
  async function agendaAction(action,id){
   const row=agendaRowsById[id];
@@ -599,7 +600,7 @@ globalThis.GeaneDashboardUI={install(B){
   const confirm=isAppointment?`<fieldset class="grade-fieldset"><legend>Confirmação e lembrete</legend><label class="grade-check"><input type="checkbox" name="confirmNow"> Confirmar atendimento ao salvar</label><p class="grade-form-note">O lembrete segue a rotina de confirmação da clínica; nada é enviado automaticamente ao salvar.</p></fieldset>`:'';
   const titles={appointment:'Novo atendimento',block:'Bloquear horário',personal:'Compromisso pessoal',professional:'Compromisso profissional',vacation:'Férias ou ausência'};
   modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal grade-modal-wide" role="document"><p class="eyebrow grade-modal-eyebrow">${esc(G?G.intervalLabel('day',on):on)}</p><h2 id="grade-slot-title">${row?'Editar — ':''}${esc(titles[kind]||'Novo item')}</h2><form id="grade-event-form" data-agenda-kind="${kind}" data-agenda-existing="${esc(row?.id||'')}"><div class="grade-form-body">${formFields}${common}${extras}${recurrence}${confirm}<p class="grade-form-conflict hidden" id="grade-form-conflict" role="alert"></p><label class="grade-check hidden" id="grade-form-allow-wrap"><input type="checkbox" name="allowOverlap"> Salvar mesmo assim (encaixe autorizado pela clínica)</label></div><footer class="grade-modal-actions"><button type="submit" class="btn primary">Salvar</button><button type="button" class="btn secondary" data-grade-slot-close>Cancelar</button></footer></form></div>`;
-  openSlotModal(modal);
+  showSlotModal(modal);
   const form=$('grade-event-form');
   agendaFormCtx={kind,existingId:row?.id||null};
   form.addEventListener('change',event=>{
@@ -660,7 +661,7 @@ globalThis.GeaneDashboardUI={install(B){
   if(!modal||!row)return;
   const G=globalThis.GeaneAgendaGrade;
   modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal" role="document"><p class="eyebrow grade-modal-eyebrow">${esc(G?G.intervalLabel('day',row.on):row.on)}</p><h2 id="grade-slot-title">${noShow?'Não compareceu':'Cancelar atendimento'}</h2><p class="grade-modal-line">${esc(row.time||'Dia todo')} · ${esc(row.patient||row.title)} · ${esc(row.title)}</p><form id="grade-cancel-form"><div class="grade-form-body"><label class="grade-field">Motivo *<textarea name="reason" rows="2" required maxlength="500" placeholder="Ex.: paciente pediu para remarcar"></textarea></label><label class="grade-check"><input type="checkbox" name="noShow"${noShow?' checked':''}> A paciente não compareceu (sem aviso)</label><p class="grade-form-note">Cancelar não apaga a contratação nem consome sessões. O horário liberado pode ir para a lista de espera.</p><p class="grade-form-result hidden" id="grade-cancel-result" role="status"></p></div><footer class="grade-modal-actions"><button type="submit" class="btn primary">Confirmar</button><button type="button" class="btn secondary" data-grade-slot-close>Voltar</button></footer></form></div>`;
-  openSlotModal(modal);
+  showSlotModal(modal);
   const form=$('grade-cancel-form');
   form.onsubmit=async event=>{
    event.preventDefault();
@@ -692,7 +693,7 @@ globalThis.GeaneDashboardUI={install(B){
   const newLabel=`${G?G.intervalLabel('day',newOn):newOn}${newTime?` às ${newTime}`:''}`;
   const scopeField=row.recurrenceId?`<label class="grade-field">Aplicar a<select name="scope"><option value="single">Só este evento</option><option value="following">Este e os próximos</option><option value="series">Toda a série</option></select></label>`:'';
   modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal" role="document"><p class="eyebrow grade-modal-eyebrow">Reagendar</p><h2 id="grade-slot-title">${esc(row.patient||row.title)}</h2><p class="grade-modal-line">${esc(row.title)}</p><form id="grade-reschedule-form"><div class="grade-form-body"><p>De: <strong>${esc(oldLabel)}</strong></p><p>Para: <strong>${esc(newLabel)}</strong></p>${scopeField}<p class="grade-form-conflict hidden" id="grade-reschedule-conflict" role="alert"></p><label class="grade-check hidden" id="grade-reschedule-allow-wrap"><input type="checkbox" name="allowOverlap"> Mover mesmo assim (encaixe autorizado pela clínica)</label></div><footer class="grade-modal-actions"><button type="submit" class="btn primary">Confirmar reagendamento</button><button type="button" class="btn secondary" data-grade-slot-close>Manter como está</button></footer></form></div>`;
-  openSlotModal(modal);
+  showSlotModal(modal);
   const form=$('grade-reschedule-form');
   form.onsubmit=async event=>{
    event.preventDefault();
@@ -714,7 +715,7 @@ globalThis.GeaneDashboardUI={install(B){
   if(!modal||!row)return;
   const oldDuration=row.durationMinutes||60;
   modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal" role="document"><p class="eyebrow grade-modal-eyebrow">Mudar a duração</p><h2 id="grade-slot-title">${esc(row.patient||row.title)}</h2><p class="grade-modal-line">${esc(row.title)}</p><form id="grade-resize-form"><div class="grade-form-body"><p>De: <strong>${oldDuration} min</strong></p><p>Para: <strong>${newDuration} min</strong></p></div><footer class="grade-modal-actions"><button type="submit" class="btn primary">Confirmar duração</button><button type="button" class="btn secondary" data-grade-slot-close>Manter como está</button></footer></form></div>`;
-  openSlotModal(modal);
+  showSlotModal(modal);
   const form=$('grade-resize-form');
   form.onsubmit=async event=>{
    event.preventDefault();
@@ -736,7 +737,7 @@ globalThis.GeaneDashboardUI={install(B){
   if(!modal)return;
   const patients=[...(clinical?.patients||[])].filter(p=>!p.archived).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
   modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal" role="document"><p class="eyebrow grade-modal-eyebrow">Lista de espera</p><h2 id="grade-slot-title">${item?'Editar':'Adicionar à lista de espera'}</h2><form id="grade-waitlist-form"><div class="grade-form-body"><label class="grade-field">Paciente *<select name="patient">${patients.map(p=>`<option value="${esc(p.name)}" data-person-id="${esc(p.id)}"${item?.personId===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label><label class="grade-field">Procedimento<input name="procedure" value="${esc(item?.procedure||'')}" maxlength="200" placeholder="Ex.: Botox"></label><label class="grade-field">Dia preferido<input name="preferredOn" type="date" value="${esc(item?.preferredOn||'')}"></label><label class="grade-field">Horário preferido<select name="preferredTime"><option value="">Sem preferência</option><option${item?.preferredTime==='manhã'?' selected':''}>manhã</option><option${item?.preferredTime==='tarde'?' selected':''}>tarde</option></select></label><label class="grade-field">Observações<textarea name="notes" rows="2" maxlength="500">${esc(item?.notes||'')}</textarea></label></div><footer class="grade-modal-actions"><button type="submit" class="btn primary">Salvar na lista</button><button type="button" class="btn secondary" data-grade-slot-close>Cancelar</button></footer></form></div>`;
-  openSlotModal(modal);
+  showSlotModal(modal);
   const form=$('grade-waitlist-form');
   form.onsubmit=async event=>{
    event.preventDefault();
@@ -821,9 +822,12 @@ globalThis.GeaneDashboardUI={install(B){
   ];
   const seen=new Set();
   const push=(group,item)=>{const key=group.id+':'+item.dedupe;if(seen.has(key))return;seen.add(key);group.items.push(item);};
-  // Sábado, domingo e feriado não pedem envio: o lembrete aparece no
-  // dia útil de envio correto (antes ou depois, conforme o grupo).
-  if(!biz.isBusinessDay(today))return groups;
+  // Domingo e feriado não pedem envio: o lembrete aparece no dia útil
+  // de envio correto (antes ou depois, conforme o grupo). Sábado com
+  // atendimento marcado é dia normal de trabalho (a Geane atende
+  // alguns sábados): confirmação e pós-procedimento aparecem nele.
+  const saturdayAttendance=new Date(today+'T12:00:00Z').getUTCDay()===6&&(clinical?.agenda||[]).some(row=>row.on===today&&(!row.kind||row.kind==='appointment')&&!['cancelled','no_show','missed'].includes(row.status));
+  if(!biz.isBusinessDay(today)&&!saturdayAttendance)return groups;
   // Aniversário da data de nascimento quando ela vem no estado. Se cair
   // em fim de semana ou feriado, aparece no dia útil anterior para dar
   // tempo de mandar (inclusive virando o ano, ex.: 01/01 → 31/12).
@@ -846,7 +850,7 @@ globalThis.GeaneDashboardUI={install(B){
   // dia útil; vencidas continuam aparecendo) e, de forma defensiva,
   // procedimentos com D+1/D+7 caindo em dia de envio sem tarefa.
   for(const task of clinical?.tasks||[]){
-   if(task.status!=='pending'||task.can_message===false||!task.scheduled_on||biz.nextBusinessDay(task.scheduled_on)>today)continue;
+   if(task.status!=='pending'||task.can_message===false||!task.scheduled_on||(saturdayAttendance?task.scheduled_on>today:biz.nextBusinessDay(task.scheduled_on)>today))continue;
    const isPost=task.kind==='procedure'||['D1','D7'].includes(task.step_key)||/pós|pos-procedimento/i.test(task.purpose||task.display_name||task.reason||'');
    if(!isPost)continue;
    const patient=byId.get(task.person_id);
@@ -864,7 +868,7 @@ globalThis.GeaneDashboardUI={install(B){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(on)||['cancelled','cancelado','superseded','postponed','adiado'].includes(fold(procedure.status)))continue;
     // D+1/D+7 em fim de semana ou feriado manda no próximo dia útil,
     // com dois dias de respiro se ela não abrir o sistema no dia.
-    const offset=[1,7].find(days=>{const due=addDays(on,days),send=biz.nextBusinessDay(due);return send<=today&&today<=addDays(due,3);})||0;
+    const offset=[1,7].find(days=>{const due=addDays(on,days),send=saturdayAttendance?due:biz.nextBusinessDay(due);return send<=today&&today<=addDays(due,3);})||0;
     if(!offset)continue;
     const label=catalogLabelOf(procedure.procedure_key||procedure.kind,procedure.procedure_name||procedure.name);
     const reason=`D+${offset} · ${label}`;

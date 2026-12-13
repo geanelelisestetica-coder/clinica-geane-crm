@@ -1355,6 +1355,11 @@ body:not(.luxury-dark) .ag-gaxis-body{position:relative}
 body:not(.luxury-dark) .ag-ghour{position:absolute;right:6px;transform:translateY(-50%);font-size:11px;font-weight:800;color:#A07C3F;white-space:nowrap}
 body:not(.luxury-dark) .ag-gcol{background:#FBF7F0;border:1px solid #E9DDD1;border-radius:14px;padding:8px 6px 6px;min-width:0}
 body:not(.luxury-dark) .ag-gcol.today{outline:2px solid #D4AF72;outline-offset:-2px}
+/* Fim de semana visível na grade, coluna levemente diferenciada. */
+body:not(.luxury-dark) .ag-gcol.weekend{background:#F3EBDD;border-color:#DFCFB4}
+body:not(.luxury-dark) .ag-gcol.weekend .ag-gdh{color:#A07C3F}
+/* Eixo de horas fixo ao rolar as colunas no celular. */
+body:not(.luxury-dark) .ag-gaxis{position:sticky;left:0;z-index:4;background:#F9F6F2;padding-right:2px}
 body:not(.luxury-dark) .ag-gcol.grade-slot-drop{outline:2px dashed #B08D4F;outline-offset:-2px}
 body:not(.luxury-dark) .ag-gdh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8A6420;padding:2px 4px 7px;min-height:34px}
 body:not(.luxury-dark) .ag-gdh-axis{min-height:34px}
