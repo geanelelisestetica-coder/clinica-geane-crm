@@ -1126,3 +1126,72 @@ body.luxury-dark .eh-rank-num small{font-size:11.5px;font-weight:700;color:var(-
  body.luxury-dark .eh-rank-line{grid-template-columns:minmax(0,1fr) auto;gap:5px 10px}
  body.luxury-dark .eh-rank-track{grid-column:1/-1;order:3;height:17px}
 }
+
+/* ---- Agenda no formato do compilado aprovado (13/12/2026) ---- */
+body:not(.luxury-dark) .ag-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+body:not(.luxury-dark) .ag-head h1{font-size:21px;line-height:1.25;font-weight:800;letter-spacing:-.2px;margin:0;color:var(--brown)}
+body:not(.luxury-dark) .ag-head p{font-size:13px;line-height:1.45;color:#8F8883;margin:3px 0 0}
+body:not(.luxury-dark) .ag-head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;position:relative}
+body:not(.luxury-dark) .ag-tabs{display:flex;gap:6px}
+body:not(.luxury-dark) .ag-tab{background:#FFFDF9;border:1px solid #E2D2BC;color:#6E5F52;font:700 13px 'Montserrat',sans-serif;padding:8px 16px;border-radius:999px;cursor:pointer;min-height:36px}
+body:not(.luxury-dark) .ag-tab.on{background:var(--brown);border-color:var(--brown);color:#F9F6F2}
+body:not(.luxury-dark) .ag-new-btn{background:var(--gold-deep2);border-color:var(--gold-deep2);color:#fff}
+body:not(.luxury-dark) .ag-new-btn:hover{background:#9A7A42;border-color:#9A7A42}
+body:not(.luxury-dark) .ag-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+body:not(.luxury-dark) .ag-nav-btn{background:transparent;border:1px solid transparent;color:#8A7A68;font:700 12.5px 'Montserrat',sans-serif;padding:6px 10px;border-radius:9px;cursor:pointer;min-height:32px;display:inline-flex;align-items:center;gap:6px}
+body:not(.luxury-dark) .ag-nav-btn:hover{background:#EFE3D2;color:var(--brown)}
+body:not(.luxury-dark) .ag-nav-btn svg{width:14px;height:14px}
+body:not(.luxury-dark) .ag-nav-date{padding:5px 9px;font-size:12.5px}
+body:not(.luxury-dark) .ag-nav-spacer{flex:1}
+body:not(.luxury-dark) .ag-week{display:grid;grid-template-columns:repeat(var(--ag-cols,5),minmax(0,1fr));gap:10px;align-items:start}
+body:not(.luxury-dark) .ag-daycol{background:#EFE3D2;border-radius:14px;padding:11px;min-width:0}
+body:not(.luxury-dark) .ag-daycol.today{outline:2px solid #D4AF72;outline-offset:-2px}
+body:not(.luxury-dark) .ag-daycol.grade-slot-drop{outline:2px dashed #B08D4F;outline-offset:-2px}
+body:not(.luxury-dark) .ag-dh{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#8A6420;display:flex;justify-content:space-between;gap:8px;margin-bottom:9px}
+body:not(.luxury-dark) .ag-appt{display:block;width:100%;text-align:left;background:#FFFDF9;border:0;border-left:5px solid #C8B7A6;border-radius:11px;padding:9px 11px;margin-bottom:8px;box-shadow:0 3px 9px rgba(81,70,60,.07);font-family:'Montserrat',sans-serif;color:var(--brown);cursor:pointer}
+body:not(.luxury-dark) .ag-appt:hover{box-shadow:0 5px 14px rgba(81,70,60,.13)}
+body:not(.luxury-dark) .ag-appt.ok{border-left-color:#2E7D5B;background:#EFF6F0}
+body:not(.luxury-dark) .ag-appt.wait{border-left-color:#C9932B;background:#FBF3E0}
+body:not(.luxury-dark) .ag-appt.new{border-left-color:#2E6FB7;background:#EDF3FA}
+body:not(.luxury-dark) .ag-appt.cancelled{opacity:.55}
+body:not(.luxury-dark) .ag-appt.cancelled b{text-decoration:line-through}
+body:not(.luxury-dark) .ag-hour{display:block;font-size:11px;font-weight:800;color:#A07C3F}
+body:not(.luxury-dark) .ag-appt b{display:block;font-size:12.5px;line-height:1.3;margin-top:1px;overflow-wrap:anywhere}
+body:not(.luxury-dark) .ag-sub{display:block;font-size:11.5px;color:#8F8883;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+body:not(.luxury-dark) .ag-free{background:#FFFDF9;border-radius:11px;padding:11px 12px;font-size:12px;font-weight:600;color:#8A7A68;line-height:1.5}
+body:not(.luxury-dark) .ag-free-day{max-width:520px}
+body:not(.luxury-dark) .ag-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;font-weight:700;color:#8A7A68;margin-top:11px}
+body:not(.luxury-dark) .ag-legend i{width:11px;height:11px;border-radius:3px;display:inline-block;margin-right:6px;vertical-align:-1px}
+body:not(.luxury-dark) .ag-timeline{display:flex;flex-direction:column;gap:8px}
+body:not(.luxury-dark) .ag-tl{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px;align-items:stretch}
+body:not(.luxury-dark) .ag-tl-hour{font-size:12.5px;font-weight:800;color:#A07C3F;text-align:right;padding-top:12px}
+body:not(.luxury-dark) .ag-tl-card{margin:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap;cursor:default}
+body:not(.luxury-dark) .ag-who{flex:1;min-width:170px;background:none;border:0;padding:0;text-align:left;font-family:'Montserrat',sans-serif;color:var(--brown);cursor:pointer}
+body:not(.luxury-dark) .ag-who b{font-size:13.5px}
+body:not(.luxury-dark) .ag-seal{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.65);border:1px solid #E9DDD1;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:800;color:#6E5F52;white-space:nowrap}
+body:not(.luxury-dark) .ag-dot{width:8px;height:8px;border-radius:50%;flex:none}
+body:not(.luxury-dark) .ag-act{min-height:34px;padding:7px 14px;font-size:12.5px}
+@media(max-width:900px){
+ body:not(.luxury-dark) .ag-week{grid-template-columns:minmax(0,1fr)}
+ body:not(.luxury-dark) .ag-tl{grid-template-columns:64px minmax(0,1fr);gap:8px}
+ body:not(.luxury-dark) .ag-head-actions{width:100%}
+}
+/* Ficha ocupa toda a área de conteúdo, sem faixa da tela anterior no
+   topo (relato da Geane com foto, 13/12/2026). */
+dialog#relationship-dialog{inset:0 0 0 var(--sidebar,188px)}
+@media(max-width:900px){dialog#relationship-dialog{inset:0}}
+body:not(.luxury-dark) .ag-week[data-cols="6"]{grid-template-columns:repeat(6,minmax(0,1fr))}
+body:not(.luxury-dark) .ag-week[data-cols="7"]{grid-template-columns:repeat(7,minmax(0,1fr))}
+body:not(.luxury-dark) .ag-i-ok{background:#2E7D5B}
+body:not(.luxury-dark) .ag-i-wait{background:#C9932B}
+body:not(.luxury-dark) .ag-i-new{background:#2E6FB7}
+body:not(.luxury-dark) .ag-i-neutral{background:#8F8883}
+@media(max-width:900px){body:not(.luxury-dark) .ag-week[data-cols]{grid-template-columns:minmax(0,1fr)}}
+/* Próximas ações compactas na ficha (relato da Geane, 13/12/2026):
+   uma linha por ação — texto, data e botão pequeno ao lado. */
+body:not(.luxury-dark) .ficha-actions-list{gap:0}
+body:not(.luxury-dark) .ficha-actions-list li{flex-direction:row;align-items:center;gap:8px;padding:7px 0}
+body:not(.luxury-dark) .ficha-actions-list li strong{flex:1;min-width:0;font-size:12.5px;line-height:1.4}
+body:not(.luxury-dark) .ficha-actions-list li span{white-space:nowrap}
+body:not(.luxury-dark) .ficha-actions-list li .rel-link{flex:none;min-height:28px;padding:4px 10px;border:1px solid #E2D2BC;border-radius:999px;background:#FFFDF9;font-size:11.5px;font-weight:700;color:#8A6420}
+body:not(.luxury-dark) .ficha-actions-list li .rel-link:hover{background:#F7EFDD}

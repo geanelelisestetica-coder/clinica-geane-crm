@@ -465,50 +465,36 @@ test('navegação: sete telas com Planos de Recorrência por último, após Avis
 // celular, busca do topbar, renome para Planos de Recorrência, fusão
 // Glow 365 · Clube do Botox e fluxo da ficha. ---
 
-test('agenda: posicionamento da grade sem estilos inline (CSP style-src self)', async () => {
+test('agenda: formato do compilado sem estilos inline (CSP style-src self)', async () => {
   const js = await readFile('public/dashboard-ui.js', 'utf8');
-  const lines = js.split('\n');
-  const startLine = lines.findIndex(line => line.includes('function timeGrid('));
-  assert.ok(startLine >= 0, 'timeGrid não encontrada');
-  let endLine = lines.findIndex((line, i) => i > startLine && /^\s*function \w+\(/.test(line));
-  if (endLine === -1) endLine = lines.length;
-  const body = lines.slice(startLine, endLine).join('\n');
-  assert.equal(body.includes('style="'), false, 'timeGrid ainda usa style inline, bloqueado pela CSP');
-  for (const attr of ['data-grade-days', 'data-grade-row', 'data-grade-span', 'data-hour']) assert.ok(body.includes(attr), `timeGrid sem ${attr}`);
-  const css = await readFile('public/grade-clinica.css', 'utf8');
-  assert.ok(css.includes('.grade-grid[data-grade-days="7"]{--grade-days:7}'));
-  assert.ok(css.includes('[data-grade-row="18"]{grid-row-start:18}'));
-  assert.ok(css.includes('[data-grade-span="8"]{grid-row-end:span 8}'));
-  assert.ok(css.includes('.grade-hour-label[data-hour="18"]{top:504px}'));
+  for (const fn of ['function agendaWeekColumns(', 'function agendaDayTimeline(', 'function agendaCardTone(']) assert.ok(js.includes(fn), `sem ${fn}`);
+  const start = js.indexOf('function paintAgenda(');
+  const end = js.indexOf('function agendaNewMenu(');
+  const body = js.slice(start, end);
+  assert.equal(body.includes('style="'), false, 'agenda ainda usa style inline, bloqueado pela CSP');
+  for (const attr of ['data-cols', 'data-agenda-daycol', 'ag-appt', 'ag-legend', 'ag-timeline']) assert.ok(body.includes(attr), `agenda sem ${attr}`);
+  const css = await readFile('public/estetikhub.css', 'utf8');
+  assert.ok(css.includes('.ag-week[data-cols="7"]'));
+  assert.ok(css.includes('.ag-appt.ok'));
+  assert.ok(css.includes('.ag-appt.wait'));
+  assert.ok(css.includes('.ag-appt.new'));
 });
 
-test('agenda: grade limpa sem "+ Agendar" e com slots clicáveis', async () => {
+test('agenda: semana em colunas e dia em linha do tempo, status só pela cor', async () => {
   const js = await readFile('public/dashboard-ui.js', 'utf8');
-  const lines = js.split('\n');
-  const startLine = lines.findIndex(line => line.includes('function timeGrid('));
-  assert.ok(startLine >= 0, 'timeGrid não encontrada');
-  let endLine = lines.findIndex((line, i) => i > startLine && /^\s*function \w+\(/.test(line));
-  if (endLine === -1) endLine = lines.length;
-  const body = lines.slice(startLine, endLine).join('\n');
-  assert.equal(body.includes('grade-ghost'), false, 'timeGrid ainda renderiza os fantasmas "+ Agendar"');
-  assert.equal(body.includes('+ Agendar'), false, 'timeGrid ainda tem o texto "+ Agendar"');
-  for (const attr of ['data-grade-slot-on', 'data-grade-slot-time', 'data-grade-kind', 'data-grade-visit']) assert.ok(body.includes(attr), `timeGrid sem ${attr}`);
+  assert.equal(js.includes('function timeGrid('), false, 'grade de horários antiga ainda existe');
+  assert.equal(js.includes('grade-kpis'), false, 'KPIs da agenda antiga ainda existem');
+  for (const text of ['Semana de ', 'A cor do cartão já informa o status', 'Dia livre — bom para gravar conteúdo', '+ Agendar', 'Abrir ficha', 'WhatsApp']) assert.ok(js.includes(text), `agenda sem "${text}"`);
   const css = await readFile('public/grade-clinica.css', 'utf8');
-  assert.ok(css.includes('.grade-slot-open'));
-  assert.ok(css.includes('[data-grade-tone="arrived"]'));
-  assert.ok(css.includes('[data-grade-tone="vacation"]'));
   assert.ok(css.includes('.grade-new-menu'));
-  assert.ok(css.includes('.grade-kpis'));
   assert.ok(css.includes('.grade-waitlist'));
-  assert.ok(css.includes('.grade-list-row'));
 });
 
-test('agenda: "+ Novo" com 5 opções, Lista e ações da API', async () => {
+test('agenda: "+ Agendar" com 5 opções e ações da API', async () => {
   const js = await readFile('public/dashboard-ui.js', 'utf8');
   for (const kind of ['appointment', 'block', 'personal', 'professional', 'vacation']) assert.ok(js.includes(`item('${kind}'`), `menu "+ Novo" sem ${kind}`);
-  assert.ok(js.includes('data-agenda-mode="list"'), 'sem segmento Lista');
+  for (const mode of ['week','day','month']) assert.ok(js.includes(`tab('${mode}'`), `sem aba ${mode}`);
   for (const action of ['agenda-event-save', 'agenda-appointment-save', 'agenda-event-reschedule', 'agenda-event-cancel', 'agenda-event-status', 'agenda-waitlist-save', 'agenda-waitlist-remove']) assert.ok(js.includes(action), `sem chamada ${action}`);
-  assert.ok(js.includes('data-grade-resize'), 'sem alça de redimensionar');
   assert.ok(js.includes('openRescheduleConfirm'), 'sem confirmação de reagendamento');
   const settings = await readFile('public/settings-ui.js', 'utf8');
   assert.ok(settings.includes('data-settings-tab="agenda"'), 'Configurações sem aba Agenda');

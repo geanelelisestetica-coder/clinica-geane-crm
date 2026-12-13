@@ -207,7 +207,7 @@ globalThis.GeaneDashboardUI={install(B){
    event.dataTransfer.effectAllowed='move';
   });
   section.addEventListener('dragover',event=>{
-   const slot=event.target.closest('[data-grade-slot-open]');
+   const slot=event.target.closest('[data-agenda-daycol]');
    if(!slot)return;
    event.preventDefault();
    event.dataTransfer.dropEffect='move';
@@ -218,12 +218,12 @@ globalThis.GeaneDashboardUI={install(B){
    if(slot)slot.classList.remove('grade-slot-drop');
   });
   section.addEventListener('drop',event=>{
-   const slot=event.target.closest('[data-grade-slot-open]');
+   const slot=event.target.closest('[data-agenda-daycol]');
    if(!slot)return;
    event.preventDefault();
    const id=event.dataTransfer.getData('text/plain');
    if(!id||!agendaRowsById[id])return;
-   openRescheduleConfirm(id,slot.dataset.gradeSlotOn,slot.dataset.gradeSlotTime);
+   if(slot.dataset.agendaDaycol!==agendaRowsById[id].on)openRescheduleConfirm(id,slot.dataset.agendaDaycol,agendaRowsById[id].time||'');
   });
   section.addEventListener('mousedown',event=>{
    const handle=event.target.closest('[data-grade-resize]');
@@ -272,35 +272,123 @@ globalThis.GeaneDashboardUI={install(B){
   return `<div class="routine-agenda-columns"><span>Horário</span><span>Paciente e atendimento</span><span>Situação</span></div><ul class="routine-agenda-list">${rows.map(row=>`<li><button type="button" class="routine-agenda-row" aria-label="${esc(row.time||'Sem horário')} · ${esc(row.patient)} · ${esc(row.title)} · ${esc(agendaStatus[row.status]||'A conferir')}" data-day-patient="${esc(row.personId)}" data-day-tab="appointments" data-appointment-id="${esc(row.id)}"><span>${esc(row.time||'Sem horário')}</span><span><strong>${esc(row.patient)}</strong><small>${esc(row.title)}</small></span><span class="routine-agenda-status routine-status" data-tone="${agendaTone[row.status]||'neutral'}">${esc(agendaStatus[row.status]||'A conferir')}</span></button></li>`).join('')}</ul>`;
  }
  function agendaFeedback(){return clinicalError?`<p class="day-empty" role="alert">${esc(clinicalError)}</p><button type="button" class="btn secondary" data-day-refresh>Tentar novamente</button>`:'<p class="day-empty" role="status">Consultando a agenda…</p>';}
- // Grade Clínica — agenda em grade de horários (09:00–18:00, blocos de
- // 30 min), como o protótipo: coluna de hoje em destaque, eventos com o
- // tom do status e "+ Agendar" nas horas livres. A visão Mês é uma grade
- // 7×6 com a contagem de itens por dia. Sem horário → faixa "Sem horário".
  let agendaRowsById={};
+ // Agenda no formato aprovado no compilado (Geane, 13/12/2026):
+ // cabeçalho enxuto, Semana em colunas seg–sex com cartões (nomes
+ // inteiros, status só pela cor), Dia em linha do tempo com a próxima
+ // ação de cada atendimento e Mês em grade. Sem KPIs nem grade de
+ // horários: o cartão é o atendimento, clicar abre o detalhe.
+ function agendaCardTone(row){
+  const G=globalThis.GeaneAgendaGrade;
+  if((row.kind||'appointment')!=='appointment')return '';
+  if(['cancelled','no_show','missed'].includes(row.status))return 'cancelled';
+  if(G&&G.visitTypeOf&&G.visitTypeOf(row)==='first')return 'new';
+  if(['confirmed','arrived','in_progress','completed','attended'].includes(row.status))return 'ok';
+  return 'wait';
+ }
+ function agendaHourLabel(row){
+  const G=globalThis.GeaneAgendaGrade;
+  if(row.allDay)return 'Dia todo';
+  if(!row.time)return 'Sem horário';
+  const start=row.time.replace(':','h');
+  const end=G&&G.agendaEventEnd?G.agendaEventEnd(row):null;
+  // Compilado: intervalo quando dura mais de 1h (10h00–12h00), só o
+  // início nos demais (09h00, 16h40).
+  return end&&(row.durationMinutes||60)>60?`${start}–${end.replace(':','h')}`:start;
+ }
  function paintAgenda(){
   if(!agendaOn)agendaOn=dayKey();
+  if(agendaMode==='list')agendaMode='week';
   const G=globalThis.GeaneAgendaGrade;
   const write=B.canWrite?.()!==false;
   const host=$('routine-agenda');
   host.dataset.mode=agendaMode;
-  const label=G?G.intervalLabel(agendaMode,agendaOn):agendaOn;
   agendaRowsById={};
   for(const row of clinical?.agenda||[])agendaRowsById[row.id]=row;
-  const kpi=clinical?agendaKpis():null;
-  // Cores por situação configuradas em Configurações → Agenda: aplicadas
-  // como variáveis CSS no cartão (o CSS usa var() com o padrão de cada tom).
-  const settingsColors=agendaSettings().statusColors||{};
-  for(const tone of ['scheduled','confirmed','arrived','inprogress','done','toconfirm','blocked','personal','professional','vacation']){const color=settingsColors[tone];if(color)host.style.setProperty('--tone-'+tone+'-bg',color);else host.style.removeProperty('--tone-'+tone+'-bg');}
-  const head=`<header class="routine-heading grade-agenda-head"><div><p class="eyebrow grade-agenda-eyebrow">EstetikHub · Grade Clínica</p><h1>Agenda</h1><p>Horários, intervalos e disponibilidade em um só calendário.</p></div><div class="grade-agenda-head-actions">${write?`<button type="button" class="btn primary grade-new-btn" data-agenda-new aria-haspopup="true" aria-expanded="${agendaMenu?'true':'false'}">${icon('plus')}<span>Novo</span>${icon('down')}</button>`:''}<button type="button" class="btn secondary" data-agenda-settings-link>${icon('settings')}Configurar agenda</button>${agendaMenu?agendaNewMenu():''}</div></header>`;
-  const kpis=kpi?`<div class="grade-kpis" role="group" aria-label="Indicadores do período"><div class="grade-kpi"><strong>${kpi.total}</strong><span>Atendimentos</span><small>${kpi.days===1?'no dia':`em ${kpi.days} dias`}</small></div><div class="grade-kpi"><strong>${kpi.confirmed}</strong><span>Confirmados</span></div><div class="grade-kpi"><strong>${kpi.toConfirm}</strong><span>A confirmar</span></div><div class="grade-kpi"><strong>${kpi.free}</strong><span>Horários livres</span><small>blocos de 30 min</small></div></div>`:'';
-  const controls=`<div class="routine-agenda-controls"><div class="routine-agenda-date"><button type="button" class="btn secondary grade-agenda-arrow" data-agenda-step="-1" aria-label="Período anterior">‹</button><strong class="grade-agenda-interval">${esc(label)}</strong><input type="date" id="routine-agenda-date" aria-label="Data da agenda" value="${esc(agendaOn)}"><button type="button" class="btn secondary grade-agenda-arrow" data-agenda-step="1" aria-label="Próximo período">›</button><button type="button" class="btn secondary" data-agenda-step="today">Hoje</button></div><div class="routine-segments" role="group" aria-label="Visualização da agenda"><button type="button" data-agenda-mode="day" aria-pressed="${agendaMode==='day'}">Dia</button><button type="button" data-agenda-mode="week" aria-pressed="${agendaMode==='week'}">Semana</button><button type="button" data-agenda-mode="month" aria-pressed="${agendaMode==='month'}">Mês</button><button type="button" data-agenda-mode="list" aria-pressed="${agendaMode==='list'}">Lista</button></div><button type="button" class="btn secondary" data-agenda-filters aria-expanded="${agendaFiltersOpen?'true':'false'}">${icon('search')}Filtros</button></div>${agendaFiltersOpen?agendaFiltersPanel():''}`;
+  const months=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  const weekdaysLong=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+  const dateOf=on=>new Date(on+'T12:00:00Z');
+  let title='Agenda',sub='';
+  if(agendaMode==='week'){
+   const first=G?G.weekFirstDay(agendaOn):agendaOn,last=G?G.changeDay(first,4):agendaOn;
+   const a=dateOf(first),b=dateOf(last);
+   sub=a.getUTCMonth()===b.getUTCMonth()?`Semana de ${a.getUTCDate()} a ${b.getUTCDate()} de ${months[b.getUTCMonth()]} de ${b.getUTCFullYear()}`:`Semana de ${a.getUTCDate()} de ${months[a.getUTCMonth()]} a ${b.getUTCDate()} de ${months[b.getUTCMonth()]} de ${b.getUTCFullYear()}`;
+  }else if(agendaMode==='day'){
+   const d=dateOf(agendaOn);
+   title=`${weekdaysLong[d.getUTCDay()]}, ${d.getUTCDate()} de ${months[d.getUTCMonth()]}`;
+   const rows=agendaVisibleRows().filter(row=>row.on===agendaOn&&row.kind==='appointment'&&!['cancelled','no_show','missed'].includes(row.status));
+   const toConfirm=rows.filter(row=>row.status==='scheduled').length;
+   sub=clinical?`${rows.length} ${rows.length===1?'atendimento':'atendimentos'}${toConfirm?` · ${toConfirm} aguardando confirmação`:''}`:'';
+  }else{
+   const d=dateOf(agendaOn);
+   sub=`${months[d.getUTCMonth()]} de ${d.getUTCFullYear()}`;
+  }
+  const tab=(mode,label)=>`<button type="button" class="ag-tab${agendaMode===mode?' on':''}" data-agenda-mode="${mode}" aria-pressed="${agendaMode===mode}">${label}</button>`;
+  const head=`<header class="ag-head"><div class="ag-head-text"><h1>${esc(title)}</h1>${sub?`<p>${esc(sub)}</p>`:''}</div><div class="ag-head-actions"><div class="ag-tabs" role="group" aria-label="Visualização da agenda">${tab('week','Semana')}${tab('day','Dia')}${tab('month','Mês')}</div>${write?`<button type="button" class="btn ag-new-btn" data-agenda-new aria-haspopup="true" aria-expanded="${agendaMenu?'true':'false'}">+ Agendar</button>`:''}${agendaMenu?agendaNewMenu():''}</div></header>`;
+  const nav=`<div class="ag-nav"><button type="button" class="ag-nav-btn" data-agenda-step="-1" aria-label="Período anterior">‹</button><button type="button" class="ag-nav-btn" data-agenda-step="today">Hoje</button><button type="button" class="ag-nav-btn" data-agenda-step="1" aria-label="Próximo período">›</button><input type="date" id="routine-agenda-date" class="ag-nav-date" aria-label="Data da agenda" value="${esc(agendaOn)}"><span class="ag-nav-spacer"></span><button type="button" class="ag-nav-btn" data-agenda-filters aria-expanded="${agendaFiltersOpen?'true':'false'}">${icon('search')}Filtros</button><button type="button" class="ag-nav-btn" data-agenda-settings-link>${icon('settings')}Configurar agenda</button></div>${agendaFiltersOpen?agendaFiltersPanel():''}`;
   let body='';
   if(!clinical)body=agendaFeedback();
   else if(agendaMode==='month')body=monthGrid();
-  else if(agendaMode==='list')body=listView();
-  else body=timeGrid();
-  host.innerHTML=head+kpis+`<section class="grade-agenda-card" aria-label="Grade da agenda">${controls}${body}</section>${write?`<div class="grade-fab-wrap"><button type="button" class="grade-fab" data-agenda-new aria-haspopup="true" aria-expanded="${agendaMenu?'true':'false'}" aria-label="Novo na agenda">${icon('plus')}</button>${agendaMenu?agendaNewMenu():''}</div>`:''}${clinical?agendaWaitlist():''}<div class="grade-slot-modal hidden" id="grade-slot-modal" role="dialog" aria-modal="true" aria-labelledby="grade-slot-title"></div>`;
+  else if(agendaMode==='day')body=agendaDayTimeline();
+  else body=agendaWeekColumns();
+  host.innerHTML=head+nav+`<section class="ag-body" aria-label="Agenda">${body}</section>${clinical?agendaWaitlist():''}<div class="grade-slot-modal hidden" id="grade-slot-modal" role="dialog" aria-modal="true" aria-labelledby="grade-slot-title"></div>`;
  }
+ function agendaWeekColumns(){
+  const G=globalThis.GeaneAgendaGrade;
+  const settings=agendaSettings();
+  const first=G?G.weekFirstDay(agendaOn):agendaOn;
+  const allDays=Array.from({length:7},(_,index)=>G?G.changeDay(first,index):first);
+  const rows=agendaExpandDays(agendaVisibleRows(),allDays);
+  // Colunas seg–sex como no compilado; sábado/domingo só aparecem se
+  // tiverem atendimento ou forem dias de trabalho configurados.
+  const days=allDays.filter(on=>{
+   const dow=new Date(on+'T12:00:00Z').getUTCDay();
+   return settings.workingDays.includes(dow)||rows.some(row=>row.on===on);
+  });
+  const today=dayKey();
+  const weekdays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  const cols=days.map(on=>{
+   const date=new Date(on+'T12:00:00Z');
+   const dayRows=rows.filter(row=>row.on===on).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+   const holiday=settings.holidays.includes(on);
+   const cards=dayRows.map(row=>{
+    const tone=agendaCardTone(row);
+    const statusLabel=row.kind==='appointment'?(agendaStatus[row.status]||'A conferir'):(G?G.eventToneLabel(row):'');
+    const extra=(row.procedures||[]).length>1?` +${(row.procedures||[]).length-1}`:'';
+    return `<button type="button" class="ag-appt ${tone}" draggable="true" data-grade-slot="${esc(row.id)}" data-grade-event-id="${esc(row.id)}" aria-label="${esc(row.time||'Sem horário')} · ${esc(row.patient||row.title)} · ${esc(row.title)} · ${esc(statusLabel)}"><span class="ag-hour">${esc(agendaHourLabel(row))}</span><b>${esc(row.patient||row.title)}</b><span class="ag-sub">${esc(row.patient?row.title:statusLabel)}${extra}</span></button>`;
+   }).join('');
+   const empty=dayRows.length?'':`<div class="ag-free">${holiday?'Feriado — sem atendimentos.':'Dia livre — bom para gravar conteúdo e organizar a clínica.'}</div>`;
+   return `<div class="ag-daycol${on===today?' today':''}" data-agenda-daycol="${on}"><div class="ag-dh"><span>${weekdays[date.getUTCDay()]} · ${date.getUTCDate()}${on===today?' · hoje':''}${holiday?' · feriado':''}</span><span>${dayRows.length}</span></div>${cards}${empty}</div>`;
+  }).join('');
+  return `<div class="ag-week" data-cols="${days.length}">${cols}</div><footer class="ag-legend"><span><i class="ag-i-ok"></i>Confirmado</span><span><i class="ag-i-wait"></i>Aguardando confirmação</span><span><i class="ag-i-new"></i>Primeira vez</span><span>A cor do cartão já informa o status — sem texto repetido.</span></footer>`;
+ }
+ function agendaDayTimeline(){
+  const G=globalThis.GeaneAgendaGrade;
+  const rows=agendaExpandDays(agendaVisibleRows(),[agendaOn]).filter(row=>row.on===agendaOn).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+  if(!rows.length)return '<div class="ag-free ag-free-day">Dia livre — bom para gravar conteúdo e organizar a clínica.</div>';
+  const sealOf=row=>{
+   if((row.kind||'appointment')!=='appointment')return {label:G?G.eventToneLabel(row):'',color:'neutral'};
+   if(row.status==='scheduled')return {label:'Confirmar',color:'wait'};
+   if(G&&G.visitTypeOf&&G.visitTypeOf(row)==='first'&&!['cancelled','no_show','missed'].includes(row.status))return {label:'Primeira vez',color:'new'};
+   if(['confirmed','arrived','in_progress'].includes(row.status))return {label:agendaStatus[row.status],color:'ok'};
+   return {label:agendaStatus[row.status]||'A conferir',color:'neutral'};
+  };
+  const items=rows.map(row=>{
+   const tone=agendaCardTone(row);
+   const seal=sealOf(row);
+   const patient=(clinical?.patients||[]).find(p=>p.id===row.personId);
+   const phone=patient?.phone||'';
+   const needsWhats=row.kind==='appointment'&&(row.status==='scheduled'||(G&&G.visitTypeOf&&G.visitTypeOf(row)==='first'))&&!['cancelled','no_show','missed','completed','attended'].includes(row.status);
+   const whats=needsWhats&&phone&&G&&G.whatsappLink?G.whatsappLink(phone,`Olá, ${row.patient}! Confirmando seu atendimento de hoje${row.time?` às ${row.time}`:''} — ${row.title}.`):null;
+   const action=whats?`<a class="btn btn-wa ag-act" href="${esc(whats)}" target="_blank" rel="noopener">WhatsApp</a>`:(row.personId?`<button type="button" class="btn secondary ag-act" data-day-patient="${esc(row.personId)}" data-day-tab="visao-geral" data-appointment-id="${esc(row.id)}">Abrir ficha</button>`:'');
+   const duration=row.durationMinutes?` · ${row.durationMinutes} min`:'';
+   const visitLabel=G&&G.visitTypeLabel&&row.kind==='appointment'&&G.visitTypeOf(row)!=='patient'?G.visitTypeLabel(row).toLowerCase():'';
+   const visit=visitLabel&&!String(row.title||'').toLowerCase().includes(visitLabel)?` · ${visitLabel}`:'';
+   return `<div class="ag-tl"><div class="ag-tl-hour">${esc(row.allDay?'Dia todo':agendaHourLabel(row))}</div><div class="ag-appt ag-tl-card ${tone}"><button type="button" class="ag-who" data-grade-slot="${esc(row.id)}" aria-label="Abrir detalhe de ${esc(row.patient||row.title)}"><b>${esc(row.patient||row.title)}</b><span class="ag-sub">${esc(row.patient?row.title:seal.label)}${visit}${duration}</span></button><span class="ag-seal"><span class="ag-dot ag-i-${seal.color}"></span>${esc(seal.label)}</span>${action}</div></div>`;
+  }).join('');
+  return `<div class="ag-timeline">${items}</div>`;
+ }
+
  function agendaNewMenu(){
   const on=agendaMenu?.on||agendaOn,time=agendaMenu?.time||'';
   const item=(kind,label,icn)=>`<button type="button" role="menuitem" class="grade-new-item" data-agenda-new-kind="${kind}" data-agenda-new-on="${esc(on)}" data-agenda-new-time="${esc(time)}">${icon(icn)}<span>${label}</span></button>`;
@@ -326,38 +414,6 @@ globalThis.GeaneDashboardUI={install(B){
  function agendaWaitlist(){
   const list=clinical?.waitlist||[];
   return `<section class="grade-waitlist" aria-label="Lista de espera"><header><h3>Lista de espera</h3><button type="button" class="btn secondary" data-agenda-waitlist-add>${icon('plus')}Adicionar</button></header>${list.length?`<ul>${list.map(item=>`<li><div><strong>${esc(item.patient)}</strong><span>${esc(item.procedure||'Procedimento a combinar')}${item.preferredTime?` · prefere ${esc(item.preferredTime)}`:''}${item.preferredOn?` · ${esc(item.preferredOn)}`:''}</span></div><div class="grade-waitlist-actions"><button type="button" class="btn secondary" data-agenda-waitlist-book="${esc(item.id)}">Agendar</button><button type="button" class="rel-link" data-agenda-waitlist-remove="${esc(item.id)}" aria-label="Remover ${esc(item.patient)} da lista de espera">Remover</button></div></li>`).join('')}</ul>`:'<p class="day-empty">Nenhuma paciente na lista de espera.</p>'}</section>`;
- }
- function timeGrid(){
-  const G=globalThis.GeaneAgendaGrade;
-  const first=agendaMode==='week'?(G?G.weekFirstDay(agendaOn):agendaOn):agendaOn;
-  const days=agendaMode==='week'?Array.from({length:7},(_,index)=>G?G.changeDay(first,index):first):[agendaOn];
-  const rows=agendaExpandDays(agendaVisibleRows(),days);
-  const today=dayKey();
-  const weekdays=['dom','seg','ter','qua','qui','sex','sáb'];
-  const settings=agendaSettings();
-  const headCells=days.map(on=>{const date=new Date(on+'T12:00:00Z'),isToday=on===today;const allDay=rows.filter(row=>row.on===on&&row.allDay);const holiday=settings.holidays.includes(on);return `<div class="grade-day-head${isToday?' grade-today-col':''}"><span class="grade-day-num">${date.getUTCDate()}</span><span class="grade-day-initial">${weekdays[date.getUTCDay()][0]}</span><span class="grade-day-week">${weekdays[date.getUTCDay()]}</span>${isToday?'<span class="grade-today-seal">Hoje</span>':''}${holiday?'<span class="grade-holiday-seal">Feriado</span>':''}${allDay.map(row=>`<button type="button" class="grade-allday-chip" data-grade-tone="${G.eventTone(row)}" data-grade-slot="${esc(row.id)}">${icon('calendar')}<span>${esc(row.title)}</span>${row.endOn&&row.endOn!==on?`<span>até ${esc(row.endOn)}</span>`:''}</button>`).join('')}</div>`;}).join('');
-  const hourLabels=Array.from({length:9},(_,index)=>{const hour=9+index;return `<span class="grade-hour-label" data-hour="${hour}">${String(hour).padStart(2,'0')}:00</span>`;}).join('')+`<span class="grade-hour-label grade-hour-end" data-hour="18">18:00</span>`;
-  const slotTime=index=>{const minutes=540+index*30;return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');};
-  const cols=days.map(on=>{
-   const dayRows=rows.filter(row=>row.on===on);
-   const isToday=on===today;
-   const workingDay=settings.workingDays.includes(new Date(on+'T12:00:00Z').getUTCDay())&&!settings.holidays.includes(on);
-   const timed=dayRows.filter(row=>!row.allDay&&G&&G.slotIndex(row.time)!==null);
-   const slots=Array.from({length:18},(_,index)=>`<button type="button" class="grade-slot-open${workingDay?'':' grade-slot-off'}" data-grade-row="${index+1}" data-grade-slot-on="${on}" data-grade-slot-time="${slotTime(index)}" aria-label="Novo às ${slotTime(index)}"><span aria-hidden="true">+</span></button>`).join('');
-   const events=timed.map(row=>{
-    const start=G.slotIndex(row.time),span=G.eventSlotSpan(row),tone=G.eventTone(row);
-    const end=G.agendaEventEnd?G.agendaEventEnd(row):null;
-    const visit=G.visitTypeLabel?G.visitTypeLabel(row):'';
-    const statusLabel=row.kind==='appointment'?(agendaStatus[row.status]||'A conferir'):G.eventToneLabel(row);
-    const extra=(row.procedures||[]).length>1?` +${(row.procedures||[]).length-1}`:'';
-    const lock=(row.kind==='block'||row.kind==='vacation')?icon('shield'):'';
-    return `<button type="button" class="grade-event${span<=1?' grade-event-compact':''}${['cancelled','no_show','missed'].includes(row.status)?' grade-event-cancelled':''}" draggable="true" data-grade-tone="${tone}" data-grade-kind="${esc(row.kind||'appointment')}" data-grade-visit="${esc(G.visitTypeOf?G.visitTypeOf(row)||'':'')}" data-grade-row="${start+1}" data-grade-span="${span}" data-grade-slot="${esc(row.id)}" data-grade-event-id="${esc(row.id)}" aria-label="${esc(row.time||'Sem horário')} · ${esc(row.patient||row.title)} · ${esc(row.title)} · ${esc(statusLabel)}"><span class="grade-event-line"><strong>${esc(row.time||'')}</strong>${end?`<span class="grade-event-end">– ${esc(end)}</span>`:''}<span>${esc(row.patient||row.title)}</span></span><span class="grade-event-line grade-event-sub"><span>${esc(row.title)}${extra}</span><span>${lock}</span></span>${visit&&span>=3?`<span class="grade-event-visit">${esc(visit)}</span>`:''}<span class="grade-event-resize" data-grade-resize="${esc(row.id)}" title="Arrastar para mudar a duração" aria-hidden="true"></span></button>`;
-   }).join('');
-   return `<div class="grade-day-col${isToday?' grade-today-col':''}">${slots}${events}</div>`;
-  }).join('');
-  const untimedRows=days.flatMap(on=>rows.filter(row=>row.on===on&&!row.allDay&&(!G||G.slotIndex(row.time)===null)));
-  const untimed=untimedRows.length?`<section class="grade-untimed"><h3>Sem horário</h3><ul>${untimedRows.map(row=>`<li><button type="button" class="grade-untimed-row" data-grade-slot="${esc(row.id)}"><strong>${esc(row.patient||row.title)}</strong><span>${esc(row.title)}</span></button></li>`).join('')}</ul></section>`:'';
-  return `<div class="grade-grid-scroll"><div class="grade-grid" data-grade-days="${days.length}"><div class="grade-grid-head"><span class="grade-grid-corner">Horário</span>${headCells}</div><div class="grade-grid-body"><div class="grade-time-gutter">${hourLabels}</div>${cols}</div></div></div><footer class="grade-agenda-legend"><span class="grade-legend-pill" data-grade-tone="confirmed">Confirmado</span><span class="grade-legend-pill" data-grade-tone="scheduled">Agendado</span><span class="grade-legend-pill" data-grade-tone="toconfirm">A confirmar</span><span class="grade-legend-pill" data-grade-tone="arrived">Paciente chegou</span><span class="grade-legend-pill" data-grade-tone="inprogress">Em atendimento</span><span class="grade-legend-pill" data-grade-tone="done">Concluído</span><span class="grade-legend-pill" data-grade-tone="personal">Pessoal</span><span class="grade-legend-pill" data-grade-tone="professional">Profissional</span><span class="grade-legend-pill" data-grade-tone="vacation">Férias / Ausência</span><span class="grade-legend-pill" data-grade-tone="blocked">Bloqueado</span></footer>${untimed}`;
  }
  function monthGrid(){
   const G=globalThis.GeaneAgendaGrade;
