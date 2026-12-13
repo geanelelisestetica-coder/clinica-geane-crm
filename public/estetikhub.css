@@ -1195,3 +1195,126 @@ body:not(.luxury-dark) .ficha-actions-list li strong{flex:1;min-width:0;font-siz
 body:not(.luxury-dark) .ficha-actions-list li span{white-space:nowrap}
 body:not(.luxury-dark) .ficha-actions-list li .rel-link{flex:none;min-height:28px;padding:4px 10px;border:1px solid #E2D2BC;border-radius:999px;background:#FFFDF9;font-size:11.5px;font-weight:700;color:#8A6420}
 body:not(.luxury-dark) .ficha-actions-list li .rel-link:hover{background:#F7EFDD}
+
+/* ---- Casca no formato do compilado aprovado (13/12/2026): barra
+   superior marrom com navegação em pílulas, sem menu lateral. ---- */
+@media(min-width:901px){
+ body:not(.luxury-dark) .sidebar{position:fixed;inset:0 0 auto 0;width:100%;height:58px;z-index:60;display:flex;align-items:center;gap:18px;padding:0 22px;background:var(--brown);border-right:0;overflow:visible}
+ body:not(.luxury-dark) .sidebar .brand{display:flex;align-items:center;gap:9px;padding:0;min-height:0;flex:none}
+ body:not(.luxury-dark) .sidebar .brand-flower{width:26px;height:26px}
+ body:not(.luxury-dark) .sidebar .brand-name{color:#F9F6F2;font-size:16px;font-weight:800;letter-spacing:-.2px}
+ body:not(.luxury-dark) .sidebar .brand-hub{color:var(--gold)}
+ body:not(.luxury-dark) .sidebar .brand-slogan{display:none}
+ body:not(.luxury-dark) .sidebar nav{display:flex;align-items:center;gap:4px;margin:0;flex:1;min-width:0}
+ body:not(.luxury-dark) .sidebar .nav-primary{display:flex;align-items:center;gap:4px}
+ body:not(.luxury-dark) .sidebar .nav-utilities{display:flex;align-items:center;gap:4px;margin-left:auto;border:0;padding:0}
+ body:not(.luxury-dark) .sidebar .nav-item{width:auto;min-height:36px;padding:7px 14px;border-radius:999px;color:#E9DDD1;font-size:13px;font-weight:600;white-space:nowrap}
+ body:not(.luxury-dark) .sidebar .nav-item svg{display:none}
+ body:not(.luxury-dark) .sidebar .nav-item:hover{background:rgba(249,246,242,.14);color:#F9F6F2}
+ body:not(.luxury-dark) .sidebar .nav-item.active{background:var(--gold);color:var(--brown);font-weight:800}
+ body:not(.luxury-dark) .sidebar .nav-item.active svg{color:var(--brown)}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="dashboard"]{order:1}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="agenda"]{order:2}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-patients"]{order:3}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-week"]{order:4}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-clubs"]{order:5}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="gestao"]{order:6}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="avisos"]{order:7}
+ body:not(.luxury-dark) .nav-legend,body:not(.luxury-dark) .workspace-signature{display:none}
+ body:not(.luxury-dark) .workspace-main{margin-left:0;width:100%;padding-top:58px}
+ body:not(.luxury-dark) .topbar{top:58px;background:transparent;border-bottom:0;height:52px;min-height:52px;padding:6px 28px 0}
+ body:not(.luxury-dark) .topbar .topbar-brand,body:not(.luxury-dark) .topbar .crumb-sep{display:none}
+ body:not(.luxury-dark) .topbar #breadcrumb{color:#8A7A68;font-weight:700;font-size:12.5px}
+ dialog#relationship-dialog{inset:58px 0 0 0}
+ body:not(.luxury-dark) .main{max-width:1280px;margin:0 auto;padding:10px 28px 28px}
+}
+@media(min-width:901px){
+ body.dense-workspace:not(.luxury-dark) .sidebar{flex-direction:row;align-items:center}
+ body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked{flex-direction:row;align-items:center;text-align:left;gap:9px;padding:0;margin:0}
+ body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked>img.brand-flower{width:26px;height:26px}
+ body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked .brand-name{color:#F9F6F2;font-size:16px}
+ body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked .brand-slogan{display:none}
+ body.dense-workspace:not(.luxury-dark) .sidebar nav{flex-direction:row;align-items:center;margin:0}
+ body.dense-workspace:not(.luxury-dark) .sidebar .nav-primary{display:flex;flex-direction:row;align-items:center;gap:4px}
+ body.dense-workspace:not(.luxury-dark) .sidebar .nav-utilities{display:flex;flex-direction:row;align-items:center;gap:4px;margin:0 0 0 auto;border:0;padding:0}
+ body.dense-workspace:not(.luxury-dark) .sidebar .nav-item{width:auto;justify-content:center}
+}
+@media(min-width:901px){
+ body.dense-workspace:not(.luxury-dark) .sidebar .nav-item::before{display:none}
+ body:not(.luxury-dark) .topbar #alerts-bell{background:#EFE3D2;color:var(--brown)}
+ body:not(.luxury-dark) .topbar #theme-toggle{background:#EFE3D2;color:var(--brown);border-color:transparent}
+ body:not(.luxury-dark) .topbar .connection{color:#8A7A68}
+}
+/* Sem faixa de segmento no cabeçalho: compilado tem cabeçalho limpo. */
+body:not(.luxury-dark) .page-heading{border-top:0;padding-top:0}
+body:not(.luxury-dark) .eh-home-head{border-bottom:0;padding-bottom:0}
+body:not(.luxury-dark) dialog#relationship-dialog[open] .rel-detail-heading.ficha-head{border-top:0}
+
+/* ---- Auditoria compilado × produção (13/12/2026): Início/Pacientes/Ficha ---- */
+body.dense-workspace:not(.luxury-dark) .eh-agenda-row{background:#FFFDF9}
+body.dense-workspace:not(.luxury-dark) .eh-agenda-row[data-tone="success"]{background:#FFFDF9;border-left:5px solid #2E7D5B}
+body.dense-workspace:not(.luxury-dark) .eh-agenda-row[data-tone="warning"]{background:#FFFDF9;border-left:5px solid #C9932B}
+body.dense-workspace:not(.luxury-dark) .eh-agenda-row[data-tone="neutral"]{background:#FFFDF9;border-left:5px solid #8F8883}
+body.dense-workspace:not(.luxury-dark) #home-title{font-size:20px;font-weight:800}
+body.dense-workspace:not(.luxury-dark) .rel-patient-list{grid-template-columns:minmax(0,1fr);gap:9px}
+body.dense-workspace:not(.luxury-dark) .rel-patient-card{box-shadow:0 3px 10px rgba(81,70,60,.05);border:1px solid #E9DDD1;border-radius:13px;padding:11px 15px;background:#FFFDF9}
+body.dense-workspace:not(.luxury-dark) .rel-crm-stage,body.dense-workspace:not(.luxury-dark) .rel-patient-type{background:#E9DDD1;color:#51463C;border-radius:999px;font-size:11.5px;font-weight:800;padding:4px 10px}
+body.dense-workspace:not(.luxury-dark) .routine-patient-row>.btn,body.dense-workspace:not(.luxury-dark) .rel-patient-card .btn{min-height:34px;padding:7px 13px;font-size:12.5px;border-radius:9px;white-space:nowrap}
+body.dense-workspace:not(.luxury-dark) .btn.primary[data-rel-new-patient],body.dense-workspace:not(.luxury-dark) .ficha-actions .btn.primary{background:#B08D4F;border-color:#B08D4F;color:#fff}
+body.dense-workspace:not(.luxury-dark) .ficha-actions .ficha-whatsapp{background:#1FA855;border-color:#1FA855;color:#fff}
+body.dense-workspace:not(.luxury-dark) .ficha-avatar{background:#D4AF72;color:#51463C;border:0;width:56px;height:56px;font-size:19px;font-weight:800}
+body.dense-workspace:not(.luxury-dark) dialog#relationship-dialog .rel-detail-tabs{gap:6px;border-bottom:0;padding:10px 28px 0;flex-wrap:wrap}
+body.dense-workspace:not(.luxury-dark) dialog#relationship-dialog .rel-detail-tabs button{border:1.5px solid #E2D2BC;border-radius:999px;background:#FFFDF9;color:#8A7A68;font-size:12.5px;font-weight:700;padding:7px 14px;min-height:36px}
+body.dense-workspace:not(.luxury-dark) dialog#relationship-dialog .rel-detail-tabs button.active{background:#51463C;border-color:#51463C;color:#F9F6F2}
+body.dense-workspace:not(.luxury-dark) dialog#relationship-dialog .rel-detail-tabs button svg{display:none}
+body.dense-workspace:not(.luxury-dark) .ficha-card{background:#FFFDF9;border:1px solid #E9DDD1;border-radius:15px;box-shadow:0 4px 14px rgba(81,70,60,.06);padding:15px 17px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .page-heading{border-top:0;padding-top:0}
+body.dense-workspace:not(.luxury-dark) .sidebar .nav-item>i,body.dense-workspace:not(.luxury-dark) .sidebar .nav-item::before{display:none}
+body.dense-workspace[data-screen]:not(.luxury-dark) .btn.primary[data-rel-new-clinical-record],body.dense-workspace[data-screen]:not(.luxury-dark) .btn.primary[data-rel-new-patient]{background:#B08D4F;border-color:#B08D4F;color:#fff}
+@media(min-width:901px){body.dense-workspace:not(.luxury-dark) .sidebar .nav-item svg.ph-icon{display:none}}
+
+/* ---- Auditoria compilado × produção (13/12/2026): Relacionamento/Planos/Avisos/Gestão/Config/Login ---- */
+body.dense-workspace[data-screen]:not(.luxury-dark) .routine-context-nav button,body.dense-workspace[data-screen]:not(.luxury-dark) .settings-tabs button,body.dense-workspace[data-screen]:not(.luxury-dark) .finance-tabs button,body.dense-workspace[data-screen]:not(.luxury-dark) .routine-segments button{background:#FFFDF9;border:1.5px solid #E2D2BC;color:#8A7A68;border-radius:999px;font-size:12.5px;font-weight:700;padding:7px 14px;min-height:36px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .routine-context-nav button.active,body.dense-workspace[data-screen]:not(.luxury-dark) .settings-tabs button.active,body.dense-workspace[data-screen]:not(.luxury-dark) .finance-tabs button.selected,body.dense-workspace[data-screen]:not(.luxury-dark) .routine-segments button.active,body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) .gestao-tabs button[aria-pressed="true"]{background:#51463C;border-color:#51463C;color:#F9F6F2}
+body.dense-workspace[data-screen]:not(.luxury-dark) .relationship-section .btn.primary,body.dense-workspace[data-screen="settings"]:not(.luxury-dark) .settings-heading .btn.primary{background:#B08D4F;border-color:#B08D4F;color:#fff}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-wa-btn,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-action[data-rel-message]{background:#1FA855;border-color:#1FA855;color:#fff}
+body.dense-workspace[data-screen]:not(.luxury-dark) .page-footer{display:none}
+body.dense-workspace[data-screen="settings"]:not(.luxury-dark) .settings-heading{border-bottom:0;padding-bottom:0}
+body.dense-workspace[data-screen="settings"]:not(.luxury-dark) .settings-heading h1{font-size:20px;font-weight:800;color:#51463C}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-bday,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-club-card,body.dense-workspace[data-screen]:not(.luxury-dark) .avisos-group{background:#FFFDF9;border:1px solid #E9DDD1;border-radius:15px;box-shadow:0 4px 14px rgba(81,70,60,.06)}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-bday{border-radius:13px;padding:11px 15px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-bday.today{background:#FBF3E0;border:1.5px solid #D4AF72;box-shadow:none}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-bday-date{background:#EFE3D2;border-radius:11px;padding:7px 4px;width:52px;text-align:center}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-bday.today .rel-bday-date{background:#51463C;color:#F9F6F2}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-seal-gold{background:#D4AF72;color:#51463C;font-size:11.5px;font-weight:800;padding:5px 11px;border-radius:999px;border:0}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-bday-rule{background:#F7E8C8;border:0;border-radius:13px;padding:11px 14px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-plan-section{background:#FFFDF9;border:1px solid #E9DDD1;border-radius:15px;box-shadow:0 4px 14px rgba(81,70,60,.06);padding:15px 17px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-plan-section .rel-section-title h3{font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#A07C3F}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-plan-bigcount-n{font-size:34px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-plan-bigcount-t{font-size:14px;font-weight:700;color:#8A6420}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-plan-variant{background:transparent;border:0;border-top:1px solid #F1E7D7;border-radius:0;padding:12px 0}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-plan-variant-count{background:transparent;color:#8A6420;font-size:12px;font-weight:800;padding:0}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-crm-column{background:#EFE3D2;border:0;border-radius:14px;padding:11px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-lane-head h2{font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-count{background:#51463C;color:#F9F6F2;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-card{background:#FFFDF9;border-radius:12px;padding:11px 13px;box-shadow:0 3px 10px rgba(81,70,60,.05)}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-card .rel-name{font-size:13.5px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-badge{background:#E9DDD1;color:#51463C;border-radius:999px;font-size:11.5px;font-weight:800}
+body.dense-workspace[data-screen]:not(.luxury-dark) .avisos-item .btn{background:#51463C;border-color:#51463C;color:#F9F6F2;font-size:12.5px;padding:7px 13px;border-radius:9px;min-height:34px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .avisos-item strong,body.dense-workspace[data-screen]:not(.luxury-dark) .avisos-item small{font-size:13px;line-height:1.45;color:#51463C}
+body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) .finance-receivable-table-head{background:transparent;font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#A07C3F;border-bottom:2px solid #E9DDD1}
+body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) .finance-status{background:#E9DDD1;color:#51463C;border-radius:999px;font-size:11.5px;font-weight:800;padding:4px 10px}
+body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) .finance-row-actions .btn{background:#B08D4F;border-color:#B08D4F;color:#fff;font-size:12.5px;padding:7px 13px;border-radius:9px;min-height:34px;white-space:nowrap}
+body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) .finance-card,body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) .finance-metric{background:#FFFDF9;border:1px solid #E9DDD1;border-radius:15px;box-shadow:0 4px 14px rgba(81,70,60,.06);padding:15px 17px}
+body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) .finance-progress{background:#E9DDD1;height:9px}
+body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) .pricing-class-badge{font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px}
+body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) .pricing-review{background:#F7E8C8;border:0;border-radius:13px;padding:11px 14px}
+body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) .grade-screen-head h1{font-size:20px;font-weight:800}
+body.dense-workspace[data-screen="settings"]:not(.luxury-dark) .settings-catalog-card{background:#FFFDF9;border:1px solid #E9DDD1;border-radius:13px;box-shadow:0 3px 10px rgba(81,70,60,.05);padding:11px 15px}
+body.dense-workspace[data-screen="settings"]:not(.luxury-dark) .settings-badge{background:#E9DDD1;border-radius:999px;font-size:11.5px;font-weight:800;padding:4px 10px}
+body.dense-workspace:not(.luxury-dark) .login-screen{background:linear-gradient(160deg,#F9F3E8,#EFE3D2)}
+body.dense-workspace:not(.luxury-dark) .login-card{background:#FFFDF9;border:1px solid #E9DDD1;padding:32px 34px;box-shadow:0 18px 44px rgba(81,70,60,.16)}
+body.dense-workspace:not(.luxury-dark) .login-name{font-size:22px;font-weight:800;color:#51463C}
+body.dense-workspace:not(.luxury-dark) .login-submit{width:100%;padding:13px;font-size:14.5px;font-weight:700;border-radius:11px;background:#B08D4F;color:#fff}
+body.dense-workspace:not(.luxury-dark) .login-card input{font-size:13.5px;border:1.5px solid #DCC9AE;border-radius:11px;padding:10px 12px;background:#FFFDF9}
+body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) [data-fin-pay]{background:#B08D4F;border:1px solid #B08D4F;color:#fff;font-size:12.5px;font-weight:700;padding:7px 13px;border-radius:9px;min-height:34px;white-space:nowrap}
