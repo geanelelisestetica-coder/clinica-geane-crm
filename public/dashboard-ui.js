@@ -646,6 +646,25 @@ globalThis.GeaneDashboardUI={install(B){
  // de nascimento só entra quando o estado carregado a traz (birthDate);
  // sem esse campo, o grupo de aniversário fica vazio em vez de chutar.
  const addDays=(key,n)=>{const d=new Date(key+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+ // Dias úteis (decisão da Geane, 13/12/2026): mensagem só cai em dia
+ // útil. Confirmação de agenda e aniversário antecipam para o dia útil
+ // anterior (quem atende na segunda ou depois de feriado é confirmado
+ // na sexta); pós-procedimento empurra para o próximo dia útil. Dia
+ // útil = dia de funcionamento configurado na agenda, fora feriado
+ // nacional e feriado configurado na agenda.
+ const easterSunday=year=>{const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),month=Math.floor((h+l-7*m+114)/31),day=((h+l-7*m+114)%31)+1;return `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;};
+ const nationalHolidays=year=>{const easter=easterSunday(year);return new Set([`${year}-01-01`,`${year}-04-21`,`${year}-05-01`,`${year}-09-07`,`${year}-10-12`,`${year}-11-02`,`${year}-11-15`,`${year}-11-20`,`${year}-12-25`,addDays(easter,-48),addDays(easter,-47),addDays(easter,-2),addDays(easter,60)]);};
+ const holidayCache=new Map();
+ const isNationalHoliday=key=>{const year=Number(key.slice(0,4));if(!holidayCache.has(year))holidayCache.set(year,nationalHolidays(year));return holidayCache.get(year).has(key);};
+ function businessDayHelpers(){
+  const settings=agendaSettings();
+  const working=new Set(Array.isArray(settings.workingDays)&&settings.workingDays.length?settings.workingDays:[1,2,3,4,5]);
+  const configured=new Set((settings.holidays||[]).map(value=>String(value).slice(0,10)));
+  const isBusinessDay=key=>working.has(new Date(key+'T12:00:00Z').getUTCDay())&&!isNationalHoliday(key)&&!configured.has(key);
+  const shift=(key,step)=>{let cursor=key;for(let guard=0;guard<31&&!isBusinessDay(cursor);guard++)cursor=addDays(cursor,step);return cursor;};
+  return {isBusinessDay,prevBusinessDay:key=>shift(addDays(key,-1),-1),nextBusinessDay:key=>shift(key,1),sameOrPrevBusinessDay:key=>shift(key,-1)};
+ }
+ const weekdayLabel=value=>new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'America/Sao_Paulo'}).format(new Date(value+'T12:00:00Z'));
  const homeDateLabel=value=>{const text=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'America/Sao_Paulo'}).format(new Date(value+'T12:00:00Z'));return text.charAt(0).toUpperCase()+text.slice(1);};
  const shortDayLabel=value=>new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date(value+'T12:00:00Z'));
  function whatsappHref(phone,text){
@@ -661,6 +680,7 @@ globalThis.GeaneDashboardUI={install(B){
   return found?.label||found?.name||name||key||'Procedimento';
  }
  function buildReminders(today){
+  const biz=businessDayHelpers();
   const patients=(clinical?.patients||[]).filter(patient=>!patient.archived);
   const byId=new Map();
   for(const patient of patients){if(patient.id)byId.set(patient.id,patient);if(patient.person_id)byId.set(patient.person_id,patient);}
@@ -671,19 +691,32 @@ globalThis.GeaneDashboardUI={install(B){
   ];
   const seen=new Set();
   const push=(group,item)=>{const key=group.id+':'+item.dedupe;if(seen.has(key))return;seen.add(key);group.items.push(item);};
-  // Aniversário de hoje, da data de nascimento quando ela vem no estado.
+  // Sábado, domingo e feriado não pedem envio: o lembrete aparece no
+  // dia útil de envio correto (antes ou depois, conforme o grupo).
+  if(!biz.isBusinessDay(today))return groups;
+  // Aniversário da data de nascimento quando ela vem no estado. Se cair
+  // em fim de semana ou feriado, aparece no dia útil anterior para dar
+  // tempo de mandar (inclusive virando o ano, ex.: 01/01 → 31/12).
   for(const patient of patients){
    if(contactBlocked(patient))continue;
    const birth=patient.birthDate||patient.birth_date||patient.identity?.birthDate||patient.intake?.birthDate||'';
-   if(!/^\d{4}-\d{2}-\d{2}/.test(String(birth))||String(birth).slice(5,10)!==today.slice(5))continue;
-   push(groups[0],{dedupe:patient.id||patient.name,personId:patient.id||patient.person_id,name:patient.name,reason:'Aniversário hoje',
-    href:whatsappHref(patient.phone,`Olá, ${firstNameOf(patient.name)}! Feliz aniversário! Que seu novo ano venha com muita saúde — e, se quiser, agendamos um cuidado para celebrar.`)});
+   if(!/^\d{4}-\d{2}-\d{2}/.test(String(birth)))continue;
+   const monthDay=String(birth).slice(5,10),year=Number(today.slice(0,4));
+   const birthday=[year,year+1].map(candidate=>`${candidate}-${monthDay}`).find(candidate=>biz.sameOrPrevBusinessDay(candidate)===today);
+   if(!birthday)continue;
+   const anticipated=birthday!==today;
+   push(groups[0],{dedupe:patient.id||patient.name,personId:patient.id||patient.person_id,name:patient.name,
+    reason:anticipated?`Aniversário ${weekdayLabel(birthday)} (${shortDayLabel(birthday)}) — mandar hoje`:'Aniversário hoje',
+    href:whatsappHref(patient.phone,anticipated
+     ?`Olá, ${firstNameOf(patient.name)}! Passando adiantado para te desejar um feliz aniversário! Que seu novo ano venha com muita saúde — e, se quiser, agendamos um cuidado para celebrar.`
+     :`Olá, ${firstNameOf(patient.name)}! Feliz aniversário! Que seu novo ano venha com muita saúde — e, se quiser, agendamos um cuidado para celebrar.`)});
   }
-  // Pós-procedimento: tarefas de acompanhamento vencendo hoje (ou já
-  // vencidas) e, de forma defensiva, procedimentos feitos há 1 ou 7 dias
-  // sem tarefa correspondente.
+  // Pós-procedimento: tarefas de acompanhamento cujo dia de envio já
+  // chegou (vencimento em fim de semana/feriado empurra para o próximo
+  // dia útil; vencidas continuam aparecendo) e, de forma defensiva,
+  // procedimentos com D+1/D+7 caindo em dia de envio sem tarefa.
   for(const task of clinical?.tasks||[]){
-   if(task.status!=='pending'||task.can_message===false||!task.scheduled_on||task.scheduled_on>today)continue;
+   if(task.status!=='pending'||task.can_message===false||!task.scheduled_on||biz.nextBusinessDay(task.scheduled_on)>today)continue;
    const isPost=task.kind==='procedure'||['D1','D7'].includes(task.step_key)||/pós|pos-procedimento/i.test(task.purpose||task.display_name||task.reason||'');
    if(!isPost)continue;
    const patient=byId.get(task.person_id);
@@ -698,8 +731,11 @@ globalThis.GeaneDashboardUI={install(B){
    if(contactBlocked(patient))continue;
    for(const procedure of patient.procedures||[]){
     const on=String(procedure.performed_on||procedure.on||'').slice(0,10);
-    const offset=on===addDays(today,-1)?1:on===addDays(today,-7)?7:0;
-    if(!offset||['cancelled','cancelado','superseded','postponed','adiado'].includes(fold(procedure.status)))continue;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(on)||['cancelled','cancelado','superseded','postponed','adiado'].includes(fold(procedure.status)))continue;
+    // D+1/D+7 em fim de semana ou feriado manda no próximo dia útil,
+    // com dois dias de respiro se ela não abrir o sistema no dia.
+    const offset=[1,7].find(days=>{const due=addDays(on,days),send=biz.nextBusinessDay(due);return send<=today&&today<=addDays(due,3);})||0;
+    if(!offset)continue;
     const label=catalogLabelOf(procedure.procedure_key||procedure.kind,procedure.procedure_name||procedure.name);
     const reason=`D+${offset} · ${label}`;
     if(groups[1].items.some(item=>item.personId===(patient.id||patient.person_id)&&fold(item.reason).includes(fold(label))))continue;
@@ -707,17 +743,21 @@ globalThis.GeaneDashboardUI={install(B){
      href:whatsappHref(patient.phone,`Olá, ${firstNameOf(patient.name)}! Passando para saber como você está após ${label}. Qualquer dúvida ou desconforto, me chame por aqui.`)});
    }
   }
-  // Confirmação: atendimentos de hoje e amanhã ainda "a confirmar".
+  // Confirmação: no dia útil anterior ao atendimento ainda "a
+  // confirmar" — segunda e pós-feriado confirmam na sexta/dia útil
+  // anterior. Se o dia chegou e continua aberto, aparece hoje também.
   for(const row of clinical?.agenda||[]){
-   if(![today,addDays(today,1)].includes(row.on)||row.status!=='scheduled'||(row.kind&&row.kind!=='appointment'))continue;
+   if(!row.on||row.on<today||row.on>addDays(today,31)||row.status!=='scheduled'||(row.kind&&row.kind!=='appointment'))continue;
+   if(biz.prevBusinessDay(row.on)!==today&&row.on!==today)continue;
    const patient=byId.get(row.personId);
    if(patient&&contactBlocked(patient))continue;
    const name=row.patient||patient?.name;
    if(!name)continue;
-   const when=row.on===today?'hoje':'amanhã';
+   const when=row.on===today?'hoje':row.on===addDays(today,1)?'amanhã':`${weekdayLabel(row.on)} (${shortDayLabel(row.on)})`;
+   const whenText=row.on===today||row.on===addDays(today,1)?`de ${when} (${shortDayLabel(row.on)})`:`de ${weekdayLabel(row.on)}, ${shortDayLabel(row.on)}`;
    push(groups[2],{dedupe:(row.personId||name)+':'+row.on+':'+(row.time||''),personId:row.personId,name,
     reason:`Confirmar ${when}${row.time?' às '+row.time:''} · ${row.title||'Atendimento'}`,
-    href:whatsappHref(patient?.phone,`Olá, ${firstNameOf(name)}! Confirmando seu atendimento de ${when} (${shortDayLabel(row.on)})${row.time?' às '+row.time:''} — ${row.title||'atendimento'}. Pode confirmar por aqui?`)});
+    href:whatsappHref(patient?.phone,`Olá, ${firstNameOf(name)}! Confirmando seu atendimento ${whenText}${row.time?' às '+row.time:''} — ${row.title||'atendimento'}. Pode confirmar por aqui?`)});
   }
   for(const group of groups)group.items.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.reason.localeCompare(b.reason,'pt-BR'));
   return groups;
