@@ -1196,23 +1196,36 @@ body:not(.luxury-dark) .ficha-actions-list li span{white-space:nowrap}
 body:not(.luxury-dark) .ficha-actions-list li .rel-link{flex:none;min-height:28px;padding:4px 10px;border:1px solid #E2D2BC;border-radius:999px;background:#FFFDF9;font-size:11.5px;font-weight:700;color:#8A6420}
 body:not(.luxury-dark) .ficha-actions-list li .rel-link:hover{background:#F7EFDD}
 
-/* ---- Casca no formato do compilado aprovado (13/12/2026): barra
-   superior marrom com navegação em pílulas, sem menu lateral. ---- */
+/* ---- Casca com menu lateral (pedido da Geane, 13/12/2026): ela
+   testou a barra superior e prefere lateral. Identidade Terroso
+   Acolhedor: menu marrom #51463C, marca no topo, item ativo dourado,
+   utilidades (Configurações/Cópias) no rodapé do menu e faixa creme
+   enxuta no topo do conteúdo (busca, sino, tema, conexão, avatar).
+   No celular o menu é gaveta recolhível (hambúrguer), como já era. ---- */
 @media(min-width:901px){
- body:not(.luxury-dark) .sidebar{position:fixed;inset:0 0 auto 0;width:100%;height:58px;z-index:60;display:flex;align-items:center;gap:18px;padding:0 22px;background:var(--brown);border-right:0;overflow:visible}
- body:not(.luxury-dark) .sidebar .brand{display:flex;align-items:center;gap:9px;padding:0;min-height:0;flex:none}
- body:not(.luxury-dark) .sidebar .brand-flower{width:26px;height:26px}
- body:not(.luxury-dark) .sidebar .brand-name{color:#F9F6F2;font-size:16px;font-weight:800;letter-spacing:-.2px}
+ body:not(.luxury-dark){--sidebar:232px}
+ body:not(.luxury-dark) .sidebar{position:fixed;inset:0 auto 0 0;width:var(--sidebar);height:100dvh;z-index:60;display:flex;flex-direction:column;align-items:stretch;gap:0;padding:18px 14px 14px;background:var(--brown);border-right:0;overflow-y:auto;scrollbar-width:thin}
+ body.dense-workspace:not(.luxury-dark) .sidebar{flex-direction:column;align-items:stretch}
+ body:not(.luxury-dark) .sidebar .brand{display:flex;flex-direction:column;align-items:center;gap:5px;padding:2px 4px 14px;min-height:0;flex:none;text-align:center;border-bottom:1px solid rgba(212,175,114,.28);margin-bottom:14px}
+ body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked{flex-direction:column;align-items:center;text-align:center;gap:5px;padding:2px 4px 14px;margin:0 0 14px}
+ body:not(.luxury-dark) .sidebar .brand-flower,body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked>img.brand-flower{width:44px;height:auto}
+ body:not(.luxury-dark) .sidebar .brand-name,body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked .brand-name{color:#F9F6F2;font-size:17px;font-weight:800;letter-spacing:-.2px;line-height:1.15}
  body:not(.luxury-dark) .sidebar .brand-hub{color:var(--gold)}
- body:not(.luxury-dark) .sidebar .brand-slogan{display:none}
- body:not(.luxury-dark) .sidebar nav{display:flex;align-items:center;gap:4px;margin:0;flex:1;min-width:0}
- body:not(.luxury-dark) .sidebar .nav-primary{display:flex;align-items:center;gap:4px}
- body:not(.luxury-dark) .sidebar .nav-utilities{display:flex;align-items:center;gap:4px;margin-left:auto;border:0;padding:0}
- body:not(.luxury-dark) .sidebar .nav-item{width:auto;min-height:36px;padding:7px 14px;border-radius:999px;color:#E9DDD1;font-size:13px;font-weight:600;white-space:nowrap}
- body:not(.luxury-dark) .sidebar .nav-item svg{display:none}
- body:not(.luxury-dark) .sidebar .nav-item:hover{background:rgba(249,246,242,.14);color:#F9F6F2}
- body:not(.luxury-dark) .sidebar .nav-item.active{background:var(--gold);color:var(--brown);font-weight:800}
+ body:not(.luxury-dark) .sidebar .brand-slogan,body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked .brand-slogan{display:block;font-size:7px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap;color:#C8B7A6;margin-top:1px}
+ body:not(.luxury-dark) .sidebar nav{display:flex;flex-direction:column;align-items:stretch;gap:0;margin:0;flex:1;min-height:0}
+ body.dense-workspace:not(.luxury-dark) .sidebar nav{flex-direction:column;align-items:stretch;margin:0}
+ body:not(.luxury-dark) .sidebar .nav-primary{display:flex;flex-direction:column;align-items:stretch;gap:4px}
+ body.dense-workspace:not(.luxury-dark) .sidebar .nav-primary{display:flex;flex-direction:column;align-items:stretch;gap:4px}
+ body:not(.luxury-dark) .sidebar .nav-utilities{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin-top:auto;border-top:1px solid rgba(212,175,114,.28);padding-top:12px}
+ body.dense-workspace:not(.luxury-dark) .sidebar .nav-utilities{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:auto 0 0;border-top:1px solid rgba(212,175,114,.28);padding-top:12px}
+ body:not(.luxury-dark) .sidebar .nav-item{width:100%;min-height:40px;padding:9px 11px;border-radius:11px;color:#E9DDD1;font-size:13px;font-weight:600;white-space:normal;text-align:left;justify-content:flex-start;gap:10px}
+ body.dense-workspace:not(.luxury-dark) .sidebar .nav-item{width:100%;justify-content:flex-start}
+ body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-primary .nav-item svg,body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-utilities .nav-item svg{display:block!important;width:18px;height:18px;flex:none}
+ body:not(.luxury-dark) .sidebar .nav-item:hover{background:rgba(249,246,242,.13);color:#F9F6F2}
+ body:not(.luxury-dark) .sidebar .nav-item.active{background:var(--gold);color:var(--brown);font-weight:800;box-shadow:0 4px 12px rgba(0,0,0,.22)}
  body:not(.luxury-dark) .sidebar .nav-item.active svg{color:var(--brown)}
+ body:not(.luxury-dark) .sidebar .nav-count{background:rgba(249,246,242,.18);color:#F9F6F2}
+ body:not(.luxury-dark) .sidebar .nav-item.active .nav-count{background:rgba(81,70,60,.22);color:var(--brown)}
  body:not(.luxury-dark) .sidebar .nav-item[data-view="dashboard"]{order:1}
  body:not(.luxury-dark) .sidebar .nav-item[data-view="agenda"]{order:2}
  body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-patients"]{order:3}
@@ -1220,30 +1233,41 @@ body:not(.luxury-dark) .ficha-actions-list li .rel-link:hover{background:#F7EFDD
  body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-clubs"]{order:5}
  body:not(.luxury-dark) .sidebar .nav-item[data-view="gestao"]{order:6}
  body:not(.luxury-dark) .sidebar .nav-item[data-view="avisos"]{order:7}
- body:not(.luxury-dark) .nav-legend,body:not(.luxury-dark) .workspace-signature{display:none}
- body:not(.luxury-dark) .workspace-main{margin-left:0;width:100%;padding-top:58px}
- body:not(.luxury-dark) .topbar{top:58px;background:transparent;border-bottom:0;height:52px;min-height:52px;padding:6px 28px 0}
+ body:not(.luxury-dark) .nav-legend{display:none}
+ body:not(.luxury-dark) .workspace-signature{display:block;margin-top:14px;padding-top:12px;border-top:1px solid rgba(212,175,114,.28);color:#C8B7A6;font-size:11px;line-height:1.5;text-align:center}
+ body:not(.luxury-dark) .workspace-signature strong{display:block;color:#F9F6F2;font-size:12.5px}
+ body:not(.luxury-dark) .workspace-main{margin-left:var(--sidebar);width:calc(100% - var(--sidebar));padding-top:0}
+ body:not(.luxury-dark) .topbar{position:sticky;top:0;z-index:40;background:#F9F3E8;border-bottom:1px solid #EFE3D2;height:52px;min-height:52px;padding:6px 28px}
  body:not(.luxury-dark) .topbar .topbar-brand,body:not(.luxury-dark) .topbar .crumb-sep{display:none}
  body:not(.luxury-dark) .topbar #breadcrumb{color:#8A7A68;font-weight:700;font-size:12.5px}
- dialog#relationship-dialog{inset:58px 0 0 0}
- body:not(.luxury-dark) .main{max-width:1280px;margin:0 auto;padding:10px 28px 28px}
-}
-@media(min-width:901px){
- body.dense-workspace:not(.luxury-dark) .sidebar{flex-direction:row;align-items:center}
- body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked{flex-direction:row;align-items:center;text-align:left;gap:9px;padding:0;margin:0}
- body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked>img.brand-flower{width:26px;height:26px}
- body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked .brand-name{color:#F9F6F2;font-size:16px}
- body.dense-workspace:not(.luxury-dark) .sidebar .brand-stacked .brand-slogan{display:none}
- body.dense-workspace:not(.luxury-dark) .sidebar nav{flex-direction:row;align-items:center;margin:0}
- body.dense-workspace:not(.luxury-dark) .sidebar .nav-primary{display:flex;flex-direction:row;align-items:center;gap:4px}
- body.dense-workspace:not(.luxury-dark) .sidebar .nav-utilities{display:flex;flex-direction:row;align-items:center;gap:4px;margin:0 0 0 auto;border:0;padding:0}
- body.dense-workspace:not(.luxury-dark) .sidebar .nav-item{width:auto;justify-content:center}
-}
-@media(min-width:901px){
- body.dense-workspace:not(.luxury-dark) .sidebar .nav-item::before{display:none}
- body:not(.luxury-dark) .topbar #alerts-bell{background:#EFE3D2;color:var(--brown)}
- body:not(.luxury-dark) .topbar #theme-toggle{background:#EFE3D2;color:var(--brown);border-color:transparent}
+ dialog#relationship-dialog{inset:0 0 0 var(--sidebar)}
+ body:not(.luxury-dark) .main{max-width:1280px;margin:0 auto;padding:14px 28px 28px}
+ body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-item::before,body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-item::after{content:none;display:none}
+ body:not(.luxury-dark) .topbar #alerts-bell,body:not(.luxury-dark) .topbar #theme-toggle{background:#EFE3D2;color:var(--brown);border-color:transparent;box-shadow:none}
+ body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-item.active{background:var(--gold);color:var(--brown);font-weight:800;box-shadow:0 4px 12px rgba(0,0,0,.22)}
+ body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-item.active svg{color:var(--brown)}
  body:not(.luxury-dark) .topbar .connection{color:#8A7A68}
+}
+@media(max-width:900px){
+ body:not(.luxury-dark) .sidebar{background:var(--brown);border-right:0}
+ body:not(.luxury-dark) .sidebar .brand-name,body:not(.luxury-dark) .sidebar .brand-stacked .brand-name{color:#F9F6F2}
+ body:not(.luxury-dark) .sidebar .brand-slogan,body:not(.luxury-dark) .sidebar .brand-stacked .brand-slogan{color:#C8B7A6}
+ body:not(.luxury-dark) .sidebar .nav-primary{display:flex;flex-direction:column;gap:4px}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="dashboard"]{order:1}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="agenda"]{order:2}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-patients"]{order:3}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-week"]{order:4}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="relationship-clubs"]{order:5}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="gestao"]{order:6}
+ body:not(.luxury-dark) .sidebar .nav-item[data-view="avisos"]{order:7}
+ body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-item::before,body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-item::after{content:none;display:none}
+ body:not(.luxury-dark) .sidebar .nav-item{color:#E9DDD1;border-radius:11px}
+ body:not(.luxury-dark) .sidebar .nav-item:hover{background:rgba(249,246,242,.13);color:#F9F6F2}
+ body:not(.luxury-dark) .sidebar .nav-item.active{background:var(--gold);color:var(--brown);font-weight:800}
+ body:not(.luxury-dark) .sidebar .nav-item.active svg{color:var(--brown)}
+ body:not(.luxury-dark) .nav-legend{display:none}
+ body:not(.luxury-dark) .workspace-signature{color:#C8B7A6;font-size:11px;text-align:center;margin-top:14px}
+ body:not(.luxury-dark) .workspace-signature strong{display:block;color:#F9F6F2}
 }
 /* Sem faixa de segmento no cabeçalho: compilado tem cabeçalho limpo. */
 body:not(.luxury-dark) .page-heading{border-top:0;padding-top:0}
