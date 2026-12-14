@@ -584,7 +584,99 @@ function validateImageAuthorization(data){
  if(data.status!==undefined&&data.status!==null&&!['draft','pending','active','refused','expired','revoked'].includes(data.status))fail('Confira a situação da autorização de imagem.');
  if(data.signedBy!==undefined&&data.signedBy!==null&&!required(data.signedBy,240))fail('Confira quem assinou a autorização de imagem.');
  if(data.audit!==undefined&&!Array.isArray(data.audit))fail('Confira a auditoria da autorização de imagem.');
- return {purposes,version:data.version||1,signedOn:data.signedOn||null,expiresOn:data.expiresOn||null,documentId:data.documentId||null,revokedOn:data.revokedOn||null,revokedReason:data.revokedReason||'',notes:data.notes||'',status:data.status||'pending',signedBy:data.signedBy||'',audit:data.audit||[]};
+ return {purposes,version:data.version||1,...(data.term?{term:String(data.term)}:{}),signedOn:data.signedOn||null,expiresOn:data.expiresOn||null,documentId:data.documentId||null,revokedOn:data.revokedOn||null,revokedReason:data.revokedReason||'',notes:data.notes||'',status:data.status||'pending',signedBy:data.signedBy||'',audit:data.audit||[]};
+}
+
+
+// Termo de uso de imagem como DOCUMENTO (Geane, 14/12/2026): a autorização
+// não é só uma caixinha no registro — nasce do modelo, com os destinos
+// assinalados no próprio texto (destino não assinalado = não autorizado),
+// prazo assinalado e assinatura da paciente. O registro de finalidades
+// (image-authorization) continua existindo para leitura rápida, vinculado
+// ao documento por documentId; o status da ficha deriva do documento
+// assinado, e a revogação vale só para usos futuros.
+const IMAGE_TERM_OPTIONS=[['1','1 (um) ano'],['2','2 (dois) anos'],['5','5 (cinco) anos'],['until-revoked','até revogação']];
+const imageTermLabel=term=>IMAGE_TERM_OPTIONS.find(([id])=>id===String(term))?.[1]||'até revogação';
+function addYears(value,years){
+ if(!day(value)||!Number.isInteger(years)||years<1)return null;
+ const [year,month,date]=value.split('-').map(Number);
+ const lastDay=new Date(Date.UTC(year+years,month,0)).getUTCDate();
+ return String(year+years)+'-'+String(month).padStart(2,'0')+'-'+String(Math.min(date,lastDay)).padStart(2,'0');
+}
+const imageTermExpiresOn=(signedOn,term)=>['1','2','5'].includes(String(term))?addYears(signedOn,Number(term)):null;
+function markImageTermBody(body,purposes={},term='until-revoked'){
+ let marked=String(body||'');
+ let found=0;
+ marked=marked.split('\n').map(line=>{
+  if(!line.startsWith('( )'))return line;
+  const purpose=IMAGE_PURPOSES.find(([,label])=>line.slice(3).trim().startsWith(label));
+  if(!purpose)return line;
+  found++;
+  return (purposes[purpose[0]]==='granted'?'(X)':'( )')+line.slice(3);
+ }).join('\n');
+ const prazo='( ) 1 (um) ano; ( ) 2 (dois) anos; ( ) 5 (cinco) anos; ( ) até revogação';
+ if(marked.includes(prazo)){
+  marked=marked.replace(prazo,IMAGE_TERM_OPTIONS.map(([id,label])=>`(${String(term)===id?'X':' '}) ${label}`).join('; '));
+ }else{
+  marked+=`\n\nPrazo assinalado neste termo: ${imageTermLabel(term)}, contado da assinatura. A revogação vale para usos futuros.`;
+ }
+ if(found<IMAGE_PURPOSES.length){
+  // Modelo editado sem as linhas padrão: os destinos assinalados entram
+  // explicitamente no corpo, para o documento nunca ficar ambíguo.
+  marked+=`\n\nFinalidades e destinos assinalados neste termo\n${IMAGE_PURPOSES.map(([id,label])=>`${purposes[id]==='granted'?'(X)':'( )'} ${label}${purposes[id]==='granted'?'':' — não autorizado'}`).join('\n')}\nDestino não assinalado não está autorizado.`;
+ }
+ return marked;
+}
+function buildImageAuthorizationDocument({patient={},clinic={},template=null,purposes={},term='until-revoked',today=null,notes=''}={}){
+ const normalized=validateImageAuthorization({purposes}).purposes;
+ const chosenTerm=IMAGE_TERM_OPTIONS.some(([id])=>id===String(term))?String(term):'until-revoked';
+ const context={
+  patient:{name:patient.name||'',cpf:patient.cpf||'',document:patient.document||'',birthDate:patient.birthDate||'',phone:patient.phone||'',email:patient.email||'',legalGuardian:patient.legalGuardian||''},
+  clinic:{clinicName:clinic.name||clinic.clinicName||'Clínica Geane',clinicTradeName:clinic.tradeName||clinic.clinicTradeName||'EstetikHub',clinicCnpj:clinic.cnpj||clinic.clinicCnpj||'',clinicAddress:clinic.address||clinic.clinicAddress||'',clinicPhone:clinic.phone||clinic.clinicPhone||'',clinicEmail:clinic.email||clinic.clinicEmail||'',professionalName:clinic.professionalName||'Dra. Geane Lelis',professionalRegistration:clinic.professionalRegistration||''},
+ };
+ const rendered=template?renderDocumentBody(template,context):{body:'Termo de uso de imagem',missing:[]};
+ const granted=IMAGE_PURPOSES.filter(([id])=>normalized[id]==='granted').map(([,label])=>label);
+ return {
+  category:'image-authorization',title:'Termo de uso de imagem',
+  templateId:template?.id||null,templateVersion:template?.version||null,
+  status:'awaiting-signature',
+  body:markImageTermBody(rendered.body,normalized,chosenTerm),
+  fields:{imagePurposes:granted.join('; ')||'Nenhum destino autorizado',imageTerm:imageTermLabel(chosenTerm)},
+  missingFields:rendered.missing||[],
+  imageAuthorization:{purposes:normalized,term:chosenTerm,termLabel:imageTermLabel(chosenTerm),expiresOn:null},
+  clauses:(template?.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),
+  signatories:[{role:'patient',name:patient.name||'',document:patient.cpf||patient.document||'',status:'pending'},{role:'professional',name:context.clinic.professionalName,document:context.clinic.professionalRegistration,status:'pending'}],
+  signatures:[],modality:null,verificationCode:null,hash:null,
+  versionHistory:[],notes:notes||'',
+  audit:[{on:today||null,by:'Sistema',action:'gerado',note:'Termo de uso de imagem gerado com os destinos assinalados; destino não assinalado não está autorizado.'}],
+ };
+}
+// Status da autorização na ficha, derivado do documento (não só do
+// registro): assinado vale com destinos e validade; aguardando assinatura
+// não autoriza nada ainda; revogado/vencido aparecem como tal.
+function imageAuthorizationStatus({authorizations=[],documents=[],today=null}={}){
+ const auth=(authorizations||[]).filter(row=>!row.archived).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0]||null;
+ const docs=(documents||[]).filter(row=>!row.archived&&(row.data?.category||row.category)==='image-authorization'&&!['cancelled','superseded','archived'].includes(row.data?.status||row.status))
+  .sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+ const linked=auth?.data?.documentId?docs.find(row=>row.id===auth.data.documentId):null;
+ const signed=docs.find(row=>(row.data?.status||row.status)==='signed')||null;
+ const pending=docs.find(row=>['awaiting-signature','partially-signed','awaiting-review','draft','filled','reviewed'].includes(row.data?.status||row.status))||null;
+ const doc=linked||signed||pending||docs[0]||null;
+ const docData=doc?.data||doc||null;
+ const meta=docData?.imageAuthorization||{};
+ const signedOn=docData&&docData.status==='signed'?(documentSignedOn(docData)||auth?.data?.signedOn||null):null;
+ const term=meta.term||auth?.data?.term||null;
+ const expiresOn=signedOn?imageTermExpiresOn(signedOn,term):(auth?.data?.expiresOn||null);
+ const purposes=meta.purposes&&Object.keys(meta.purposes).length?validateImageAuthorization({purposes:meta.purposes}).purposes:(auth?.data?.purposes||{});
+ const granted=IMAGE_PURPOSES.filter(([id])=>purposes[id]==='granted').map(([id,label])=>({id,label}));
+ const refused=IMAGE_PURPOSES.filter(([id])=>purposes[id]==='refused').map(([id,label])=>({id,label}));
+ let state='none';
+ if(auth?.data?.revokedOn||auth?.data?.status==='revoked')state='revoked';
+ else if(signedOn&&expiresOn&&today&&expiresOn<today)state='expired';
+ else if(signedOn)state=granted.length?'active':'refused';
+ else if(pending)state='pending-signature';
+ else if(auth)state='registered-unsigned';
+ return {state,auth,document:doc,documentId:doc?.id||auth?.data?.documentId||null,documentStatus:docData?.status||null,purposes,granted,refused,signedOn,expiresOn,term,termLabel:term?imageTermLabel(term):null,revokedOn:auth?.data?.revokedOn||null,revokedReason:auth?.data?.revokedReason||'',notes:auth?.data?.notes||''};
 }
 
 // Documento emitido (§3, §6–10, §19–21, §23, §25): o corpo é o instantâneo
@@ -640,6 +732,12 @@ function validatePatientDocument(data){
   const link=d.remoteLink;
   if(!own(link)||!required(link.token,100)||!required(link.code,20)||!day(link.expiresOn)||!['whatsapp','email','link'].includes(link.channel)||!['active','used','expired','cancelled'].includes(link.status))fail('Confira o link de assinatura remota.');
  }
+ if(d.imageAuthorization!==undefined&&d.imageAuthorization!==null){
+  if(!own(d.imageAuthorization))fail('Confira os destinos do termo de uso de imagem.');
+  validateImageAuthorization({purposes:d.imageAuthorization.purposes||{}});
+  if(d.imageAuthorization.term!==undefined&&!IMAGE_TERM_OPTIONS.some(([id])=>id===String(d.imageAuthorization.term)))fail('Confira o prazo do termo de uso de imagem.');
+  if(d.imageAuthorization.expiresOn!==undefined&&d.imageAuthorization.expiresOn!==null&&!day(d.imageAuthorization.expiresOn))fail('Confira a validade do termo de uso de imagem.');
+ }
  optionalText(d,['notes','partialMotive','professionalNotes'],8000);
  if(d.partial!==undefined&&!own(d.partial))fail('Confira a cláusula de contratação parcial.');
  if(d.versionHistory!==undefined&&!Array.isArray(d.versionHistory))fail('Confira o histórico de versões do documento.');
@@ -668,6 +766,7 @@ function validatePatientDocument(data){
   ...(d.deliveries?{deliveries:d.deliveries.map(delivery=>validateOrientationDelivery(delivery))}:{}),
   ...(d.remoteLink?{remoteLink:{...d.remoteLink}}:{}),
   ...(d.partial?{partial:{isPartial:!!d.partial.isPartial,notContracted:d.partial.notContracted||[],clause:d.partial.clause||null,motive:d.partial.motive||null}}:{}),
+  ...(d.imageAuthorization?{imageAuthorization:{purposes:validateImageAuthorization({purposes:d.imageAuthorization.purposes||{}}).purposes,term:String(d.imageAuthorization.term||'until-revoked'),termLabel:imageTermLabel(d.imageAuthorization.term),expiresOn:d.imageAuthorization.expiresOn||null}}:{}),
   ...(d.originalDocumentId?{originalDocumentId:d.originalDocumentId}:{}),
   ...(d.changes?{changes:d.changes}:{}),
   ...(d.missingFields?{missingFields:d.missingFields}:{}),
@@ -765,10 +864,14 @@ function documentPendingItems({documents=[],historicalDocuments=[],authorization
   else if(row.awaitingDocumentId)items.push({kind:'consent',label:`Termo aguardando assinatura — ${row.procedureKey}`,detail:'O termo novo já foi gerado. Colha a assinatura da paciente antes do procedimento.',action:'consent',documentId:row.awaitingDocumentId});
   else if(!signedConsent.has(row.procedureKey))items.push({kind:'consent',label:`Termo de consentimento pendente — ${row.procedureKey}`,detail:'Procedimento sem termo vigente assinado. Gere o termo e colha a assinatura.',action:'consent'});
  }
- // Autorização de uso de imagem clínica pendente (a publicitária é opcional).
- const auth=(authorizations||[]).find(row=>!row.archived);
- if(!auth)items.push({kind:'image-authorization',label:'Autorização de uso de imagem não registrada',detail:'Registre as finalidades autorizadas e as recusadas.',action:'authorizations'});
- else if(auth.data?.purposes?.clinical==='pending')items.push({kind:'image-authorization',label:'Autorização de imagem clínica pendente',detail:'Defina se as fotografias podem ser usadas no registro clínico.',action:'authorizations'});
+ // Termo de uso de imagem é documento assinável (Geane, 14/12/2026):
+ // registro de caixinhas sem termo assinado continua pendente na ficha.
+ // A divulgação é opcional — assinar recusando também encerra a pendência.
+ const imageStatus=imageAuthorizationStatus({authorizations,documents:docs,today});
+ if(imageStatus.state==='none')items.push({kind:'image-authorization',label:'Termo de uso de imagem não gerado',detail:'Gere o termo com os destinos assinalados e colha a assinatura da paciente. Destino não assinalado não está autorizado.',action:'authorizations'});
+ else if(imageStatus.state==='registered-unsigned')items.push({kind:'image-authorization',label:'Termo de uso de imagem sem assinatura',detail:'As finalidades estão registradas, mas falta o documento assinado. Gere o termo e colha a assinatura.',action:'authorizations'});
+ else if(imageStatus.state==='pending-signature')items.push({kind:'image-authorization',label:'Termo de uso de imagem aguardando assinatura',detail:'O termo já foi gerado com os destinos assinalados. Colha a assinatura da paciente.',action:'authorizations',documentId:imageStatus.documentId});
+ else if(imageStatus.state==='expired')items.push({kind:'image-authorization',label:'Termo de uso de imagem vencido — renovar',detail:`Assinado em ${fmtDay(imageStatus.signedOn)}, válido até ${fmtDay(imageStatus.expiresOn)}. Novos usos dependem de nova autorização.`,action:'authorizations'});
  // Orientações do próximo atendimento ainda não enviadas.
  const next=(appointments||[]).filter(row=>['scheduled','confirmed'].includes(row.data?.status)).sort((a,b)=>String(a.data.scheduledOn).localeCompare(String(b.data.scheduledOn)))[0];
  if(next){
@@ -1532,6 +1635,7 @@ async function extractModelFileText(file){
     anamnesisAlertsFromResponses,clinicalAlertsFromResponses,
     validateOrientationDelivery,
     validateImageAuthorization,
+    IMAGE_TERM_OPTIONS,imageTermLabel,imageTermExpiresOn,markImageTermBody,buildImageAuthorizationDocument,imageAuthorizationStatus,
     validatePatientDocument,
     validateSignatureSession,
     consumeRemoteLink,

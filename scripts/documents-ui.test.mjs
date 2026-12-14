@@ -73,7 +73,8 @@ test('as cinco áreas abrem em telas próprias a partir da subnavegação',async
  assert.match(host.textContent,/Biblioteca de modelos/);
  assert.match(host.textContent,/Contrato de prestação de serviços estéticos/);
  host.querySelector('[data-doc-view="authorizations"]').click();render();
- assert.match(host.textContent,/Autorizações de uso de imagem/);
+ assert.match(host.textContent,/Termo de uso de imagem/);
+ assert.match(host.textContent,/sem documento assinado/);
  assert.match(host.textContent,/Recusada/);
  host.querySelector('[data-doc-view="signatures"]').click();render();
  assert.match(host.textContent,/EstetikSign/);

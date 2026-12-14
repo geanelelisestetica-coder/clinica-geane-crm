@@ -250,15 +250,34 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  }
  function authorizationsView(){
   const auth=latestAuthorization();
-  const purposeRow=([id,label])=>{const state=auth?.data?.purposes?.[id]||'pending';return `<li><strong>${esc(label)}</strong> · ${state==='granted'?'Autorizada':state==='refused'?'Recusada':'A definir'}</li>`;};
+  const st=D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()});
+  const doc=st.document;
+  const purposeRow=([id,label])=>{const state=st.purposes?.[id]||'pending';return `<li><strong>${esc(label)}</strong> · ${state==='granted'?'Autorizada':state==='refused'?'Recusada':'Não assinalada — não autorizada'}</li>`;};
+  const stateLine={
+   none:'<strong>Sem termo de uso de imagem.</strong> Gere o documento com os destinos assinalados e colha a assinatura da paciente.',
+   'registered-unsigned':'<strong>Finalidades registradas, mas sem documento assinado.</strong> A autorização só vale com o termo assinado — gere o termo abaixo.',
+   'pending-signature':'<strong>Termo gerado, aguardando assinatura.</strong> Nada está autorizado até a paciente assinar.',
+   active:`<strong>Termo assinado${st.signedOn?' em '+fmt(st.signedOn):''}</strong> · prazo ${esc(st.termLabel||'')}${st.expiresOn?' · válido até '+fmt(st.expiresOn):' · até revogação'}.`,
+   refused:`<strong>Termo assinado${st.signedOn?' em '+fmt(st.signedOn):''} sem nenhum destino autorizado.</strong> Não usar a imagem para divulgação.`,
+   expired:`<strong>Termo vencido</strong> · assinado em ${fmt(st.signedOn)} · válido até ${fmt(st.expiresOn)}. Novos usos dependem de nova autorização.`,
+   revoked:`<strong>Autorização revogada${st.revokedOn?' em '+fmt(st.revokedOn):''}</strong>${st.revokedReason?' — '+esc(st.revokedReason):''}. A revogação vale para usos futuros; o material já publicado de boa-fé não é apagado automaticamente.`,
+  }[st.state]||'';
+  const actions=[];
+  actions.push(button(doc&&st.state!=='pending-signature'?'Gerar novo termo de uso de imagem':'Gerar termo de uso de imagem','data-doc-auth-edit',true));
+  if(doc)actions.push(`<button type="button" class="btn secondary" data-doc-view-doc="${esc(doc.id)}">Ver termo</button>`);
+  if(doc&&st.state==='pending-signature'){
+   actions.push(`<button type="button" class="btn primary" data-doc-sign="${esc(doc.id)}">Assinar presencial</button>`);
+   actions.push(`<button type="button" class="btn secondary" data-doc-remote="${esc(doc.id)}">Enviar link remoto</button>`);
+   actions.push(`<button type="button" class="rel-link" data-doc-print="${esc(doc.id)}">Imprimir</button>`);
+  }
+  if(doc&&doc.data.status==='signed')actions.push(`<button type="button" class="rel-link" data-doc-print="${esc(doc.id)}">Imprimir termo assinado</button>`);
+  if(auth&&!auth.data.revokedOn&&['active','refused','expired'].includes(st.state))actions.push('<button type="button" class="btn secondary" data-doc-auth-revoke>Revogar autorização</button>');
   return docNav('authorizations')+docBack()
-  +section('Autorizações de uso de imagem',auth?button('Atualizar autorizações','data-doc-auth-edit',true):button('Registrar autorizações','data-doc-auth-edit',true),
-   auth?`<p class="rel-muted">Registrada em ${auth.created_at?fmt(String(auth.created_at).slice(0,10)):'data a conferir'}${auth.data.signedOn?` · assinada em ${fmt(auth.data.signedOn)}`:''}${auth.data.expiresOn?` · válida até ${fmt(auth.data.expiresOn)}`:' · sem data final registrada'}${auth.data.revokedOn?` · <strong>revogada em ${fmt(auth.data.revokedOn)}</strong>${auth.data.revokedReason?` — ${esc(auth.data.revokedReason)}`:''}`:''}</p>
-   <ul class="fin-list">${D.IMAGE_PURPOSES.map(purposeRow).join('')}</ul>
-   ${auth.data.notes?`<p>${esc(auth.data.notes)}</p>`:''}
-   ${auth.data.revokedOn?'':`<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-auth-revoke>Revogar autorização</button></div>`}
-   <p class="rel-muted">Cada finalidade é independente: a paciente pode autorizar umas e recusar outras. A recusa de divulgação nunca impede o atendimento. Antes de disponibilizar uma imagem para divulgação, confira a autorização aplicável. A fotografia de autenticação de assinatura é separada das fotografias clínicas e publicitárias.</p>`
-   :empty('Nenhuma autorização de uso de imagem registrada. Registre as finalidades autorizadas e as recusadas — o registro vale para o Prontuário e o Relacionamento.'))
+  +section('Termo de uso de imagem',`<div class="chart-row-actions">${actions.join('')}</div>`,
+   `<p role="status">${stateLine}</p>
+   ${st.state!=='none'?`<ul class="fin-list">${D.IMAGE_PURPOSES.map(purposeRow).join('')}</ul>`:''}
+   ${st.notes?`<p>${esc(st.notes)}</p>`:''}
+   <p class="rel-muted">A autorização de uso de imagem é um documento assinável, separado da foto clínica de prontuário. Cada destino é independente: destino não assinalado no termo não está autorizado, e a recusa de divulgação nunca impede o atendimento. Antes de publicar qualquer imagem, confira os destinos autorizados acima.</p>`)
   +(authorizations().length>1?section('Histórico de autorizações','',authorizations().slice(1).map(row=>`<p>Versão de ${row.created_at?fmt(String(row.created_at).slice(0,10)):'data a conferir'}${row.data.revokedOn?` · revogada em ${fmt(row.data.revokedOn)}`:''}.</p>`).join('')):'');
  }
  function signaturesView(){
@@ -353,7 +372,8 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   for(const control of unsignedContracts)items.push({key:'contract:'+control.targetId,label:`Contrato — ${control.title}`,hint:'Gerado da contratação confirmada, com cláusula de contratação parcial quando aplicável.'});
   for(const item of suggested)items.push({key:'consent:'+item.templateId+':'+item.procedureKey,label:`Termo de consentimento — ${item.templateName} (${item.procedureKey})`,hint:'Identificado conforme os procedimentos contratados.'});
   if(!anamnesis||['expired','expiring','unsigned'].includes(cycle.anamnesis.state))items.push({key:'anamnesis',label:'Anamnese do ciclo anual',hint:cycle.anamnesis.signedOn?`Assinada em ${fmt(cycle.anamnesis.signedOn)}, válida até ${fmt(cycle.anamnesis.expiresOn)} — atualizar e assinar.`:'Preencha e assine antes da próxima avaliação. Vale por 1 ano.'});
-  if(!auth)items.push({key:'image-authorization',label:'Autorização de uso de imagem',hint:'Registre as finalidades autorizadas e as recusadas.'});
+  const imageStatus=D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()});
+  if(!['active','refused','revoked'].includes(imageStatus.state))items.push({key:'image-authorization',label:'Termo de uso de imagem',hint:imageStatus.state==='pending-signature'?'Termo gerado, aguardando assinatura da paciente.':'Gere o documento com os destinos assinalados e colha a assinatura.'});
   if(next)items.push({key:'guidance:'+next.id,label:`Orientações pré-procedimento — ${next.data.title}`,hint:'Para o atendimento de '+fmt(next.data.scheduledOn)+'.'});
   if(!items.length)return ctx.toast('Nada a preparar: contratos assinados, anamnese em dia e termos conforme os procedimentos.');
   if(ctx.modal('Preparar documentos',`<form id="doc-prepare-form"><p class="rel-muted">Documentos necessários para os tratamentos atuais, numa única operação. Cada um fica em rascunho ou aguardando assinatura, para revisar antes.</p>${items.map((item,index)=>`<label class="finance-check"><input type="checkbox" name="item-${index}" checked> <strong>${esc(item.label)}</strong><br><small>${esc(item.hint)}</small></label>`).join('')}<div class="rel-form-actions"><button class="btn primary">Preparar selecionados</button></div></form>`)===false)return;
@@ -376,7 +396,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
     }else if(kind==='anamnesis'){
      ctx.toast('Anamnese: preencha na aba Anamnese.');
     }else if(kind==='image-authorization'){
-     ctx.toast('Autorização de imagem: registre na aba Autorizações de imagem.');
+     ctx.editor.close();authEditorModal();return;
     }else if(kind==='guidance'){
      const appointment=ctx.entries('appointment').find(row=>row.id===rest);
      const template=templateOptions('pre-guidance')[0];
@@ -486,15 +506,24 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    ctx.submit(form,'patient-chart-save',ctx.request(anamnesis,'patient-document',data),'Revisão da anamnese confirmada.');};
  }
  function authEditorModal(){
+  if(!templates){loadTemplates().then(()=>authEditorModal());return;}
   const existing=latestAuthorization();
-  const purposes=existing?.data?.purposes||{};
-  if(ctx.modal(existing?'Atualizar autorizações de uso de imagem':'Registrar autorizações de uso de imagem',`<form id="doc-auth-form" class="doc-anamnesis-form"><p class="rel-muted">Cada finalidade e destino é independente. A recusa de divulgação nunca impede o atendimento. Informe a validade conforme o prazo assinalado no termo assinado.</p>${D.IMAGE_PURPOSES.map(([id,label])=>field(label,`<select name="purpose-${id}"><option value="pending" ${purposes[id]==='pending'||!purposes[id]?'selected':''}>A definir</option><option value="granted" ${purposes[id]==='granted'?'selected':''}>Autorizada</option><option value="refused" ${purposes[id]==='refused'?'selected':''}>Recusada</option></select>`)).join('')}${field('Validade da autorização (conforme o termo assinado)',input('expiresOn',existing?.data?.expiresOn||'','date'))}${field('Observações',textarea('notes',existing?.data?.notes||'',2))}<div class="rel-form-actions"><button class="btn primary">Salvar autorizações</button></div></form>`)===false)return;
+  const st=D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()});
+  const purposes=st.purposes&&Object.keys(st.purposes).length?st.purposes:(existing?.data?.purposes||{});
+  const template=templateOptions('image-authorization')[0]||null;
+  if(ctx.modal('Gerar termo de uso de imagem',`<form id="doc-auth-form" class="doc-anamnesis-form"><p class="rel-muted">Marque o que a paciente autoriza. O termo nasce como documento assinável, com os destinos assinalados no texto — destino não assinalado não está autorizado. A recusa de divulgação nunca impede o atendimento.</p>${D.IMAGE_PURPOSES.map(([id,label])=>field(label,`<select name="purpose-${id}"><option value="pending" ${purposes[id]==='pending'||!purposes[id]?'selected':''}>Não assinalar — não autorizado</option><option value="granted" ${purposes[id]==='granted'?'selected':''}>Autorizada (assinalar no termo)</option><option value="refused" ${purposes[id]==='refused'?'selected':''}>Recusada expressamente</option></select>`)).join('')}${field('Prazo da autorização *',`<select name="term" required>${D.IMAGE_TERM_OPTIONS.map(([id,label])=>`<option value="${id}" ${String(st.term||'until-revoked')===id?'selected':''}>${esc(label)}</option>`).join('')}</select>`)}${field('Observações',textarea('notes',existing?.data?.notes||'',2))}${template?'':'<p class="rel-notice error">Nenhum modelo de termo de uso de imagem ativo — crie um em Modelos antes de gerar.</p>'}<div class="rel-form-actions"><button class="btn primary" ${template?'':'disabled'}>Gerar termo para assinatura</button></div></form>`)===false)return;
   const form=$('doc-auth-form');
-  form.onsubmit=event=>{event.preventDefault();
+  form.onsubmit=async event=>{event.preventDefault();
+   if(!template)return;
    const nextPurposes={};for(const [id]of D.IMAGE_PURPOSES)nextPurposes[id]=form.elements['purpose-'+id].value;
+   const term=form.elements.term.value;
+   const documentId=uuid();
+   const doc=D.buildImageAuthorizationDocument({patient:patientFields(),clinic:CLINIC_DEFAULTS,template,purposes:nextPurposes,term,today:today(),notes:form.elements.notes.value});
+   await ctx.saved('patient-chart-save',{personId:person().id,id:documentId,version:0,kind:'patient-document',data:doc,requestId:uuid()});
    const decided=Object.values(nextPurposes).filter(value=>value!=='pending');
-   const data={purposes:nextPurposes,notes:form.elements.notes.value,signedOn:existing?.data?.signedOn||today(),expiresOn:form.elements.expiresOn.value||null,signedBy:patientFields().name,status:decided.length&&decided.every(value=>value==='refused')?'refused':decided.length?'active':'pending',revokedOn:existing?.data?.revokedOn||null,revokedReason:existing?.data?.revokedReason||null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'autorizacao-imagem',note:'Autorizações de uso de imagem registradas por finalidade.'}]};
-   ctx.submit(form,'patient-chart-save',ctx.request(existing||null,'image-authorization',data),'Autorizações de uso de imagem registradas.');};
+   const data={purposes:nextPurposes,term,notes:form.elements.notes.value,signedOn:null,expiresOn:null,signedBy:patientFields().name,documentId,status:decided.length&&decided.every(value=>value==='refused')?'refused':'pending',revokedOn:null,revokedReason:null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'termo-imagem-gerado',note:'Termo de uso de imagem gerado como documento, com os destinos assinalados; aguardando assinatura.'}]};
+   await ctx.saved('patient-chart-save',{personId:person().id,id:existing?.id,version:existing?.version||0,kind:'image-authorization',data,requestId:uuid()},'Termo de uso de imagem gerado. Agora colha a assinatura da paciente.');
+   ctx.editor.close();setView('authorizations');};
  }
  function authRevokeModal(){
   const auth=latestAuthorization();
@@ -635,6 +664,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    if(category==='contract'){ctx.editor.close();contractModal();return;}
    if(category==='anamnesis'){ctx.editor.close();anamnesisFillModal();return;}
    if(category==='consent'){ctx.editor.close();consentModal();return;}
+   if(category==='image-authorization'){ctx.editor.close();authEditorModal();return;}
    const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
    if(!template)return ctx.toast('Escolha um modelo para criar o documento.');
    const rendered=D.renderDocumentBody(template,{patient:patientFields(),clinic:CLINIC_DEFAULTS,contract:null,planning:null,ledger:null,today:today()});
