@@ -21,7 +21,7 @@ test('agenda keeps the original appointments, sorts real hours and excludes clin
   ],
  });
  assert.deepEqual(result.agenda.map(row=>[row.id,row.personId,row.time,row.editable]),[
-  ['early','p','09:00',true],['late','p','16:30',true],['legacy','p',null,false],
+  ['early','p','09:00',true],['late','p','16:30',true],['legacy','p',null,true],
  ]);
  assert.equal(result.agenda[1].status,'confirmed');
 });

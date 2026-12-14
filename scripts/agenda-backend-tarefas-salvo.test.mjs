@@ -66,6 +66,7 @@ function fakeDb() {
     const sql = strings.join('?');
     if (sql.includes('apply_patient_chart')) return applyChart(values[0], values[1]);
     if (sql.includes('apply_clinic_catalog')) return applyCatalog(values[0]);
+    if (sql.includes('relationship_appointments')) return [];
     if (sql.includes('patient_chart_entries')) return [...entries.values()].filter(e => e.kind === 'appointment' && !e.archived);
     if (sql.includes('clinic_catalog')) return [...catalog.values()].filter(r => r.id.startsWith('agenda-'));
     if (sql.includes('FROM geane_sheet.people')) return people.has(values[0]) ? [{id: values[0]}] : [];
