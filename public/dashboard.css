@@ -44,3 +44,8 @@
 .day-counter strong{display:block;font:500 26px/1.2 var(--serif,'Montserrat',sans-serif)}
 .day-counter span{display:block;font-size:11px;line-height:1.5;color:var(--muted,#8F8883);margin-top:4px}
 @media(max-width:760px){.day-counters{grid-template-columns:repeat(2,minmax(0,1fr))}.day-counter:last-child{grid-column:1/-1}}
+
+/* Frente B (13/12/2026, noite) — Métricas: base do funil por período,
+   compacta e legível (Terroso Acolhedor). */
+#routine-metrics .metrics-funnel-basis{margin:6px 0 10px;font-size:12.5px;line-height:1.6;color:#8F8883}
+#routine-metrics .metrics-funnel .day-metric small{display:block;line-height:1.45}

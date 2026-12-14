@@ -42,14 +42,9 @@
       title: item.title, detail: item.detail || '',
       personId: item.personId || null, personName: item.personName || '', date: item.date || null,
     });
-    for (const task of (input.tasks || []).filter(task => task.status === 'pending' && task.scheduled_on && task.scheduled_on < today && !isSignatureAviso(task))) {
-      push({
-        id: 'tarefa-vencida:' + task.id, kind: 'tarefa-vencida', severity: 'alta',
-        title: 'Tarefa vencida: ' + (task.display_name || task.step_label || task.step_key || 'contato'),
-        detail: (task.patient_name ? task.patient_name + ' · ' : '') + 'prevista para ' + dateLabel(task.scheduled_on),
-        personId: task.person_id, personName: task.patient_name || '', date: task.scheduled_on,
-      });
-    }
+    // Tarefa de acompanhamento vencida expira sozinha (regra da Geane,
+    // 13/12/2026) — não entra em Avisos nem no sino. Recebível vencido e
+    // renovação de clube continuam aparecendo: não são tarefa.
     for (const item of (input.agenda || []).filter(row => row.on === today && row.status === 'scheduled')) {
       push({
         id: 'confirmar-hoje:' + item.id, kind: 'confirmar-hoje', severity: 'media',

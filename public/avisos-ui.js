@@ -8,7 +8,6 @@ globalThis.GeaneAvisosUI = { install(B) {
   $('records-section').before(section);
   let active = false, clinical = null, finance = null, loading = null, stale = true, list = [];
   const KIND = {
-    'tarefa-vencida': ['Tarefa vencida', 'Ação atrasada de acompanhamento.'],
     'confirmar-hoje': ['Confirmar hoje', 'Atendimento marcado para hoje.'],
     'renovacao-clube': ['Renovação de clube', 'Vigência terminando — renovar ou conversar.'],
     'recebivel-vencido': ['Recebível vencido', 'Pagamento em aberto após o vencimento.'],
@@ -48,7 +47,7 @@ globalThis.GeaneAvisosUI = { install(B) {
       section.classList.toggle('hidden', !active);
       if (!active) return false;
       $('page-title').textContent = $('breadcrumb').textContent = 'Avisos';
-      $('page-subtitle').textContent = 'Tarefas vencidas, confirmações de hoje, renovações e recebíveis.';
+      $('page-subtitle').textContent = 'Confirmações de hoje, renovações e recebíveis.';
       if (!clinical || !finance || stale) void load();
       else paint();
       return true;

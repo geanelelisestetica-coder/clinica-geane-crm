@@ -647,18 +647,52 @@ function recurrencePlans(catalog=[],patients=[]){
   const members=membersByKind.get(kind)||[];
   const patientIds=new Set(members.map(row=>row.patient.id??row.patient.person_id??row.patient.name));
   const items=catalogPlans.filter(item=>planKindOf(item)===kind);
-  const variantCount=item=>{
-   const d=catalogData(item),sessions=Number(d.sessions??d.sessionCount??d.sessoes);
-   const ids=new Set();
-   for(const {patient,membership}of members){
-    const catalogId=membership.catalogId??membership.catalog_id??(String(membership.id||'').startsWith('club:')?String(membership.id).slice(5):null);
-    const matches=catalogId?catalogId===item.id
-     :Number.isInteger(sessions)&&sessions>0&&membership.sessionsTotal===sessions;
-    if(matches)ids.add(patient.id??patient.person_id??patient.name);
+  // Contagem por variante (correção 13/12/2026, foto da Geane): o
+  // casamento antigo era só por id do catálogo OU nº exato de sessões.
+  // No Pele em Dia a variante do catálogo tem 11 sessões e os contratos
+  // têm 12 (e um personalizado de 8), então a variante mostrava
+  // "0 pacientes" com as 4 pacientes listadas logo abaixo. Agora cada
+  // paciente é atribuída à variante mais correspondente (id, nome do
+  // plano/contrato, nº de sessões, valor) e nenhuma fica órfã: com uma
+  // variante só, todas contam nela; sem casamento em várias variantes,
+  // entram numa linha "Variante não identificada no catálogo" para a
+  // soma das variantes bater com o total do plano.
+  const variantScore=(item,membership)=>{
+   const d=catalogData(item);
+   const sessions=Number(d.sessions??d.sessionCount??d.sessoes);
+   const catalogId=membership.catalogId??membership.catalog_id??(String(membership.id||'').startsWith('club:')?String(membership.id).slice(5):null);
+   let score=0;
+   if(catalogId&&catalogId===item.id)score=Math.max(score,100);
+   // Apelidos antigos: membership "skin"/"botox" x variante "club-skin".
+   const memberKey=fold(catalogId||membership.id||'');
+   if(memberKey&&fold(item.id).endsWith('-'+memberKey))score=Math.max(score,20);
+   const variantName=fold(d.name??d.label??d.title??'');
+   for(const label of [membership.planLabel,membership.name]){
+    const text=fold(label||'');
+    if(!text||!variantName)continue;
+    if(text===variantName)score=Math.max(score,80);
+    else if(variantName.includes(text)||text.includes(variantName))score=Math.max(score,60);
    }
-   return ids.size;
+   if(Number.isInteger(sessions)&&sessions>0&&membership.sessionsTotal===sessions)score=Math.max(score,50);
+   const labelSessions=/(\d+)\s*(?:aplicac|sess)/.exec(fold(membership.planLabel||''));
+   if(labelSessions&&Number(labelSessions[1])===sessions)score=Math.max(score,40);
+   const total=Number(d.price??d.totalPrice??d.valorTotal),memberTotal=Number(membership.total??membership.totalPrice??membership.price);
+   if(total>0&&memberTotal>0&&Math.abs(total-memberTotal)<0.01)score=Math.max(score,30);
+   return score;
   };
-  let variants=items.map(item=>{
+  const assigned=new Map(); // paciente -> índice da variante (ou -1)
+  if(items.length){
+   const bestByPatient=new Map();
+   for(const {patient,membership}of members){
+    const pid=patient.id??patient.person_id??patient.name;
+    items.forEach((item,index)=>{
+     const score=variantScore(item,membership),current=bestByPatient.get(pid);
+     if(!current||score>current.score)bestByPatient.set(pid,{index,score});
+    });
+   }
+   for(const [pid,best]of bestByPatient)assigned.set(pid,best.score>0?best.index:(items.length===1?0:-1));
+  }
+  let variants=items.map((item,index)=>{
    const d=catalogData(item);
    return {
     id:item.id,name:String(d.name??d.label??d.title??'Plano de recorrência'),
@@ -666,10 +700,12 @@ function recurrencePlans(catalog=[],patients=[]){
     monthlyPrice:Number(d.monthlyPrice??d.valorMensal??d.monthly)>0?Number(d.monthlyPrice??d.valorMensal??d.monthly):null,
     totalPrice:Number(d.price??d.totalPrice??d.valorTotal)>0?Number(d.price??d.totalPrice??d.valorTotal):null,
     validityMonths:Number(d.validityMonths??d.vigenciaMeses??d.validity_months)>0?Number(d.validityMonths??d.vigenciaMeses??d.validity_months):12,
-    patients:variantCount(item),
+    patients:[...assigned.values()].filter(value=>value===index).length,
     fromCatalog:true,
    };
   });
+  const unmatched=[...assigned.values()].filter(value=>value===-1).length;
+  if(unmatched)variants.push({id:'membership:'+kind+':sem-variante',name:'Variante não identificada no catálogo',sessions:null,monthlyPrice:null,totalPrice:null,validityMonths:12,patients:unmatched,fromCatalog:false,unmatched:true});
   if(!variants.length){
    const byLabel=new Map();
    for(const {patient,membership}of members){

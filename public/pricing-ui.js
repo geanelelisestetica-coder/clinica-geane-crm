@@ -16,6 +16,8 @@ globalThis.GeanePricingUI = { install(B) {
   $('records-section').before(section);
   let active = false, settings = null, loading = null, stale = true, saving = false;
   let basisDraft = null, drafts = new Map(), simulatorId = '', simulatorQty = 1, openId = null, newSupplies = [], classFilter = 'todos';
+  // Sub-abas (13/12/2026): abre só o que clicar, sem rolagem infinita.
+  let subTab = 'procedimentos', savedPrices = new Map(), confirmAction = null, panelEntries = [];
   const L = () => globalThis.GeanePricingLib;
   const money = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((cents ?? 0) / 100);
   const moneyText = cents => cents == null ? '' : (cents / 100).toFixed(2).replace('.', ',');
@@ -122,6 +124,22 @@ globalThis.GeanePricingUI = { install(B) {
   // O catálogo do painel chama os planos de "Clube 2x" e "Clube 3x"; a
   // exibição para a Geane usa "2 aplicações", "3 aplicações" e "Full face".
   const clubPlanDisplayName=name=>({'Clube 2x':'2 aplicações','Clube 3x':'3 aplicações','Clube Full Face':'Full face'}[name]||name);
+  const priceChanged = draft => {
+    if (!savedPrices.has(draft.id) || draft.price == null) return false;
+    const saved = savedPrices.get(draft.id);
+    return saved == null || Math.round(Number(draft.price) * 100) !== Math.round(Number(saved) * 100);
+  };
+  function confirmHtml(draft) {
+    if (!confirmAction || confirmAction.id !== draft.id) return '';
+    const price = draft.price != null ? money(Math.round(Number(draft.price) * 100)) : '—';
+    const texts = {
+      apply: [`Aplicar ${price} para novos cadastros e contratações a partir de agora?`, 'Contratos e orçamentos já feitos continuam no valor combinado. Só as próximas contratações usam o novo valor.', 'Confirmar aplicação'],
+      delete: [`Apagar "${clubPlanDisplayName(draft.name)}" do catálogo?`, 'Só apaga se não houver histórico vinculado. Com histórico, nada é apagado: desative para sumir das escolhas novas mantendo o histórico.', 'Apagar procedimento'],
+      deactivate: [`Desativar "${clubPlanDisplayName(draft.name)}"?`, 'Ele some de contratação, agenda e orçamento novos. O histórico fica intacto e dá para reativar quando quiser.', 'Desativar'],
+    };
+    const [title, body, ok] = texts[confirmAction.kind] || [];
+    return `<div class="pricing-confirm" role="alertdialog" aria-label="${esc(title)}"><strong>${esc(title)}</strong><p>${esc(body)}</p><div><button type="button" class="btn primary" data-pricing-confirm-ok>${esc(ok)}</button><button type="button" class="btn secondary" data-pricing-confirm-cancel>Voltar</button></div></div>`;
+  }
   function cardHtml(draft) {
     const pricing = pricingOf(draft);
     const classification = classificationOf(draft);
@@ -169,7 +187,14 @@ globalThis.GeanePricingUI = { install(B) {
         </div>
       </section>
       <details class="pricing-details" open><summary>Ver cálculo${isPlan ? ' do plano' : isPackage ? ' do pacote' : ''}</summary><div data-pricing-calc="${esc(draft.id)}">${calcHtml(draft)}</div></details>
-      <footer><button type="button" class="btn primary" data-pricing-save="${esc(draft.id)}">Salvar ${isPlan ? 'plano' : 'procedimento'}</button></footer>
+      <footer class="pricing-card-actions">
+        <button type="button" class="btn primary" data-pricing-save="${esc(draft.id)}">Salvar ${isPlan ? 'plano' : 'procedimento'}</button>
+        ${priceChanged(draft) ? `<button type="button" class="btn pricing-apply" data-pricing-apply="${esc(draft.id)}">Aplicar novo valor (${esc(money(Math.round(Number(draft.price) * 100)))})</button>` : ''}
+        <button type="button" class="btn secondary" data-pricing-toggle-active="${esc(draft.id)}">${draft.active === false ? 'Reativar' : 'Desativar'}</button>
+        <button type="button" class="btn danger" data-pricing-delete="${esc(draft.id)}">Apagar</button>
+        <p class="pricing-help">${draft.active === false ? 'Desativado: não aparece em contratação, agenda nem orçamento novos. O histórico fica intacto e dá para reativar.' : 'Desativar some das escolhas novas (contratação, agenda, orçamento) sem tocar no histórico. Apagar só é possível sem histórico vinculado; com histórico, só desativar.'}</p>
+        ${confirmHtml(draft)}
+      </footer>
     </article>`;
   }
   function reviewBanner() {
@@ -183,15 +208,22 @@ globalThis.GeanePricingUI = { install(B) {
      atual, preço sugerido, custo e cadência. */
   function summaryHtml(draft) {
     const pricing = pricingOf(draft);
-    const suggested = pricing?.ready && Number.isFinite(pricing.suggestedPriceCents) ? money(pricing.suggestedPriceCents) : null;
+    const suggested = pricing?.ready && Number.isFinite(pricing.suggestedPriceCents) ? money(pricing.suggestedPriceCents) : '—';
     const classification = classificationOf(draft);
     const isPlan = classification === 'plano-recorrencia';
     const current = draft.price != null ? money(Math.round(Number(draft.price) * 100)) : '—';
     const monthly = isPlan && planOf(draft).monthlyPriceCents != null ? money(planOf(draft).monthlyPriceCents) + '/mês' : null;
+    const inactive = draft.active === false;
     const meta = [keyLabel(draft.procedureKey),
-      classification !== 'avulso' && draft.sessions ? `${draft.sessions} ${draft.sessions === 1 ? 'sessão' : 'sessões'}${isPlan ? ' · cuidado de 1 ano' : ''}` : null,
-      draft.minutes != null ? `${draft.minutes} min${classification !== 'avulso' ? '/sessão' : ''}` : 'Sem tempo informado'].filter(Boolean).join(' · ');
-    return `<article class="pricing-card pricing-summary"><button type="button" class="pricing-summary-open" data-pricing-open="${draft.id}"><span class="pricing-summary-title">${esc(clubPlanDisplayName(draft.name))} ${classBadge(draft)}${pricing?.needsReview ? ' <span class="pricing-badge review">Revisar preço</span>' : ''}</span><span class="pricing-summary-meta">${esc(meta)}</span><span class="pricing-summary-values"><span>${isPlan ? 'Total cobrado' : 'Atual'} <strong>${esc(current)}</strong></span>${monthly ? `<span>Mensal <strong>${esc(monthly)}</strong></span>` : ''}<span>Sugerido <strong>${suggested ? esc(suggested) : '—'}</strong></span>${pricing?.chargedMarginPercent != null ? `<span>Margem <strong>${esc(String(pricing.chargedMarginPercent).replace('.', ','))}%</strong></span>` : ''}<span class="pricing-summary-cta">Ver detalhe →</span></span></button></article>`;
+      classification !== 'avulso' && draft.sessions ? `${draft.sessions} ${draft.sessions === 1 ? 'sessão' : 'sessões'}${isPlan ? ' · cuidado de 1 ano' : ''}` : null].filter(Boolean).join(' · ');
+    return `<article class="pricing-summary pricing-row${inactive ? ' inactive' : ''}"><button type="button" class="pricing-row-open" data-pricing-open="${esc(draft.id)}" aria-label="Abrir ${esc(clubPlanDisplayName(draft.name))}">
+      <span class="pricing-row-name"><strong>${esc(clubPlanDisplayName(draft.name))}</strong><small>${esc(meta)}</small></span>
+      <span class="pricing-row-badges">${classBadge(draft)}${inactive ? '<span class="pricing-badge off">Desativado</span>' : ''}${pricing?.needsReview ? '<span class="pricing-badge review">Revisar preço</span>' : ''}</span>
+      <span class="pricing-row-cell"><small>Tempo</small><strong>${draft.minutes != null ? esc(draft.minutes) + ' min' + (classification !== 'avulso' ? '/sessão' : '') : '—'}</strong></span>
+      <span class="pricing-row-cell"><small>${isPlan ? 'Total cobrado' : 'Preço atual'}${monthly ? ' · ' + esc(monthly) : ''}</small><strong>${esc(current)}</strong></span>
+      <span class="pricing-row-cell"><small>Sugerido</small><strong>${esc(suggested)}</strong></span>
+      <span class="pricing-row-cta" aria-hidden="true">›</span>
+    </button></article>`;
   }
   /* Painel geral de insumos: agrega os insumos de todos os procedimentos
      e clubes — custo unitário e em quais procedimentos cada um é usado. */
@@ -202,22 +234,36 @@ globalThis.GeanePricingUI = { install(B) {
     return `${money(values[0])} a ${money(values[values.length - 1])}`;
   }
   function suppliesPanelHtml() {
-    const byKey = new Map();
-    for (const draft of drafts.values()) {
-      for (const supply of draft.insumos || []) {
-        const name = String(supply.name || '').trim();
-        if (!name) continue;
-        const key = `${name.toLowerCase()}|${supply.unit || ''}`;
-        const entry = byKey.get(key) || { name, unit: supply.unit || '', costs: new Set(), usages: [] };
-        entry.costs.add(Number(supply.unitCostCents) || 0);
-        const usage = entry.usages.find(item => item.procedure === draft.name);
-        if (usage) usage.quantity += Number(supply.quantity) || 0;
-        else entry.usages.push({ procedure: draft.name, quantity: Number(supply.quantity) || 0 });
-        byKey.set(key, entry);
-      }
-    }
-    const entries = [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    return `<section class="pricing-supplies-panel"><h2>Painel geral de insumos</h2><p>${entries.length} ${entries.length === 1 ? 'insumo' : 'insumos'} no catálogo — custo unitário e onde cada um é usado.</p>${entries.length ? `<table class="pricing-supplies-table"><thead><tr><th>Insumo</th><th>Un.</th><th>Custo unit.</th><th>Usado em</th></tr></thead><tbody>${entries.map(entry => `<tr><td>${esc(entry.name)}</td><td>${esc(entry.unit || '—')}</td><td>${esc(costLabel(entry.costs))}</td><td>${entry.usages.map(usage => `${esc(usage.procedure)} (${esc(String(usage.quantity))} ${esc(entry.unit || 'un.')})`).join('<br>')}</td></tr>`).join('')}</tbody></table>` : '<p>Nenhum insumo cadastrado nos procedimentos.</p>'}</section>`;
+    const items = [...drafts.values()];
+    panelEntries = L()?.aggregateSupplies ? L().aggregateSupplies(items) : [];
+    const rows = panelEntries.map((entry, index) => {
+      const single = entry.costs.length === 1;
+      return `<div class="pricing-supply-panel-row">
+        <span class="pricing-supply-panel-name"><strong>${esc(entry.name)}</strong><small>${esc(entry.usages.map(u => `${u.procedure} (${u.quantity} ${entry.unit || 'un.'})`).join(' · '))}</small></span>
+        <span class="pricing-supply-panel-unit">${esc(entry.unit || 'un.')}</span>
+        <label class="pricing-field"><span>Custo unit. (R$)${single ? '' : ' · hoje varia: ' + esc(costLabel(new Set(entry.costs)))}</span>
+          <input type="text" inputmode="decimal" data-supply-panel-cost="${index}" value="${esc(single ? unitText(entry.costs[0]) : '')}" placeholder="${esc(single ? '' : 'unificar em…')}"></label>
+        <button type="button" class="btn secondary" data-supply-panel-save="${index}">Salvar custo</button>
+      </div>`;
+    }).join('');
+    const options = items.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+      .map(item => `<option value="${esc(item.id)}">${esc(clubPlanDisplayName(item.name))}</option>`).join('');
+    return `<section class="pricing-supplies-panel" aria-label="Lista de insumos">
+      <header><h2>Lista de insumos</h2><p>${panelEntries.length} ${panelEntries.length === 1 ? 'insumo' : 'insumos'} no catálogo. Editar o custo unitário vale para todos os procedimentos que usam o insumo e recalcula os preços sugeridos.</p></header>
+      ${panelEntries.length ? `<div class="pricing-supply-panel-list">${rows}</div>` : '<p class="day-empty">Nenhum insumo cadastrado nos procedimentos.</p>'}
+      <form class="pricing-supply-add" data-supply-add-form>
+        <h3>Adicionar insumo novo</h3>
+        <div class="pricing-grid">
+          <label class="pricing-field"><span>Nome do insumo</span><input type="text" data-supply-new="name" maxlength="120" placeholder="Ex.: Toxina botulínica"></label>
+          <label class="pricing-field"><span>Unidade</span><input type="text" data-supply-new="unit" maxlength="20" placeholder="un."></label>
+          <label class="pricing-field"><span>Custo unitário (R$)</span><input type="text" inputmode="decimal" data-supply-new="cost" placeholder="0,00"></label>
+          <label class="pricing-field"><span>Quantidade por sessão</span><input type="number" min="0" step="any" data-supply-new="quantity" value="1"></label>
+          <label class="pricing-field"><span>Usar em (procedimento)</span><select data-supply-new="procedure">${options}</select></label>
+        </div>
+        <p class="pricing-help">O insumo entra na composição do procedimento escolhido e passa a aparecer nesta lista.</p>
+        <button type="button" class="btn primary" data-supply-panel-add>Adicionar insumo</button>
+      </form>
+    </section>`;
   }
   function simulatorHtml() {
     const priced = [...drafts.values()].filter(d => { const p = pricingOf(d); return p?.ready && p.currentPriceCents != null && p.currentProfitCents != null; });
@@ -284,15 +330,16 @@ globalThis.GeanePricingUI = { install(B) {
     const detail = openId ? drafts.get(openId) : null;
     const filterTabs = [['todos', 'Todos'], ['avulso', 'Avulsos'], ['pacote', 'Pacotes'], ['plano-recorrencia', 'Planos de recorrência']]
       .map(([id, label]) => `<button type="button" class="pricing-filter${classFilter === id ? ' on' : ''}" data-pricing-filter="${id}" aria-pressed="${classFilter === id}">${esc(label)} · ${id === 'todos' ? allItems.length : allItems.filter(draft => classificationOf(draft) === id).length}</button>`).join('');
-    section.innerHTML = `<header class="grade-screen-head"><div><h1>Procedimentos e precificação</h1><p>Avulsos, pacotes e planos de recorrência precificados pela mesma conta — os planos moram aqui, junto dos procedimentos.</p></div></header>
-    <div id="pricing-notice" class="pricing-notice" hidden></div>
-    ${basisHtml()}
-    <div data-pricing-review>${reviewBanner()}</div>
-    <section class="pricing-simulator" aria-label="Simulador"><header><h2>Simulador</h2><p>Quanto fatura e lucra com a quantidade projetada.</p></header><div data-pricing-simulator>${simulatorHtml()}</div></section>
-    <section aria-label="Procedimentos"><header class="pricing-list-head"><h2>Procedimentos</h2>${detail ? '' : '<button type="button" class="btn secondary" data-pricing-new>+ Novo procedimento ou plano</button>'}</header>${detail ? '' : `<div class="pricing-filters" role="group" aria-label="Filtrar por classificação">${filterTabs}</div>`}
+    const subTabs = [['hora', 'Hora clínica'], ['insumos', 'Lista de insumos'], ['procedimentos', 'Procedimentos']]
+      .map(([id, label]) => `<button type="button" class="pricing-subtab${subTab === id ? ' on' : ''}" data-pricing-subtab="${id}" aria-pressed="${subTab === id}">${esc(label)}</button>`).join('');
+    const horaTab = `${basisHtml()}<section class="pricing-simulator" aria-label="Simulador"><header><h2>Simulador</h2><p>Quanto fatura e lucra com a quantidade projetada.</p></header><div data-pricing-simulator>${simulatorHtml()}</div></section>`;
+    const procedimentosTab = `<div data-pricing-review>${reviewBanner()}</div><section aria-label="Procedimentos"><header class="pricing-list-head"><h2>Procedimentos</h2>${detail ? '' : '<button type="button" class="btn secondary" data-pricing-new>+ Novo procedimento ou plano</button>'}</header>${detail ? '' : `<div class="pricing-filters" role="group" aria-label="Filtrar por classificação">${filterTabs}</div>`}
     ${detail ? `<button type="button" class="btn secondary" data-pricing-back>← Voltar aos procedimentos</button>${cardHtml(detail)}` : `<div class="pricing-new hidden" data-pricing-new-form><label class="pricing-field"><span>Nome do procedimento</span><input type="text" data-pricing-new-name maxlength="120" placeholder="Ex.: Botox terço superior"></label><label class="pricing-field"><span>Classificação</span><select data-pricing-new-classification>${CLASSIFICATIONS.map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join('')}</select></label><label class="pricing-field"><span>Categoria</span><select data-pricing-new-key>${PROCEDURE_KEYS.map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join('')}</select></label><label class="pricing-field"><span>Sessões (pacote/plano)</span><input type="number" min="1" max="1000" step="1" inputmode="numeric" data-pricing-new-sessions placeholder="Ex.: 3"></label><label class="pricing-field"><span>Tempo (min)</span><input type="number" min="0" step="1" inputmode="numeric" data-pricing-new-minutes placeholder="Ex.: 60"></label><label class="pricing-field"><span>Margem (%)</span><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-pricing-new-margin placeholder="Ex.: 30"></label><label class="pricing-field"><span>Preço atual (R$)</span><input type="number" min="0" step="0.01" inputmode="decimal" data-pricing-new-price placeholder="Ex.: 450,00"></label><fieldset class="pricing-supplies"><legend class="pricing-field"><span>Composição de insumos</span></legend><div class="pricing-supply-head"><span>Insumo</span><span>Qtd.</span><span>Un.</span><span>Custo unit. (R$)</span><span></span></div>${newSupplies.map((supply, index) => `<div class="pricing-supply-row"><input type="text" data-new-supply="name" data-new-supply-index="${index}" value="${esc(supply.name)}" placeholder="Ex.: Toxina botulínica" maxlength="120"><input type="number" min="0" step="any" inputmode="decimal" data-new-supply="quantity" data-new-supply-index="${index}" value="${esc(String(supply.quantity ?? ''))}"><input type="text" data-new-supply="unit" data-new-supply-index="${index}" value="${esc(supply.unit)}" maxlength="12"><input type="number" min="0" step="0.01" inputmode="decimal" data-new-supply="unitCost" data-new-supply-index="${index}" value="${esc(String(supply.unitCost ?? ''))}"><button type="button" class="btn danger" data-new-supply-remove="${index}" aria-label="Remover insumo">×</button></div>`).join('')}<button type="button" class="btn secondary" data-new-supply-add>Adicionar insumo</button></fieldset><div class="pricing-new-actions"><button type="button" class="btn secondary" data-pricing-new-cancel>← Voltar</button><button type="button" class="btn primary" data-pricing-new-save>Criar procedimento</button></div></div>
-    ${items.length ? items.map(summaryHtml).join('') : `<p class="day-empty">${allItems.length ? 'Nenhum item nesta classificação.' : 'Nenhum procedimento no catálogo.'}</p>`}`}</section>
-    ${suppliesPanelHtml()}`;
+    ${items.length ? `<div class="pricing-list">${items.map(summaryHtml).join('')}</div>` : `<p class="day-empty">${allItems.length ? 'Nenhum item nesta classificação.' : 'Nenhum procedimento no catálogo.'}</p>`}`}</section>`;
+    section.innerHTML = `<header class="grade-screen-head pricing-head"><div><h1>Precificação</h1><p>Hora clínica, insumos e procedimentos pela mesma conta.</p></div></header>
+    <nav class="pricing-subtabs" aria-label="Precificação">${subTabs}</nav>
+    <div id="pricing-notice" class="pricing-notice" hidden></div>
+    ${subTab === 'hora' ? horaTab : subTab === 'insumos' ? suppliesPanelHtml() : procedimentosTab}`;
   }
   function refreshCalc(id) {
     const draft = drafts.get(id);
@@ -314,13 +361,17 @@ globalThis.GeanePricingUI = { install(B) {
     const simulator = section.querySelector('[data-pricing-simulator]');
     if (simulator) simulator.innerHTML = simulatorHtml();
   }
+  function adoptState(state) {
+    settings = state;
+    basisDraft = clone(state.pricingBasis || basisDraft || L()?.defaultPricingBasis());
+    drafts = new Map((state.items || []).map(item => [item.id, enrich(clone(item))]));
+    savedPrices = new Map((state.items || []).map(item => [item.id, item.price ?? null]));
+  }
   async function load(force = false) {
     if (loading) return loading;
     if (!force && settings && !stale) { paint(); return; }
     loading = B.api('clinic-settings').then(value => {
-      settings = value;
-      basisDraft = clone(value.pricingBasis || L()?.defaultPricingBasis());
-      drafts = new Map((value.items || []).map(item => [item.id, enrich(clone(item))]));
+      adoptState(value);
       stale = false;
     }).catch(error => { notice(error.message || 'Não foi possível carregar os procedimentos.', true); }).finally(() => { loading = null; if (active) paint(); });
     return loading;
@@ -340,26 +391,39 @@ globalThis.GeanePricingUI = { install(B) {
       benefits: classification === 'plano-recorrencia' ? { birthdayCredit: birthdayOf(draft) } : null,
     };
   }
-  async function saveItem(id) {
+  async function saveItem(id, { noticeText = 'Procedimento salvo.' } = {}) {
     const draft = drafts.get(id);
-    if (!draft || saving) return;
+    if (!draft || saving) return false;
     saving = true; notice('Salvando procedimento…');
     try {
       const result = await B.api('clinic-catalog-save', { id: draft.id, version: draft.version, requestId: crypto.randomUUID(), data: itemData(draft) });
-      settings = result.state || settings;
-      basisDraft = clone(settings.pricingBasis || basisDraft);
-      drafts = new Map((settings.items || []).map(item => [item.id, enrich(clone(item))]));
-      paint(); notice('Procedimento salvo.');
-    } catch (error) { notice(error.message || 'Não foi possível salvar o procedimento.', true); }
+      adoptState(result.state || settings);
+      confirmAction = null;
+      paint(); notice(noticeText);
+      return true;
+    } catch (error) { notice(error.message || 'Não foi possível salvar o procedimento.', true); return false; }
     finally { saving = false; }
+  }
+  async function deleteItem(id) {
+    const draft = drafts.get(id);
+    if (!draft || saving) return;
+    saving = true; notice('Apagando procedimento…');
+    try {
+      const result = await B.api('clinic-catalog-delete', { id: draft.id, version: draft.version, requestId: crypto.randomUUID() });
+      adoptState(result.state || settings);
+      confirmAction = null; openId = null;
+      paint(); notice(`"${clubPlanDisplayName(draft.name)}" apagado do catálogo.`);
+    } catch (error) {
+      confirmAction = null; paint();
+      notice(error.message || 'Não foi possível apagar o procedimento.', true);
+    } finally { saving = false; }
   }
   async function saveBasis() {
     if (saving || !basisDraft) return;
     saving = true; notice('Salvando base…');
     try {
       const result = await B.api('clinic-pricing-basis-save', { requestId: crypto.randomUUID(), version: settings.pricingBasisVersion || 0, data: basisDraft });
-      settings = result.state || settings;
-      basisDraft = clone(settings.pricingBasis || basisDraft);
+      adoptState(result.state || settings);
       paint(); notice('Base da hora clínica salva.');
     } catch (error) { notice(error.message || 'Não foi possível salvar a base.', true); }
     finally { saving = false; }
@@ -464,10 +528,72 @@ globalThis.GeanePricingUI = { install(B) {
   });
   section.addEventListener('change', event => {
     const target = event.target;
+    // Ao sair do campo de preço, o botão "Aplicar novo valor" aparece.
+    if (['price', 'monthlyPrice'].includes(target.dataset.field)) { paint(); return; }
     if (target.matches('[data-simulator="procedure"]')) { simulatorId = target.value; section.querySelector('[data-pricing-simulator]').innerHTML = simulatorHtml(); }
     if (target.matches('[data-simulator="quantity"]')) { simulatorQty = Number(target.value) || 1; section.querySelector('[data-pricing-simulator]').innerHTML = simulatorHtml(); }
   });
   section.addEventListener('click', async event => {
+    const subtab = event.target.closest('[data-pricing-subtab]');
+    if (subtab) { subTab = subtab.dataset.pricingSubtab; confirmAction = null; paint(); return; }
+    const apply = event.target.closest('[data-pricing-apply]');
+    if (apply) { confirmAction = { kind: 'apply', id: apply.dataset.pricingApply }; paint(); return; }
+    const toggleActive = event.target.closest('[data-pricing-toggle-active]');
+    if (toggleActive) {
+      const draft = drafts.get(toggleActive.dataset.pricingToggleActive);
+      if (!draft) return;
+      if (draft.active === false) { draft.active = true; await saveItem(draft.id, { noticeText: `"${clubPlanDisplayName(draft.name)}" reativado: volta às escolhas novas.` }); }
+      else { confirmAction = { kind: 'deactivate', id: draft.id }; paint(); }
+      return;
+    }
+    const del = event.target.closest('[data-pricing-delete]');
+    if (del) { confirmAction = { kind: 'delete', id: del.dataset.pricingDelete }; paint(); return; }
+    if (event.target.closest('[data-pricing-confirm-cancel]')) { confirmAction = null; paint(); return; }
+    if (event.target.closest('[data-pricing-confirm-ok]') && confirmAction) {
+      const { kind, id } = confirmAction;
+      const draft = drafts.get(id);
+      if (!draft) { confirmAction = null; paint(); return; }
+      if (kind === 'apply') {
+        const price = draft.price != null ? money(Math.round(Number(draft.price) * 100)) : '—';
+        await saveItem(id, { noticeText: `Novo valor aplicado: ${price} vale para novos cadastros e contratações a partir de agora. Contratos antigos intactos.` });
+      } else if (kind === 'deactivate') {
+        draft.active = false;
+        await saveItem(id, { noticeText: `"${clubPlanDisplayName(draft.name)}" desativado: some das escolhas novas, histórico intacto.` });
+      } else if (kind === 'delete') await deleteItem(id);
+      return;
+    }
+    const supplySave = event.target.closest('[data-supply-panel-save]');
+    if (supplySave) {
+      const index = Number(supplySave.dataset.supplyPanelSave);
+      const entry = panelEntries[index];
+      const input = section.querySelector(`[data-supply-panel-cost="${index}"]`);
+      const cost = parseUnit(input?.value);
+      if (!entry || cost == null) { notice('Informe o custo unitário do insumo.', true); return; }
+      const changed = L()?.applySupplyUnitCost([...drafts.values()], { name: entry.name, unit: entry.unit, unitCostCents: cost }) || [];
+      if (!changed.length) { notice('Insumo não encontrado nos procedimentos.', true); return; }
+      saving = true; notice('Salvando custo do insumo…');
+      try {
+        let state = settings;
+        for (const item of changed) {
+          const result = await B.api('clinic-catalog-save', { id: item.id, version: item.version, requestId: crypto.randomUUID(), data: itemData(item) });
+          state = result.state || state;
+        }
+        adoptState(state); paint();
+        notice(`Custo de "${entry.name}" atualizado para ${money(cost)} em ${changed.length} ${changed.length === 1 ? 'procedimento' : 'procedimentos'}. Preços sugeridos recalculados.`);
+      } catch (error) { notice(error.message || 'Não foi possível salvar o custo do insumo.', true); }
+      finally { saving = false; }
+      return;
+    }
+    if (event.target.closest('[data-supply-panel-add]')) {
+      const read = name => section.querySelector(`[data-supply-new="${name}"]`)?.value ?? '';
+      const name = read('name').trim(), unit = read('unit').trim() || 'un.', cost = parseUnit(read('cost'));
+      const quantity = Number(read('quantity')), procedureId = read('procedure');
+      const draft = drafts.get(procedureId);
+      if (!name || cost == null || !(quantity > 0) || !draft) { notice('Preencha nome, custo, quantidade e o procedimento do insumo novo.', true); return; }
+      draft.insumos = [...(draft.insumos || []), { id: 'insumo-' + Date.now(), name, quantity, unit, unitCostCents: cost }];
+      await saveItem(draft.id, { noticeText: `Insumo "${name}" adicionado a "${clubPlanDisplayName(draft.name)}". Preço sugerido recalculado.` });
+      return;
+    }
     const filter = event.target.closest('[data-pricing-filter]');
     if (filter) { classFilter = filter.dataset.pricingFilter; paint(); return; }
     const save = event.target.closest('[data-pricing-save]');
@@ -539,9 +665,7 @@ globalThis.GeanePricingUI = { install(B) {
         const sessions = classification === 'avulso' ? null : (Number.isInteger(sessionsValue) && sessionsValue >= 1 ? sessionsValue : null);
         if (classification === 'pacote' && !sessions) { notice('Informe o número de sessões do pacote.', true); return; }
         const result = await B.api('clinic-catalog-save', { id, version: 0, requestId: crypto.randomUUID(), data: { name, type: L()?.typeForClassification?.(classification) || 'procedure', classification, procedureKey: key, price, sessions, clubKind: classification === 'plano-recorrencia' ? 'other' : null, description: '', active: true, minutes, marginPercent, otherCostsCents: null, insumos, cadencia: null } });
-        settings = result.state || settings;
-        basisDraft = clone(settings.pricingBasis || basisDraft);
-        drafts = new Map((settings.items || []).map(item => [item.id, enrich(clone(item))]));
+        adoptState(result.state || settings);
         newSupplies = []; openId = id;
         paint(); notice('Item criado. Preencha sessões, tempo, margem e insumos.');
       } catch (error) { notice(error.message || 'Não foi possível criar o procedimento.', true); }

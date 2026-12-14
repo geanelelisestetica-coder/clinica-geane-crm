@@ -90,14 +90,14 @@ test('início enxuto: atendimentos, lembretes agrupados e faturamento do dia, se
  assert.match(total,/a receber hoje: R\$\s*850,00/);
 });
 
-test('métricas: seletor semana/mês/ano/personalizado afeta KPIs e gráficos estilo C',async t=>{
+test('métricas: seletor este mês/3 meses/6 meses/ano/personalizado afeta KPIs e gráficos estilo C',async t=>{
  const x=await setup(t);x.controller.render('metrics');await x.settle();
  const d=x.d;
  const tabs=[...d.querySelectorAll('[data-metrics-period]')];
- assert.deepEqual(tabs.map(tab=>tab.textContent),['Semana','Mês','Ano','Personalizado']);
+ assert.deepEqual(tabs.map(tab=>tab.textContent),['Este mês','Últimos 3 meses','Últimos 6 meses','Este ano','Personalizado']);
  assert.equal(d.querySelector('[data-metrics-period="month"]').getAttribute('aria-pressed'),'true');
  // Mês atual: só a venda de dezembro entra no KPI.
- assert.match(d.querySelector('.eh-metrics-kpis').textContent,/vendas · dezembro de 2026/);
+ assert.match(d.querySelector('.eh-metrics-kpis').textContent,/vendas em dezembro de 2026/);
  assert.match(d.querySelector('.eh-metrics-kpis').textContent,/1\.200,00/);
  assert.doesNotMatch(d.querySelector('.eh-metrics-kpis').textContent,/6\.200,00/);
  // Gráficos estilo C: barra horizontal com valor e percentual à direita.
@@ -109,12 +109,12 @@ test('métricas: seletor semana/mês/ano/personalizado afeta KPIs e gráficos es
  assert.equal(d.querySelector('.lux-funnel'),null);
  // Ano: a venda de outubro entra.
  d.querySelector('[data-metrics-period="year"]').click();await x.settle();
- assert.match(d.querySelector('.eh-metrics-kpis').textContent,/ano de 2026/);
+ assert.match(d.querySelector('.eh-metrics-kpis').textContent,/em 2026 \(de janeiro até hoje\)/);
  assert.match(d.querySelector('.eh-metrics-kpis').textContent,/6\.200,00/);
- // Semana: últimos 7 dias, volta a só dezembro recente.
- d.querySelector('[data-metrics-period="week"]').click();await x.settle();
- assert.match(d.querySelector('.eh-metrics-kpis').textContent,/últimos 7 dias/);
- assert.match(d.querySelector('.eh-metrics-kpis').textContent,/1\.200,00/);
+ // Últimos 3 meses: outubro e dezembro entram, com o período escrito.
+ d.querySelector('[data-metrics-period="3m"]').click();await x.settle();
+ assert.match(d.querySelector('.eh-metrics-kpis').textContent,/últimos 3 meses/);
+ assert.match(d.querySelector('.eh-metrics-kpis').textContent,/6\.200,00/);
  // Personalizado: de/até aparecem e recortam outubro.
  d.querySelector('[data-metrics-period="custom"]').click();await x.settle();
  const from=d.querySelector('#metrics-from'),to=d.querySelector('#metrics-to');

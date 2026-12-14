@@ -39,7 +39,7 @@ globalThis.GeanePatientChartUI={install(B){
  const isSimplePlanning=row=>!['procedure-plan','botox-club','custom-protocol','contract-control','contract-use','contract-history','contract-movement'].includes(row.data.mode);
  const availabilityChecks=row=>row.checks??(row.historyReviewed?[]:[{message:'Confirme as utilizações anteriores deste contrato.'}]);
  const knownAvailability=row=>availabilityChecks(row).length?null:row.confirmedAvailable??row.available;
- const contractTypeLabels={single:'Procedimento avulso',package:'Pacote / protocolo',continuity:'Plano de continuidade'};
+ const contractTypeLabels={single:'Procedimento avulso',package:'Pacote / protocolo',continuity:'Plano de continuidade',other:'Outro (curso, acerto…)'};
  const bookableCount=row=>row.items.reduce((sum,item)=>sum+(item.bookable??0),0);
  const availabilityLabel=row=>row.active===false?'Vigência encerrada':knownAvailability(row)==null?'Disponibilidade a conferir':knownAvailability(row)+' disponíveis';
  const releaseLabel=row=>row.releaseHold==='awaiting-payment'?'Aguardando confirmação do pagamento.':'';
@@ -104,13 +104,13 @@ globalThis.GeanePatientChartUI={install(B){
    const agreementActions=d&&canWrite?button('Editar contratação',`data-chart-contract="${esc(row.targetId)}"`):'';
    return `<article class="chart-contract-overview" data-contract-control="${esc(row.targetId)}" tabindex="-1" ${agreement?`data-chart-contract-record="${esc(agreement.id)}"`:''}>
     <header><div><h4>${esc(row.title)}</h4>${active?'<span class="chart-contract-chip contratado">Contratado</span>':''}${row.contractType?`<p class="rel-muted">${esc(contractTypeLabels[row.contractType])}${row.plannedPaymentMethod?' · '+esc(row.plannedPaymentMethod):''}</p>`:''}</div>${contractDeleteButton(agreement)}${contractDebt(row)}${row.installmentTimeline?.parcelled?button('Ver parcelas',`data-chart-view-installments="${index}" aria-label="Ver parcelas de ${esc(row.title)}"`):''}</header>
-    ${sessionProgressLine(row.used,row.count)}
-    <dl class="chart-contract-metrics"><div><dt>Valor contratado</dt><dd>${controlMoney(row.total)}</dd></div><div><dt>Quitado pela paciente</dt><dd>${controlMoney(row.paid)}</dd></div><div><dt>Saldo da paciente</dt><dd>${controlMoney(row.balance)}</dd></div><div><dt>Sessões registradas</dt><dd>${row.used}${row.count==null?'':' de '+row.count}</dd></div></dl>
+    ${row.contractType==='other'?'':sessionProgressLine(row.used,row.count)}
+    <dl class="chart-contract-metrics"><div><dt>Valor contratado</dt><dd>${controlMoney(row.total)}</dd></div><div><dt>Quitado pela paciente</dt><dd>${controlMoney(row.paid)}</dd></div><div><dt>Saldo da paciente</dt><dd>${controlMoney(row.balance)}</dd></div>${row.contractType==='other'?'':`<div><dt>Sessões registradas</dt><dd>${row.used}${row.count==null?'':' de '+row.count}</dd></div>`}</dl>
     <div class="chart-contract-status"><strong>${esc(availabilityLabel(row))}</strong>${releaseLabel(row)?`<span>${esc(releaseLabel(row))}</span>`:''}</div>${reviewReasons(row)}
     ${recordActions?`<div class="chart-row-actions">${recordActions}</div>`:''}
     ${contractPaymentDetails(row,index)}
     ${ledgerActions?`<div class="chart-row-actions">${ledgerActions}</div>`:''}
-    <details class="chart-card-details" data-detail-section="contract-sessions-${esc(row.targetId)}"><summary>Sessões, vigência e ajustes</summary><div>
+    <details class="chart-card-details" data-detail-section="contract-sessions-${esc(row.targetId)}"><summary>${row.contractType==='other'?'Detalhes e ajustes':'Sessões, vigência e ajustes'}</summary><div>
     ${schedule?`<p>${esc(schedule)}</p>`:''}${row.paidInstallments!=null&&!row.paidInFullByCard?`<p>${row.paidInstallments} parcelas integralmente quitadas</p>`:''}${card}${notes}
     <ul>${row.items.map(item=>`<li>${esc(item.name)} · ${sessionProgressText(item.used,item.quantity)||controlCount(item.quantity)+' contratados · '+item.used+' utilizações registradas'}${knownAvailability(row)!=null&&row.active!==false?' · '+controlCount(item.available)+' disponíveis':''}</li>`).join('')}</ul>${uses?`<ul>${uses}</ul>`:''}
     <div class="chart-row-actions">${agreementActions}${canWrite?button('Configurar contratação',`data-chart-control-config="${index}"`)+button('Histórico sem data',`data-chart-control-history="${index}"`)+(unlinked.length?button('Vincular atendimento antigo',`data-chart-control-link="${index}"`):'')+(knownAvailability(row)>0&&row.active!==false?button('Registrar utilização',`data-chart-control-use="${index}"`,true):blockedByOpenInstallment?button('Registrar mesmo assim',`data-chart-control-use-open="${index}"`):'')+(row.targetType==='contract'?button('Cancelar venda',`data-chart-cancel-contract="${esc(row.targetId)}"`):''):''}</div></div></details>
@@ -1392,7 +1392,7 @@ function financeContractsView(){
   const ledger=financeLedgers().find(item=>item.id===row.ledgerId);
   return `<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.title)}</h4><p>Contratado em ${row.purchaseOn?fmt(row.purchaseOn):'data a conferir'}${row.plannedPaymentMethod?' · '+esc(row.plannedPaymentMethod):''}</p></div>${contractDebt(row)}</header>
   <div class="chart-totals"><div><span>Valor contratado</span><strong>${controlMoney(row.total)}</strong></div><div><span>Quitado pela paciente</span><strong>${controlMoney(row.paid)}</strong></div><div><span>Saldo da paciente</span><strong>${controlMoney(row.balance)}</strong></div></div>
-  ${row.count!=null?`${sessionProgressLine(row.used,row.count)}<div class="chart-contract-status"><strong>${esc(availabilityLabel(row))}</strong>${releaseLabel(row)?`<span>${esc(releaseLabel(row))}</span>`:''}</div>${reviewReasons(row)}`:''}
+  ${row.count!=null?`${row.contractType==='other'?'':sessionProgressLine(row.used,row.count)}<div class="chart-contract-status"><strong>${esc(availabilityLabel(row))}</strong>${releaseLabel(row)?`<span>${esc(releaseLabel(row))}</span>`:''}</div>${reviewReasons(row)}`:''}
   ${contractSettlementSummary(row,index)}
   <div class="chart-row-actions">${row.ledgerId?button('Ver parcelas',`data-chart-finance-ledger="${esc(row.ledgerId)}"`):''}${row.ledgerId&&row.balance>0?button('Registrar pagamento',`data-chart-pay="${esc(row.ledgerId)}"`,true):''}${row.ledgerId&&row.balance>0?button('Renegociar',`data-chart-finance-replan="${esc(row.ledgerId)}"`):''}${row.ledgerId?button('Devolver valor',`data-chart-finance-refund="${esc(row.ledgerId)}"`):''}${button('Configurar contratação',`data-chart-control-config="${index}"`)}${row.ledgerId&&(ledger?.data?.termHistory?.length||0)?`<button type="button" class="icon-btn" data-chart-term-history="${esc(row.ledgerId)}" aria-label="Histórico de alterações do parcelamento" title="Histórico de alterações">${B.icon('clock')}</button>`:''}</div></article>`;
  };
@@ -1825,6 +1825,7 @@ function financeStatementEditor(){
    ${selection?`<ul>${approved.map(item=>`<li>${esc(item.name)} · ${money(item.quotedAmount)}</li>`).join('')}</ul>`:''}
    <div class="chart-form-grid">${field('Tipo da contratação',`<select name="contractType">${options(Object.entries(contractTypeLabels),'single')}</select>`)}
    ${field('Data da contratação',input('contractedOn','','date',`required max="${today()}"`))}</div>
+   <p class="rel-muted" data-other-note hidden>Outro: cobrança que não é procedimento (ex.: mensalidade de curso dividido, acerto). Entra no financeiro com parcelas e recebimentos, sem sessões, sem termo e sem contar como procedimento nas métricas.</p>
    ${pricing?pricing.render({esc,field}):''}<input type="hidden" name="procedureKey" value="other"><input type="hidden" name="sessionCount">
    <div class="chart-form-grid">${field('Nome da contratação',input('chartName','','text','required maxlength="200"'))}
    ${field('Valor total contratado (R$)',number('amount','','required'))}</div>
@@ -1881,8 +1882,14 @@ function financeStatementEditor(){
   function show(container,visible){container.hidden=!visible;container.disabled=!visible;}
   function showField(control,visible){control.closest('.rel-field').hidden=!visible;control.disabled=!visible;}
   function sync(){
-   const type=controls.contractType.value,continuity=type==='continuity',byInstallments=continuity&&controls.contractRelease.value==='installments';
-   show(form.querySelector('[data-contract-items]'),type!=='single');
+   const type=controls.contractType.value,continuity=type==='continuity',other=type==='other',byInstallments=continuity&&controls.contractRelease.value==='installments';
+   const pricingSection=form.querySelector('.procedure-pricing');
+   if(pricingSection){pricingSection.hidden=other;const catalogSelect=controls.pricingCatalogId;if(catalogSelect){catalogSelect.disabled=other;catalogSelect.required=!other&&!selection;}}
+   const otherNote=form.querySelector('[data-other-note]');if(otherNote)otherNote.hidden=!other;
+   const scheduleDetails=[...form.querySelectorAll('details')].find(el=>el.querySelector('[name="contractScheduledOn"]'));
+   if(scheduleDetails)scheduleDetails.hidden=other;
+   if(other){controls.procedureKey.value='other';controls.chartName.placeholder='Ex.: Curso dividido';}
+   show(form.querySelector('[data-contract-items]'),type!=='single'&&!other);
    show(form.querySelector('[data-continuity-fields]'),continuity);
    showField(controls.contractReleaseEvery,byInstallments);
    controls.debtOpen.disabled=byInstallments;
@@ -1936,17 +1943,18 @@ function financeStatementEditor(){
    event.preventDefault();if(!form.reportValidity())return;
    try{
     const type=controls.contractType.value,title=controls.chartName.value.trim(),contractedOn=controls.contractedOn.value,amount=controls.amount.valueAsNumber;
-    const procedures=type==='single'?[{id:'primary',name:title,quantity:1}]:[...items.children].map(item=>({id:item.dataset.contractItemEntry,name:item.querySelector('[name="itemName"]').value.trim(),quantity:item.querySelector('[name="itemQuantity"]').valueAsNumber}));
+    const procedures=(type==='single'||type==='other')?[{id:'primary',name:title,quantity:1}]:[...items.children].map(item=>({id:item.dataset.contractItemEntry,name:item.querySelector('[name="itemName"]').value.trim(),quantity:item.querySelector('[name="itemQuantity"]').valueAsNumber}));
     const release=type==='continuity'?controls.contractRelease.value:'immediate';
     const terms={type,items:procedures,release,paymentMethod:methods.find(([id])=>id===controls.agreedPaymentMethod.value)?.[1],
      ...(type==='continuity'?{startOn:controls.contractStartOn.value,endOn:controls.contractEndOn.value}:{}),
      ...(release==='installments'?{every:controls.contractReleaseEvery.valueAsNumber}:{})};
-    const price=form._procedurePricing?.read();
+    const price=type==='other'?null:form._procedurePricing?.read();
+    if(price?.courtesy)terms.courtesy=true;
     const chartData={name:title,quantity:1,patientPaidAmount:null,...(price?{pricing:price,catalogId:price.catalogId}:controls.pricingCatalogId?.value&&controls.pricingCatalogId.value!=='manual'?{catalogId:controls.pricingCatalogId.value}:{})};
     const data={title,procedureKey:controls.procedureKey.value,contractedOn,amount,chartData,notes:controls.notes.value,status:'active',terms};
     const payment=controls.debtOpen.checked?{collection:'open',firstDueOn:controls.debtOpenDueOn.value||null}:{installments:controls.debtInstallments.valueAsNumber,firstDueOn:controls.debtFirstDueOn.value};
     const body={...request(null,'contract',data),payment};
-    if(!selection&&controls.contractScheduledOn.value)body.appointment={scheduledOn:controls.contractScheduledOn.value,scheduledTime:controls.contractScheduledTime.value,itemId:procedures[0].id};
+    if(!selection&&type!=='other'&&controls.contractScheduledOn.value)body.appointment={scheduledOn:controls.contractScheduledOn.value,scheduledTime:controls.contractScheduledTime.value,itemId:procedures[0].id};
     if(controls.agreedPaymentMethod.value==='multiple'){payment.multiple=true;Object.assign(body,split.read());}
     else if(controls.contractPaymentConfirmed.checked){
      if(configured){

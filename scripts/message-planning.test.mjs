@@ -54,20 +54,23 @@ test('inativo encaixa reativação no ciclo factual e depois conta 60 dias do en
 test('Botox de 20/08 pula D1/D15/D30 e segue D90 em 18/11 sem atrasos retroativos',()=>{
  const f=botoxFixture(),before=structuredClone(f),s=build(f);
  assert.equal(s.patients[0].next_task.step_key,'D90');assert.equal(s.patients[0].next_task.scheduled_on,'2026-11-18');assert.equal(s.counts.overdue,0);
- for(const key of ['D1','D15','D30']){const task=s.tasks.find(t=>t.id==='task-'+key);assert.equal(task.adoption_skipped,true);assert.equal(task.can_message,false);assert.equal(task.can_send_now,false);assert.equal(task.status,'pending');}
+ for(const key of ['D1','D15','D30']){const task=s.tasks.find(t=>t.id==='task-'+key);assert.equal(task.adoption_skipped,true);assert.equal(task.can_message,false);assert.equal(task.can_send_now,false);assert.equal(task.status,'expired');}
  assert.equal(s.patients[0].procedures[0].performed_on,'2026-08-20');assert.equal(s.patients[0].procedures[0].computed_maintenance_on,'2026-12-20');
  assert.equal(s.counts.sent,0);assert.deepEqual(f,before);assert.equal(s._data.events.length,0);
 });
-test('etapa futura torna-se atraso legítimo sem mover o corte a cada leitura',()=>{
+test('etapa que vence expira e a cadência segue para a próxima futura, sem atraso acumulado',()=>{
  const f=botoxFixture(),first=build(f),later=build(f,'2026-11-19');
- assert.equal(first.patients[0].next_task.scheduled_on,'2026-11-18');assert.equal(later.patients[0].next_task.scheduled_on,'2026-11-18');
- assert.equal(later.patients[0].next_task.group,'overdue');assert.equal(later.counts.overdue,1);assert.equal(later._planning.skipBeforeOn,today);
+ assert.equal(first.patients[0].next_task.scheduled_on,'2026-11-18');
+ assert.equal(later.tasks.find(t=>t.id==='task-D90').status,'expired');
+ assert.equal(later.patients[0].next_task.step_key,'maintenance');assert.equal(later.patients[0].next_task.scheduled_on,'2026-12-20');
+ assert.equal(later.counts.overdue,0);assert.equal(later._planning.skipBeforeOn,today);
 });
-test('entrada histórica criada em 01/11 fixa corte próprio e conserva o D7 da conversa real',()=>{
+test('entrada histórica criada em 01/11 fixa corte próprio; D3 de sábado envia na segunda e o vencido expira',()=>{
  const f=fixture({createdAt:'2026-11-01T12:00:00Z',lastContact:'2026-10-28'}),first=build(f,'2026-11-01'),later=build(f,'2026-11-10');
- assert.equal(first.patients[0].next_task.step_key,'D7');assert.equal(first.patients[0].next_task.scheduled_on,'2026-11-04');
+ assert.equal(first.patients[0].next_task.step_key,'D3');assert.equal(first.patients[0].next_task.scheduled_on,'2026-10-31');
  assert.equal(first._data.cadences[0].payload.schedule_skip_before_on,'2026-11-01');assert.equal(first._data.cadences[0].payload.schedule_origin_on,'2026-10-28');
- assert.equal(later.patients[0].next_task.scheduled_on,'2026-11-04');assert.equal(later.patients[0].next_task.group,'overdue');
+ assert.ok(!later.tasks.some(t=>t.step_key==='D7'&&t.status==='pending'),'D7 vencido não ressuscita como pendente');
+ assert.equal(later.counts.overdue,0);assert.ok(!later.patients[0].next_task||later.patients[0].next_task.scheduled_on>='2026-11-10');
 });
 test('só D1 salvo permite projetar D90 inexistente na mesma cadência sem regravar dados',()=>{
  const f=botoxFixture({steps:['D1']}),before=structuredClone(f),s=build(f),next=s.patients[0].next_task;

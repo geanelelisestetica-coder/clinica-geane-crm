@@ -155,8 +155,8 @@ test('regra da Geane: assinatura vencida não entra em pendência global nem nos
     signatureAlerts:[{title:'Anamnese vencida'}],
     documentPendencies:chart,
   });
-  assert.equal(avisos.length,1);
-  assert.match(avisos[0].title,/Retorno de botox/);
+  // Assinatura vencida nunca entra; tarefa vencida expira (13/12/2026).
+  assert.equal(avisos.length,0);
 });
 
 test('importador em simulação separa prontos, duplicados e exceções sem expor conteúdo',()=>{

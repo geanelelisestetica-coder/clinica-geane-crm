@@ -695,3 +695,11 @@ body.dense-workspace .rel-board-card .rel-name{display:block;-webkit-line-clamp:
  .rel-bday-acts{margin-left:66px}
  .rel-plan-bigcount-n{font-size:36px}
 }
+
+/* Frente B (13/12/2026, noite) — Planos de Recorrência: "Abrir ficha"
+   sempre no canto superior direito do cartão da paciente, compacto.
+   A grade sem quebra impede o botão de cair para baixo à esquerda nos
+   cartões com mais linhas (foto da Geane). */
+.rel-plan-members .rel-club-card,body.dense-workspace .rel-plan-members .rel-club-card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px 12px;padding:12px 14px}
+.rel-club-card-main{min-width:0;overflow-wrap:anywhere}
+.rel-club-card .rel-club-open,body.dense-workspace .rel-club-card .rel-club-open{justify-self:end;align-self:start;flex:none;min-height:34px;padding:6px 12px;font-size:12.5px;white-space:nowrap}

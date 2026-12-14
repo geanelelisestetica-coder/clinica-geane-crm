@@ -39,8 +39,12 @@ async function setup(t){
 test('tela de metricas mostra funil, revisao do mes e listas do periodo',async t=>{
  const x=await setup(t);
  assert.equal(x.d.querySelector('#page-title').textContent,'Métricas');
+ // Funil de novembro pela data do evento de cada etapa (13/12/2026):
+ // ninguém tem data de cadastro no fictício (contatos 0 + aviso de sem
+ // data), agendaram b/g, primeira consulta g, fecharam a/g, retorno a.
  const funnel=[...x.d.querySelectorAll('.metrics-funnel .day-metric strong')].map(node=>node.textContent);
- assert.deepEqual(funnel,['6','5','4','4','2']);
+ assert.deepEqual(funnel,['0','2','1','2','1']);
+ assert.match(x.d.querySelector('#routine-metrics').textContent,/Funil completo · em novembro de 2026/);
  assert.match(x.d.querySelector('#routine-metrics').textContent,/Revisão de novembro de 2026/);
  assert.match(x.d.querySelector('#routine-metrics').textContent,/Vendas no mês/);
  assert.match(x.d.querySelector('#routine-metrics').textContent,/2\.700,00/);
@@ -53,10 +57,12 @@ test('tela de metricas mostra funil, revisao do mes e listas do periodo',async t
  select.value='2026-10';select.dispatchEvent(new x.w.Event('change',{bubbles:true}));await x.settle();
  assert.match(x.d.querySelector('#routine-metrics').textContent,/Revisão de outubro de 2026/);
  assert.match(x.d.querySelector('#routine-metrics').textContent,/1\.200,00/);
- const selectAll=selectMonth();
- selectAll.value='all';selectAll.dispatchEvent(new x.w.Event('change',{bubbles:true}));await x.settle();
+ // Sem opção "Todo o período" escondida no seletor de mês: o período
+ // é sempre um dos cinco botões, escrito na tela.
+ assert.equal(x.d.querySelector('#routine-metrics-month option[value="all"]'),null);
+ x.d.querySelector('[data-metrics-period="3m"]').click();await x.settle();
  assert.doesNotMatch(x.d.querySelector('#routine-metrics').textContent,/Revisão de/);
- assert.match(x.d.querySelector('#routine-metrics').textContent,/Funil completo/);
+ assert.match(x.d.querySelector('#routine-metrics').textContent,/Funil completo · nos últimos 3 meses/);
 });
 
 test('tela de metricas sem dados mostra zeros e nao quebra',async t=>{
@@ -68,5 +74,5 @@ test('tela de metricas sem dados mostra zeros e nao quebra',async t=>{
  await new Promise(resolve=>setTimeout(resolve,20));
  t.after(()=>dom.window.close());
  assert.match(d.querySelector('#routine-metrics').textContent,/Funil completo/);
- assert.match(d.querySelector('#routine-metrics').textContent,/Nenhum procedimento realizado neste período/);
+ assert.match(d.querySelector('#routine-metrics').textContent,/Nenhum procedimento realizado em novembro de 2026/);
 });

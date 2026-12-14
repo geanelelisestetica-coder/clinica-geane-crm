@@ -101,8 +101,42 @@ async function api(action,data){
  finally{if(timeout!==null)clearTimeout(timeout);}
  if(!data&&expectedSession!==sessionGeneration){const error=new Error('Resposta de uma sessão anterior descartada.');error.status=499;throw error;}
  if(!response.ok){const error=new Error(payload.error||'Não foi possível concluir.');error.status=response.status;error.code=payload.code;throw error;}
- if(data&&action!=='relationship-ai'&&(action!=='campaign-sync'||payload.result?.changed!==0))dataChanged();return payload;
+ if(data&&action!=='relationship-ai'&&(action!=='campaign-sync'||payload.result?.changed!==0))dataChanged();
+ if(data)showSavedIndicator(action,payload);
+ return payload;
 }
+/* Regra global da Geane (13/12/2026): sempre que salvar qualquer coisa,
+   indicador visível "Salvo ✓" com horário, em todas as telas. Centralizado
+   aqui, no api(), para nenhum salvamento ficar sem confirmação. Não
+   dispara em leitura (GET), login/sessão, pergunta à IA, sincronização
+   sem mudança nem conferências que não gravam. O toast específico de cada
+   tela continua existindo; este selo é discreto, no canto, e some sozinho. */
+const SAVED_INDICATOR_EXCLUDED=new Set(['relationship-ai','recovery-verify','recovery-upload']);
+function savedIndicatorApplies(action,payload){
+ if(!action||action.startsWith('access-')||action.startsWith('analytics-'))return false;
+ if(SAVED_INDICATOR_EXCLUDED.has(action))return false;
+ if(action==='campaign-sync'&&payload?.result?.changed===0)return false;
+ return true;
+}
+let savedIndicatorTimer=null;
+function showSavedIndicator(action,payload){
+ if(!savedIndicatorApplies(action,payload))return;
+ try{
+  let el=document.getElementById('saved-indicator');
+  if(!el){
+   el=document.createElement('div');
+   el.id='saved-indicator';el.setAttribute('role','status');el.setAttribute('aria-live','polite');
+   el.style.cssText='position:fixed;right:18px;bottom:18px;z-index:120;background:#51463C;color:#F9F6F2;border:1px solid #D4AF72;border-radius:999px;padding:7px 14px;font:600 12.5px Montserrat,system-ui,sans-serif;box-shadow:0 8px 24px rgba(81,70,60,.35);opacity:0;transition:opacity .25s;pointer-events:none';
+   document.body.appendChild(el);
+  }
+  const time=new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date());
+  el.textContent='Salvo \u2713 '+time;
+  el.style.opacity='1';
+  clearTimeout(savedIndicatorTimer);
+  savedIndicatorTimer=setTimeout(()=>{el.style.opacity='0';},4000);
+ }catch{}
+}
+globalThis.GeaneSavedIndicator={show:showSavedIndicator,applies:savedIndicatorApplies};
 let toastDismissBound=false;
 function toast(text){
  const el=$('toast'),label=$('toast-text');
@@ -124,7 +158,7 @@ function render(){
  const gestaoBar=ensureGestaoTabs();gestaoBar.classList.toggle('hidden',view!=='gestao');
  if(view==='gestao')applyGestaoTab(gestaoTab());else delete document.body.dataset.gestaoTab;
  if(view==='gestao'){$('page-title').textContent=$('breadcrumb').textContent='Gestão';$('page-subtitle').textContent='Financeiro, métricas e precificação da clínica.';}
- if(view==='avisos'){$('page-title').textContent=$('breadcrumb').textContent='Avisos';$('page-subtitle').textContent='Tarefas vencidas, confirmações de hoje, renovações e recebíveis.';}
+ if(view==='avisos'){$('page-title').textContent=$('breadcrumb').textContent='Avisos';$('page-subtitle').textContent='Confirmações de hoje, renovações e recebíveis.';}
  premiumUI?.afterRender?.(view);
  document.querySelectorAll('[data-view="backup"]').forEach(node=>node.classList.toggle('hidden',!can('manage')));
  let settingsReturn=$('settings-context-return');if(!settingsReturn){settingsReturn=document.createElement('div');settingsReturn.id='settings-context-return';settingsReturn.className='settings-context-return';settingsReturn.innerHTML='<button type="button" class="btn secondary" data-view="settings">Voltar para Configurações</button>';$('relationship-section')?.before(settingsReturn);}settingsReturn.classList.toggle('hidden',view!=='relationship-settings');
@@ -166,7 +200,7 @@ const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchr
    A ordem dos scripts de cada pacote respeita as dependências lidas na
    instalação (ex.: receipt/finance antes de relationship; offer-editor
    antes de procedure-pricing; proposta e simulador antes da ficha). */
-const ASSET_VERSION='2026-12-13.14';
+const ASSET_VERSION='2026-12-13.15';
 const assetUrl=path=>path+'?v='+ASSET_VERSION;
 const loadedStyles=new Set(),loadedScripts=new Set(),loadingBundles=new Map();
 function loadStyle(path){

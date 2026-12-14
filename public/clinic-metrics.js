@@ -4,9 +4,17 @@
    cidade vêm do cadastro (Nova paciente), a consulta e o retorno vêm dos
    agendamentos, o fechamento vem das vendas e os procedimentos mais feitos
    vêm dos procedimentos realizados.
-   Sem mês, tudo é acumulado. Com mês ('AAAA-MM'), as listas passam a ser
-   do mês e surge a revisão do mês: a coorte das primeiras consultas do
-   mês (quantas fecharam e quantas voltaram) e a comparação com o mês
+   Funil por período (correção 13/12/2026, noite): cada etapa conta
+   pela data do evento dela dentro do período escolhido (mês ou
+   from/to) — cadastro, primeiro agendamento, primeira consulta
+   realizada, primeiro fechamento e primeiro retorno. As etapas não
+   são a mesma turma: quem fechou no período pode ter consultado antes.
+   Sem período, o funil é acumulado (vida toda). Etapa sem data
+   confiável (contato sem data de cadastro, contrato sem data) não
+   entra no recorte e volta em stage.undated para a tela explicar,
+   com o acumulado em stage.accumulated. Com mês ('AAAA-MM') surge
+   também a revisão do mês: a coorte das primeiras consultas do mês
+   (quantas fecharam e quantas voltaram) e a comparação com o mês
    anterior, para a revisão de fim de mês.
    Frente C (2026-12-08): período livre (from/to), filtros por
    procedimento, origem e forma de pagamento, membros por etapa/ranking
@@ -27,9 +35,9 @@ globalThis.GeaneClinicMetrics=(()=>{
  const isDeadProcedure=status=>['cancelled','cancelado','cancelada','superseded','estornado'].includes(fold(status));
  const personIdOf=patient=>patient?.person_id||patient?.id||null;
  const moneyOf=value=>{const n=Number(value);return Number.isFinite(n)?n:0;};
- const visitsOf=patient=>(Array.isArray(patient?.appointments)?patient.appointments:[]).map(row=>({on:day(row.scheduled_on||row.appointment_on||row.on),status:row.status||'scheduled',source:row.source||row.kind||null})).filter(row=>row.on);
+ const visitsOf=patient=>(Array.isArray(patient?.appointments)?patient.appointments:[]).map(row=>({on:day(row.scheduled_on||row.appointment_on||row.on),createdOn:day(row.created_at||row.createdAt),status:row.status||'scheduled',source:row.source||row.kind||null})).filter(row=>row.on);
  const proceduresOf=patient=>(Array.isArray(patient?.procedures)?patient.procedures:[]).map(row=>({on:day(row.performed_on||row.on),key:row.procedure_key||row.procedureKey||row.kind||row.name||'',name:row.procedure_name||row.name||row.title||'',status:row.status||'',amount:moneyOf(row.amount)})).filter(row=>row.on&&!isDeadProcedure(row.status));
- const contractsOf=patient=>(Array.isArray(patient?.contracts)?patient.contracts:[]).filter(row=>!row.archived&&!isDeadProcedure(row.data?.status||row.status));
+ const contractsOf=patient=>(Array.isArray(patient?.contracts)?patient.contracts:[]).filter(row=>!row.archived&&!isDeadProcedure(row.data?.status||row.status)&&(row.data?.terms?.type||row.terms?.type)!=='other'); // tipo Outro (curso/acerto) entra no financeiro, não como procedimento
  function catalogLabel(catalog,key,name){
   const wanted=fold(key)||fold(name);
   const found=(Array.isArray(catalog)?catalog:[]).find(item=>[item.id,item.key,item.label,item.name,item.title].some(field=>field&&fold(field)===wanted));
@@ -67,45 +75,77 @@ globalThis.GeaneClinicMetrics=(()=>{
    const id=row.personId||row.person_id||null;if(!id)continue;
    const entry=salesByPerson.get(id)||{total:0,purchases:0,name:row.patient||null};
    entry.total+=moneyOf(row.sale);entry.purchases++;if(row.patient)entry.name=row.patient;
+   const saleOn=day(row.date);if(saleOn&&(!entry.firstSaleOn||saleOn<entry.firstSaleOn))entry.firstSaleOn=saleOn;
    salesByPerson.set(id,entry);
   }
   const facts0=active.map(patient=>{
    const visits=visitsOf(patient).filter(row=>row.source!=='combo-session');
    const attendedVisits=visits.filter(row=>isAttended(row.status));
    const procedures=proceduresOf(patient);
-   const firstEventOn=[...attendedVisits.map(row=>row.on),...procedures.map(row=>row.on)].filter(Boolean).sort()[0]||null;
-   const closed=salesByPerson.has(personIdOf(patient))||contractsOf(patient).length>0||procedures.some(row=>row.amount>0);
-   let returned=false;
-   if(firstEventOn)returned=procedures.some(row=>row.on>firstEventOn)||attendedVisits.some(row=>row.on>firstEventOn);
-   else returned=procedures.length+attendedVisits.length>=2;
-   return {patient,personId:personIdOf(patient),visits,attendedVisits,procedures,firstEventOn,closed,returned,
-    booked:visits.some(row=>isBooked(row.status))||procedures.length>0};
+   const attendedOn=[...attendedVisits.map(row=>row.on),...procedures.map(row=>row.on)].filter(Boolean).sort();
+   const firstEventOn=attendedOn[0]||null;
+   // Data de cada evento do funil (ver cabeçalho): cadastro no sistema,
+   // primeiro agendamento (criação ou data marcada, a que vier antes —
+   // lançamento retroativo conta no dia do atendimento, agendamento
+   // futuro conta no dia em que foi marcado), primeira consulta
+   // realizada, primeiro fechamento (venda, contrato ou procedimento
+   // pago, o que tiver data mais antiga) e primeiro retorno (segundo
+   // atendimento realizado depois do primeiro).
+   const registeredOn=day(patient.created_at||patient.createdAt||patient.registered_on||patient.registeredOn||patient.intake?.registeredOn);
+   const bookedOn=[...visits.filter(row=>isBooked(row.status)).map(row=>[row.createdOn,row.on].filter(Boolean).sort()[0]),...procedures.map(row=>row.on)].filter(Boolean).sort();
+   const firstBookedOn=bookedOn[0]||null;
+   const contracts=contractsOf(patient);
+   // Fechamento pela venda registrada; sem venda, pelo contrato; sem
+   // contrato, pelo procedimento pago. (Procedimento pago antes da
+   // venda registrada não puxa o fechamento para o mês anterior.)
+   const contractDates=contracts.map(row=>day(row.data?.contractedOn||row.data?.contracted_on||row.contractedOn||row.contracted_on||row.date)).filter(Boolean).sort();
+   const paidProcedureDates=procedures.filter(row=>row.amount>0).map(row=>row.on).filter(Boolean).sort();
+   const closedDates=[salesByPerson.get(personIdOf(patient))?.firstSaleOn||contractDates[0]||paidProcedureDates[0]].filter(Boolean);
+   const closed=salesByPerson.has(personIdOf(patient))||contracts.length>0||procedures.some(row=>row.amount>0);
+   const closedOn=closedDates[0]||null;
+   const returnOn=firstEventOn?attendedOn.find(on=>on>firstEventOn)||null:null;
+   return {patient,personId:personIdOf(patient),visits,attendedVisits,procedures,firstEventOn,closed,returned:Boolean(returnOn),
+    booked:Boolean(firstBookedOn),registeredOn,firstBookedOn,closedOn,returnOn};
   });
-  // Filtros de período livre e origem estreitam o funil; o filtro de
-  // procedimento estreita só as listas de procedimentos (o funil é de
-  // pessoas, não de procedimentos).
-  const facts=facts0.filter(fact=>(!originWanted||fold(fact.patient.intake?.origin||'')===originWanted)&&(!rangeFrom&&!rangeTo||!fact.firstEventOn?(!rangeFrom&&!rangeTo):inRange(fact.firstEventOn)));
-  const member=fact=>({personId:fact.personId,name:fact.patient.name||'Paciente'});
-  const funnel={contacted:0,consulted:0,firstConsulted:0,closed:0,returned:0};
-  const funnelMembers={contacted:[],consulted:[],firstConsulted:[],closed:[],returned:[]};
-  let attendedPatients=0,activePatients=0;
-  for(const fact of facts){
-   funnel.contacted++;funnelMembers.contacted.push(member(fact));
-   if(fact.patient.category_id==='active')activePatients++;
-   if(fact.procedures.length)attendedPatients++;
-   if(fact.booked){funnel.consulted++;funnelMembers.consulted.push(member(fact));}
-   if(fact.firstEventOn){funnel.firstConsulted++;funnelMembers.firstConsulted.push(member(fact));}
-   if(fact.firstEventOn&&fact.closed){funnel.closed++;funnelMembers.closed.push(member(fact));}
-   if(fact.firstEventOn&&fact.closed&&fact.returned){funnel.returned++;funnelMembers.returned.push(member(fact));}
-  }
-  const stages=[
-   {id:'contacted',label:'Contatos registrados',count:funnel.contacted,definition:'Pessoas cadastradas no CRM, com ou sem atendimento.',members:funnelMembers.contacted},
-   {id:'consulted',label:'Viraram consultas',count:funnel.consulted,definition:'Contatos com pelo menos um agendamento marcado (não cancelado) ou um procedimento já realizado.',members:funnelMembers.consulted},
-   {id:'firstConsulted',label:'Primeiras consultas realizadas',count:funnel.firstConsulted,definition:'Contatos com pelo menos um atendimento realizado. A primeira consulta é o primeiro atendimento realizado de cada paciente.',members:funnelMembers.firstConsulted},
-   {id:'closed',label:'Fecharam',count:funnel.closed,definition:'Das primeiras consultas realizadas, quantas viraram venda: contrato, procedimento pago ou venda registrada no financeiro.',members:funnelMembers.closed},
-   {id:'returned',label:'Retornos',count:funnel.returned,definition:'Das que fecharam, quantas voltaram: outro procedimento ou outro atendimento realizado depois do primeiro.',members:funnelMembers.returned},
+  // A origem estreita todas as listas; o período é aplicado por evento
+  // em cada número (funil, procedimentos, vendas, origens), nunca como
+  // coorte escondida. O filtro de procedimento estreita só as listas de
+  // procedimentos (o funil é de pessoas, não de procedimentos).
+  const facts=facts0.filter(fact=>!originWanted||fold(fact.patient.intake?.origin||'')===originWanted);
+  const monthKeyEarly=typeof month==='string'&&/^\d{4}-\d{2}$/.test(month)?month:null;
+  const periodFrom=monthKeyEarly?monthKeyEarly+'-01':rangeFrom;
+  const periodTo=monthKeyEarly?(()=>{const [y,m]=monthKeyEarly.split('-').map(Number);return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);})():rangeTo;
+  const hasPeriod=Boolean(periodFrom||periodTo);
+  const inPeriod=value=>{const d=day(value);if(!d)return false;if(periodFrom&&d<periodFrom)return false;if(periodTo&&d>periodTo)return false;return true;};
+  const member=(fact,on)=>({personId:fact.personId,name:fact.patient.name||'Paciente',...(on?{on}:{})});
+  // Cada etapa: evento dela no período (ou acumulado, sem período).
+  // undated = quem já atingiu a etapa mas sem data confiável para o
+  // recorte; accumulated = total da vida toda, para a tela mostrar ao
+  // lado quando o período esconde alguém sem data.
+  const stageDefs=[
+   {id:'contacted',label:'Contatos registrados',basis:'pela data de cadastro no sistema',definition:'Pessoas cadastradas no CRM no período, pela data de cadastro no sistema. Quem não tem data de cadastro não entra no recorte do período.',eventOn:fact=>fact.registeredOn,ever:()=>true},
+   {id:'consulted',label:'Viraram consultas',basis:'pelo primeiro agendamento',definition:'Pessoas cujo primeiro agendamento (não cancelado) ou primeiro procedimento caiu no período.',eventOn:fact=>fact.firstBookedOn,ever:fact=>fact.booked},
+   {id:'firstConsulted',label:'Primeiras consultas realizadas',basis:'pela primeira consulta realizada',definition:'Pessoas cuja primeira consulta realizada (atendimento ou procedimento) caiu no período.',eventOn:fact=>fact.firstEventOn,ever:fact=>Boolean(fact.firstEventOn)},
+   {id:'closed',label:'Fecharam',basis:'pelo primeiro fechamento',definition:'Pessoas cujo primeiro fechamento caiu no período: pela data da venda registrada no financeiro; sem venda, pela data do contrato; sem contrato, pela data do procedimento pago. Contrato sem data não entra no recorte do período.',eventOn:fact=>fact.closedOn,ever:fact=>fact.closed},
+   {id:'returned',label:'Retornos',basis:'pelo primeiro retorno',definition:'Pessoas cujo primeiro retorno caiu no período: outro atendimento ou procedimento realizado depois do primeiro.',eventOn:fact=>fact.returnOn,ever:fact=>fact.returned},
   ];
+  const stages=stageDefs.map(def=>{
+   const members=[],undatedMembers=[];let accumulated=0;
+   for(const fact of facts){
+    if(def.ever(fact))accumulated++;
+    const on=def.eventOn(fact);
+    if(hasPeriod){
+     if(on&&inPeriod(on))members.push(member(fact,on));
+     else if(!on&&def.ever(fact))undatedMembers.push(member(fact));
+    }else if(def.ever(fact))members.push(member(fact,on));
+   }
+   return {id:def.id,label:def.label,basis:def.basis,definition:def.definition,count:members.length,members,
+    undated:hasPeriod?undatedMembers.length:0,undatedMembers:hasPeriod?undatedMembers:[],accumulated};
+  });
   stages.forEach((stage,index)=>{stage.rate=index===0?null:stages[index-1].count>0?stage.count/stages[index-1].count:null;});
+  const funnel={contacted:stages[0].count,consulted:stages[1].count,firstConsulted:stages[2].count,closed:stages[3].count,returned:stages[4].count};
+  const attendedPatients=facts.filter(fact=>fact.procedures.some(row=>!hasPeriod||inPeriod(row.on))).length;
+  const activePatients=facts.filter(fact=>fact.patient.category_id==='active').length;
   const monthKey=typeof month==='string'&&/^\d{4}-\d{2}$/.test(month)?month:null;
   const monthsSet=new Set();
   for(const fact of facts){
@@ -145,7 +185,11 @@ globalThis.GeaneClinicMetrics=(()=>{
    spenders.set(id,entry);
   }
   const topSpenders=[...spenders.entries()].map(([personId,entry])=>({personId,name:names.get(personId)||entry.name||'Paciente',total:entry.total,purchases:entry.purchases,members:[{personId,name:names.get(personId)||entry.name||'Paciente'}]})).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'pt-BR')).slice(0,10);
-  const originPatients=inMonth?monthFacts(monthKey).map(fact=>fact.patient):(rangeFrom||rangeTo)?facts.map(fact=>fact.patient):active;
+  // Origens/cidades do período: pacientes com algum movimento no
+  // período (cadastro, agendamento, atendimento, fechamento ou
+  // retorno) — a origem é do cadastro, então a base precisa ser dita
+  // na tela. Sem período, todas as fichas ativas.
+  const originPatients=hasPeriod?facts.filter(fact=>[fact.registeredOn,fact.firstBookedOn,fact.firstEventOn,fact.closedOn,fact.returnOn].some(on=>on&&inPeriod(on))).map(fact=>fact.patient):active;
   const originMembers=new Map(),cityMembers=new Map();
   for(const patient of originPatients){
    const o=String(patient.intake?.origin||'').trim()||'Não informada',c=String(patient.intake?.city||'').trim()||'Não informada',m={personId:personIdOf(patient),name:patient.name||'Paciente'};
@@ -183,7 +227,7 @@ globalThis.GeaneClinicMetrics=(()=>{
   // Série mensal (vendas e recebido por mês) e distribuição por forma
   // de pagamento, para os gráficos. O recebido vem dos receipts do
   // financeiro; as vendas, das mesmas linhas comerciais do financeiro.
-  const inPeriod=value=>{const d=day(value);if(!d)return false;if(inMonth)return monthOf(d)===monthKey;return inRange(d);};
+  // inPeriod (acima) já cobre mês e intervalo livre para os gráficos.
   const seriesMap=new Map();
   const bumpSeries=(key,kind,value)=>{const entry=seriesMap.get(key)||{month:key,sales:0,received:0};entry[kind]+=moneyOf(value);seriesMap.set(key,entry);};
   // A série de 6 meses do gráfico precisa dos meses anteriores ao mês
@@ -196,7 +240,7 @@ globalThis.GeaneClinicMetrics=(()=>{
   for(const receipt of Array.isArray(receipts)?receipts:[]){if(!inPeriod(receipt.receivedOn))continue;const label=String(receipt.paymentMethod||receipt.payment_method||'').trim()||'Não informado',entry=paymentGroups.get(label)||{label,count:0,total:0};entry.count++;entry.total+=moneyOf(receipt.net);paymentGroups.set(label,entry);}
   const distributions={paymentMethods:[...paymentGroups.values()].sort((a,b)=>b.total-a.total)};
   const availableFilters={procedures:[...new Set(proceduresAll.map(row=>catalogLabel(procedureCatalog,row.key||row.name,row.key||row.name)))].sort((a,b)=>a.localeCompare(b,'pt-BR')),origins:[...new Set(active.map(p=>String(p.intake?.origin||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')),paymentMethods:[...new Set((Array.isArray(receipts)?receipts:[]).map(receipt=>String(receipt.paymentMethod||receipt.payment_method||'').trim()||'Não informado'))].sort((a,b)=>a.localeCompare(b,'pt-BR'))};
-  return {totals:{contacts:funnel.contacted,attendedPatients,activePatients},stages,topProcedures,topSpenders,origins,cities,months,month:monthReview,management,opportunities,monthlySeries,distributions,filters:{from:rangeFrom,to:rangeTo,procedure:procedureWanted?procedure:null,origin:originWanted?origin:null,paymentMethod:paymentWanted?paymentMethod:null},availableFilters};
+  return {totals:{contacts:funnel.contacted,attendedPatients,activePatients},period:{from:periodFrom,to:periodTo,hasPeriod},stages,topProcedures,topSpenders,origins,cities,months,month:monthReview,management,opportunities,monthlySeries,distributions,filters:{from:rangeFrom,to:rangeTo,procedure:procedureWanted?procedure:null,origin:originWanted?origin:null,paymentMethod:paymentWanted?paymentMethod:null},availableFilters};
  }
  return {buildClinicMetrics};
 })();

@@ -676,3 +676,7 @@ body:not(.luxury-dark) .ficha-timeline-item.ficha-timeline-item-new{background:#
  .migrated-document .chart-record-actions{width:100%;justify-content:flex-start}
  .migrated-download{flex:1 1 auto}
 }
+
+/* Trava de custo na contratação (13/12/2026) */
+.procedure-cost-guard{background:#F7E8C8;border:1.5px solid #D4AF72;border-radius:12px;padding:11px 13px;margin-top:10px;color:#51463C}
+.procedure-cost-guard p{margin:0 0 8px;font-size:13px;font-weight:700;line-height:1.5}

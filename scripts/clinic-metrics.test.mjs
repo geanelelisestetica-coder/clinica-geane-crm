@@ -99,8 +99,10 @@ test('revisao do mes usa a coorte das primeiras consultas e compara com o mes an
  assert.equal(result.month.previous.salesInMonth,500);
  assert.deepEqual(result.topProcedures.map(row=>[row.label,row.count]),[['Botox',1]]);
  assert.deepEqual(result.topSpenders.map(row=>[row.name,row.total]),[['Paciente d',1200]]);
- assert.deepEqual(result.origins,[{origin:'Instagram',count:2,members:[{personId:'a',name:'Paciente a'},{personId:'d',name:'Paciente d'}]}]);
- assert.deepEqual(result.cities,[{city:'Viçosa',count:2,members:[{personId:'a',name:'Paciente a'},{personId:'d',name:'Paciente d'}]}]);
+ // Origens/cidades do mês: pacientes com movimento no mês — a 'e'
+ // entra porque voltou em 30/10, mesmo com primeira consulta em setembro.
+ assert.deepEqual(result.origins,[{origin:'Instagram',count:2,members:[{personId:'a',name:'Paciente a'},{personId:'d',name:'Paciente d'}]},{origin:'Não informada',count:1,members:[{personId:'e',name:'Paciente e'}]}]);
+ assert.deepEqual(result.cities,[{city:'Viçosa',count:2,members:[{personId:'a',name:'Paciente a'},{personId:'d',name:'Paciente d'}]},{city:'São Miguel do Anta',count:1,members:[{personId:'e',name:'Paciente e'}]}]);
 });
 
 test('procedimento realizado sem agendamento conta como consulta e primeira consulta',async t=>{

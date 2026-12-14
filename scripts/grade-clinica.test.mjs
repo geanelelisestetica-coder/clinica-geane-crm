@@ -136,7 +136,7 @@ test('cadência editada: finalidade do passo vale no plano', () => {
   assert.equal(byKey.D3.scheduled_on, '2026-11-04');
 });
 
-test('avisos: agrega tarefas vencidas, confirmações, renovações, recebíveis e vencimentos', () => {
+test('avisos: tarefa vencida expira e não entra; confirmações, renovações, recebíveis e vencimentos agregam', () => {
   const input = {
     today: '2026-12-08',
     tasks: [
@@ -161,8 +161,8 @@ test('avisos: agrega tarefas vencidas, confirmações, renovações, recebíveis
     ],
   };
   const list = buildAvisos(input);
-  assert.deepEqual(list.map(item => item.kind), ['recebivel-vencido', 'tarefa-vencida', 'confirmar-hoje', 'procedimento-vencido', 'renovacao-clube']);
-  assert.equal(countAvisos(input), 5);
+  assert.deepEqual(list.map(item => item.kind), ['recebivel-vencido', 'confirmar-hoje', 'procedimento-vencido', 'renovacao-clube']);
+  assert.equal(countAvisos(input), 4);
   assert.equal(list.find(item => item.kind === 'renovacao-clube').title, 'Renovação do Clube do Botox em 12 dias');
   assert.equal(buildAvisos({ today: '2026-12-08' }).length, 0);
 });
@@ -646,8 +646,14 @@ test('precificação: lista resumida abre o detalhe, com painel de insumos e nov
   assert.ok(ui.includes('openId = null; paint()'));
   assert.ok(ui.includes('<details class="pricing-details" open>'));
   assert.ok(ui.includes('function suppliesPanelHtml()'));
-  assert.ok(ui.includes('Painel geral de insumos'));
-  assert.ok(ui.includes('pricing-supplies-table'));
+  // Sub-abas e painel de insumos editável (13/12/2026, frente C).
+  assert.ok(ui.includes('data-pricing-subtab'));
+  assert.ok(ui.includes('Lista de insumos'));
+  assert.ok(ui.includes('data-supply-panel-save'));
+  assert.ok(ui.includes('data-supply-panel-add'));
+  assert.ok(ui.includes('data-pricing-apply'));
+  assert.ok(ui.includes('data-pricing-toggle-active'));
+  assert.ok(ui.includes('data-pricing-delete'));
   assert.ok(ui.includes('data-pricing-new-minutes'));
   assert.ok(ui.includes('data-pricing-new-margin'));
   assert.ok(ui.includes('data-pricing-new-price'));
@@ -655,8 +661,9 @@ test('precificação: lista resumida abre o detalhe, com painel de insumos e nov
   assert.ok(ui.includes('data-new-supply="name"'));
   assert.ok(ui.includes('newSupplies = []; openId = id;'));
   const css = await readFile('public/grade-clinica.css', 'utf8');
-  assert.ok(css.includes('.pricing-summary-open'));
-  assert.ok(css.includes('.pricing-supplies-table'));
+  assert.ok(css.includes('.pricing-row-open'));
+  assert.ok(css.includes('.pricing-supply-panel-row'));
+  assert.ok(css.includes('.pricing-subtab'));
 });
 
 test('nomes das tarefas: display_name humano no Meu dia, nos Avisos e nos Contatos', async () => {

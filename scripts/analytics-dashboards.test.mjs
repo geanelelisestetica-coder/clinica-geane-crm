@@ -115,9 +115,12 @@ test('metricas no navegador: membros por etapa, periodo livre e filtros derivado
  assert.equal(result.management.churn.rate,0);
  assert.equal(result.opportunities.total,0);
  assert.deepEqual(result.monthlySeries.map(r=>[r.month,r.sales]),[['2026-09',500],['2026-10',1200],['2026-11',1200]]);
- // Período livre: coorte de outubro (primeira consulta em outubro).
+ // Período livre (outubro): cada etapa pela data do evento dela —
+ // sem data de cadastro ninguém entra em contatos; agendaram a/d,
+ // primeiras consultas a/d, fechou d (a fechou em novembro), retorno e.
  const ranged=plain(metrics.buildClinicMetrics({...base,from:'2026-10-01',to:'2026-10-31'}));
- assert.deepEqual(ranged.stages.map(s=>s.count),[2,2,2,2,1]);
+ assert.deepEqual(ranged.stages.map(s=>s.count),[0,2,2,1,1]);
+ assert.equal(ranged.stages[0].undated,5);
  // Filtro por origem e por procedimento.
  assert.deepEqual(plain(metrics.buildClinicMetrics({...base,origin:'Instagram'})).stages.map(s=>s.count),[2,2,2,2,1]);
  assert.deepEqual(plain(metrics.buildClinicMetrics({...base,procedure:'peeling'})).topProcedures.map(r=>[r.label,r.count]),[['Peeling',1]]);
@@ -167,9 +170,11 @@ test('dashboard: funil e rankings com drill-down, graficos, gestao, oportunidade
  assert.match(d.body.textContent,/Gestão/);
  assert.match(d.body.textContent,/Oportunidades em aberto/);
  assert.match(d.body.textContent,/não é receita/);
+ // Fecharam em novembro (período padrão): só a 'a' — a 'd' fechou em
+ // outubro e não entra mais no número do mês.
  d.querySelector('[data-drill="stage:closed"]').click();
  assert.match(d.querySelector('.drill-panel').textContent,/Paciente a/);
- assert.match(d.querySelector('.drill-panel').textContent,/Paciente d/);
+ assert.doesNotMatch(d.querySelector('.drill-panel').textContent,/Paciente d/);
  d.querySelector('[data-drill="procedure:peeling"]').click();
  assert.match(d.querySelector('.drill-panel').textContent,/Peeling/);
 });

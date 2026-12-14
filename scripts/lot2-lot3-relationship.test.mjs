@@ -39,7 +39,7 @@ test('Lote 2 (5): cada contato da régua tem finalidade assistencial, acompanham
 test('Lote 2 (4): situação do contato é independente da fase do CRM',()=>{
   const pending=(scheduled_on,extra={})=>({id:'t',person_id:'p',step_key:'D1',status:'pending',scheduled_on,...extra});
   assert.equal(contactSituationFor({tasks:[pending('2026-12-08')],today}),'action_needed');
-  assert.equal(contactSituationFor({tasks:[pending('2026-12-01')],today}),'action_needed');
+  assert.equal(contactSituationFor({tasks:[pending('2026-12-01')],today}),'scheduled','tarefa vencida expira e não pede ação (regra de 13/12/2026)');
   assert.equal(contactSituationFor({tasks:[{id:'t',status:'sent',sent_on:'2026-12-07'}],today}),'awaiting_response');
   assert.equal(contactSituationFor({tasks:[{id:'t',status:'sent',sent_on:'2026-12-07',response:'interested',response_on:'2026-12-07'}],today}),'none');
   assert.equal(contactSituationFor({tasks:[pending('2026-12-20')],today}),'scheduled');

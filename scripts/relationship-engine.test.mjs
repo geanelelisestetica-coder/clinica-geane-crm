@@ -130,10 +130,13 @@ test('hair uses only manually supplied cadence and date; invalid manual steps do
 });
 
 test('commercial stages advance only after a confirmed previous message',()=>{
-  const lead=cadence();assert.equal(nextCadenceTask(lead,{today}).step_key,'D0');
-  const current=pending('D0','2026-10-01');assert.equal(nextCadenceTask(lead,{tasks:[current],today}).step_key,'D0');
-  assert.equal(nextCadenceTask(lead,{tasks:[sent('D0','2026-10-10')],today}).scheduled_on,'2026-10-11');
-  assert.equal(nextCadenceTask(lead,{tasks:[sent('D0','2026-10-10'),sent('D1','2026-10-20')],today}).scheduled_on,'2026-10-13','Late D1 does not move the first-contact anchor');
+  const lead=cadence('interested',{started_on:today});assert.equal(nextCadenceTask(lead,{today}).step_key,'D0');
+  const current=pending('D0',today);assert.equal(nextCadenceTask(lead,{tasks:[current],today}).step_key,'D0');
+  assert.equal(nextCadenceTask(lead,{tasks:[sent('D0','2026-10-25')],today}).scheduled_on,'2026-10-26');
+  const late=nextCadenceTask(lead,{tasks:[sent('D0','2026-10-20'),sent('D1','2026-10-25')],today});
+  assert.equal(late.step_key,'D7');assert.equal(late.scheduled_on,'2026-10-27','Late D1 does not move the first-contact anchor; elapsed D3 expires');
+  // Sequência inicial toda vencida expira e cai na reativação futura.
+  assert.equal(nextCadenceTask(cadence(),{today}).step_key,'reactivation_1');
 });
 test('D1/D3/D7 respect exact 24/72/168 hours when send timestamp is available',()=>{
   const lead=cadence('interested',{first_sent_on:'2026-10-26',first_sent_at:'2026-10-27T02:50:00Z'}),d0=sent('D0','2026-10-26',{sent_at:'2026-10-27T02:50:00Z'});
@@ -142,9 +145,9 @@ test('D1/D3/D7 respect exact 24/72/168 hours when send timestamp is available',(
   const d7=nextCadenceTask(lead,{tasks:[d0,sent('D1','2026-10-27'),sent('D3','2026-10-29')],today});assert.equal(d7.scheduled_at,'2026-11-03T02:50:00.000Z');
 });
 test('quote follow-ups anchor to presentation, not a late D1 send',()=>{
-  const quote={id:'quote',presented_on:'2026-10-01'},budget=cadence('quote',{quote_id:'quote',first_sent_on:'2026-10-05',first_sent_at:'2026-10-05T15:00:00Z'});
-  assert.equal(nextCadenceTask(budget,{quote,today}).scheduled_on,'2026-10-02');
-  assert.equal(nextCadenceTask(budget,{quote,tasks:[sent('D1','2026-10-05')],today}).scheduled_on,'2026-10-04');
+  const quote={id:'quote',presented_on:'2026-10-25'},budget=cadence('quote',{quote_id:'quote',first_sent_on:'2026-10-26',first_sent_at:'2026-10-26T15:00:00Z'});
+  assert.equal(nextCadenceTask(budget,{quote,today}).scheduled_on,'2026-10-26');
+  assert.equal(nextCadenceTask(budget,{quote,tasks:[sent('D1','2026-10-26')],today}).scheduled_on,'2026-10-28');
 });
 test('initial unanswered sequence reactivates 60 days after its actual last send',()=>{
   const messages=[sent('D0','2026-10-01'),sent('D1','2026-10-02'),sent('D3','2026-10-04'),sent('D7','2026-10-20')];
@@ -158,13 +161,13 @@ test('reactivation repeats with exact actual send timestamp when recorded',()=>{
 test('all commercial responses suspend no-response sequence and do not stop independent procedure cadence',()=>{
   for(const response of ['scheduled','interested','responded','waiting','no_interest','lost']){
     assert.equal(nextCadenceTask(cadence('interested',{response}),{tasks:[sent('D0','2026-10-01')],today}),null,response);
-    assert.equal(nextCadenceTask(cadence('procedure',{response}),{procedure:procedure(),today}).step_key,'D1',response);
+    assert.equal(nextCadenceTask(cadence('procedure',{response}),{procedure:procedure('botox',{performed_on:'2026-10-25'}),today}).step_key,'D1',response);
   }
 });
 test('no interest excludes periodic commercial contact, but allows procedure care and explicit campaign',()=>{
   const profile={contact_preference:'no_interest'};
   assert.equal(nextCadenceTask(cadence('reactivation'),{profile,today}),null);
-  assert.equal(nextCadenceTask(cadence('procedure'),{profile,procedure:procedure(),today}).step_key,'D1');
+  assert.equal(nextCadenceTask(cadence('procedure'),{profile,procedure:procedure('botox',{performed_on:'2026-10-25'}),today}).step_key,'D1');
   assert(canMessagePatient(profile,{kind:'manual',payload:{campaign:true}}).allowed);
   assert(!canMessagePatient({lost:true},{kind:'manual',payload:{campaign:true}}).allowed);
 });
@@ -187,10 +190,13 @@ test('manual date overrides and a paused manual return does not revive old overd
   assert.equal(after.kind,'reactivation');assert.equal(after.scheduled_on,'2027-01-09');
 });
 
-test('weekly work screen groups overdue first and does not call an undated task overdue',()=>{
-  const rows=[pending('old','2026-10-25'),pending('today',today),pending('this-week','2026-11-01'),pending('future','2026-11-02'),pending('manual',null)];
-  const result=state({tasks:rows});assert.deepEqual(Object.values(result.groups).map(group=>group.length),[1,1,1,1,1]);
-  assert.equal(result.groups.undated[0].scheduled_on,null);assert.equal(result.counts.overdue,1);
+test('weekly work screen groups by send day and expired tasks leave the groups',()=>{
+  const rows=[pending('old','2026-10-23'),pending('weekend','2026-10-25'),pending('today',today),pending('this-week','2026-11-01'),pending('future','2026-11-02'),pending('manual',null)];
+  const result=state({tasks:rows});
+  // 'old' (sexta) expirou; 'weekend' (domingo) envia hoje; grupos sem vencidas.
+  assert.deepEqual(Object.values(result.groups).map(group=>group.length),[0,2,0,2,1]);
+  assert.equal(result.groups.undated[0].scheduled_on,null);assert.equal(result.counts.overdue,0);
+  assert.equal(result.tasks.find(t=>t.step_key==='old').status,'expired');
 });
 test('upcoming manual return remains visible even while negotiation cadence is paused',()=>{
   const result=state({cadences:[cadence('interested',{status:'paused',response:'waiting',manual_resume_on:'2026-11-10'})],tasks:[pending('manual_resume_request','2026-11-10'),pending('D1','2026-10-02')]});
@@ -222,7 +228,7 @@ test('renewed same-type maintenance reminder is suppressed without deleting its 
   const result=state({procedures,tasks});
   assert.equal(result.tasks.length,2);assert.equal(result.tasks.find(item=>item.id==='old-maintenance').can_message,false);
   assert.match(result.tasks.find(item=>item.id==='old-maintenance').suppression_reason,/renovada/);
-  assert.equal(result.tasks.find(item=>item.id==='old-followup').can_message,true);assert.equal(result.groups.overdue.length,1);
+  assert.equal(result.tasks.find(item=>item.id==='old-followup').status,'expired');assert.equal(result.tasks.find(item=>item.id==='old-followup').can_message,false);assert.equal(result.groups.overdue.length,0);
 });
 test('patient list remains A-Z and multiple procedure cadences stay linked to their own procedure',()=>{
   const result=state({people:[{id:'z',name:'Zélia'},{id:'a',name:'Ágata'}],records:[],procedures:[procedure('botox',{person_id:'z'}),procedure('filler',{person_id:'z'})],tasks:[pending('D1',today,{person_id:'z',procedure_id:'procedure-botox',kind:'procedure'}),pending('D1',today,{id:'filler-task',person_id:'z',procedure_id:'procedure-filler',kind:'procedure'})]});
@@ -283,15 +289,15 @@ test('fully elapsed automatic procedure steps and maintenance are omitted, with 
   assert.equal(plan.maintenance_on,'2025-12-20');assert.deepEqual(plan.steps,[]);
   const result=state({procedures:[source],cadences:[adopted('procedure',{procedure_id:source.id})],tasks:procedurePlan(source).steps.map(s=>({...s,id:s.step_key,cadence_id:'cadence',person_id:'p',status:'pending'}))},adoption);
   assert.equal(result.counts.overdue,0);assert.equal(result.counts.tasks,0);assert.equal(result.counts.sent,0);
-  assert(result.tasks.every(t=>t.adoption_skipped&&!t.can_message&&!t.can_send_now&&t.status==='pending'));
+  assert(result.tasks.every(t=>t.adoption_skipped&&!t.can_message&&!t.can_send_now&&t.status==='expired'));
   assert.equal(result.patients[0].procedures[0].computed_maintenance_on,'2025-12-20');
 });
-test('an automatic stage due on adoption day is retained, and later overdue remains overdue',()=>{
+test('an automatic stage due on adoption day is retained, and later it expires instead of accumulating',()=>{
   const p=procedure('botox',{performed_on:'2026-10-26'}),c=adopted('procedure',{procedure_id:p.id}),t=pending('D1','2026-10-27',{procedure_id:p.id});
   const initial=state({procedures:[p],cadences:[c],tasks:[t]},adoption,new Date('2026-10-27T15:00:00Z'));
   const later=state({procedures:[p],cadences:[c],tasks:[t]},'2026-10-28',new Date('2026-10-28T15:00:00Z'));
   assert.equal(initial.tasks[0].scheduled_on,'2026-10-27');assert.equal(initial.counts.today,1);
-  assert.equal(later.tasks[0].scheduled_on,'2026-10-27');assert.equal(later.counts.overdue,1);
+  assert.equal(later.tasks[0].scheduled_on,'2026-10-27');assert.equal(later.tasks[0].status,'expired');assert.equal(later.counts.overdue,0);
 });
 test('future procedures retain their own future dates',()=>{
   const plan=procedurePlan(procedure('botox',{performed_on:'2026-11-05'}),{skipBeforeOn:adoption});assert.equal(plan.steps[0].scheduled_on,'2026-11-06');
@@ -304,7 +310,7 @@ test('projector retains real sends, explicit dates, undated manual actions and r
   const c=adopted(),p=procedure('botox',{performed_on:'2026-08-20'}),fixed=[sent('D1','2026-08-21'),pending('D15','2026-10-20',{payload:{manual_schedule:true}}),pending('D30',null,{manual:true}),pending('manual_resume_agreed','2026-10-20')];
   for(const task of fixed)assert.deepEqual(scheduleRelationshipTask(task,c,{procedure:p}),task);
   assert.equal(scheduleRelationshipTask(pending('D1','2026-10-28'),c,{procedure:p}).scheduled_on,'2026-08-21');
-  assert.equal(nextCadenceTask(c,{procedure:p,tasks:[fixed[1]],today:adoption}).scheduled_on,'2026-10-20');
+  assert.equal(nextCadenceTask(c,{procedure:p,tasks:[fixed[1]],today:adoption}).step_key,'D90','explicit manual date in the past expires; cadence continues in the future');
 });
 test('explicit maintenance override remains exact even if before adoption',()=>{
   const p=procedure('botox',{performed_on:'2026-06-01',maintenance_on:'2026-10-20'}),plan=procedurePlan(p,{skipBeforeOn:adoption});assert.deepEqual(plan.steps.map(s=>s.step_key),['maintenance']);assert.equal(plan.steps[0].scheduled_on,'2026-10-20');
@@ -336,7 +342,7 @@ test('historical quote skips elapsed D1/D3/D7 and uses the next60day reactivatio
 });
 test('new quote timestamp still observes a full24hours and never skips a post-adoption miss',()=>{
   const quote={id:'q',presented_on:'2026-10-27',presented_at:'2026-10-28T02:50:00Z'},c=adopted('quote',{started_on:'2026-10-27'}),next=nextCadenceTask(c,{quote,today:adoption});
-  assert.equal(next.step_key,'D1');assert.equal(next.scheduled_on,'2026-10-28');assert.equal(next.scheduled_at,'2026-10-29T02:50:00.000Z');assert.equal(nextCadenceTask(c,{quote,today:'2026-11-05'}).step_key,'D1');
+  assert.equal(next.step_key,'D1');assert.equal(next.scheduled_on,'2026-10-28');assert.equal(next.scheduled_at,'2026-10-29T02:50:00.000Z');assert.equal(nextCadenceTask(c,{quote,today:'2026-11-05'}).step_key,'reactivation_1','post-adoption miss expires instead of accumulating');
 });
 test('historical reactivation advances the existing60day timeline and actual send restarts only that60day interval',()=>{
   const c=adopted('reactivation',{started_on:'2026-08-20',payload:{schedule_skip_before_on:adoption,schedule_origin_on:'2026-08-20'}}),first=nextCadenceTask(c,{tasks:[],today:adoption});
@@ -445,11 +451,11 @@ test('nome da tarefa: chave interna e motivo registrado não mudam', () => {
 });
 
 test('nome da tarefa: a visão decorada traz display_name e o rascunho usa ele', () => {
-  const p = procedure('botox', { performed_on: '2026-10-01' });
+  const p = procedure('botox', { performed_on: '2026-10-11' });
   const result = state({
     procedures: [p],
     cadences: [cadence('procedure', { procedure_id: p.id })],
-    tasks: [pending('D15', '2026-10-16', { kind: 'procedure', procedure_id: p.id, procedure_name: 'Botox' })],
+    tasks: [pending('D15', '2026-10-26', { kind: 'procedure', procedure_id: p.id, procedure_name: 'Botox' })],
   });
   assert.equal(result.tasks[0].step_key, 'D15');
   assert.equal(result.tasks[0].display_name, 'Pós-botox · 15 dias — ver como ficou o resultado');

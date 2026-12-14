@@ -386,6 +386,59 @@ export function planPricingForProcedure(input = {}, basis = defaultPricingBasis(
   };
 }
 
+
+// ---- Preço de custo e trava de cobrança (13/12/2026) ----
+// Preço de custo = o valor que empata a conta: (tempo + insumos + outros)
+// dividido por (1 − 20%), porque imposto/inadimplência/cartão incidem sobre
+// o valor cobrado. É o preço sugerido com margem zero. Cobrar abaixo disso
+// é prejuízo; só passa marcando "cortesia" explicitamente.
+export function procedureCostCents(item = {}, basis = defaultPricingBasis()) {
+  const sessions = Number(item.sessions);
+  const pricing = pricingForProcedure({
+    minutes: item.minutes ?? null, marginPercent: 0,
+    insumos: item.insumos || [], otherCostsCents: item.otherCostsCents ?? null,
+  }, basis);
+  if (!pricing?.ready) return null;
+  const count = catalogClassificationOf(item) !== 'avulso' && Number.isInteger(sessions) && sessions >= 1 ? sessions : 1;
+  return pricing.suggestedPriceCents * count;
+}
+export function checkPriceAgainstCost({ amountCents, costCents, courtesy = false } = {}) {
+  const amount = Number(amountCents), cost = Number(costCents);
+  if (!Number.isFinite(cost) || cost <= 0 || !Number.isFinite(amount)) return { ok: true, belowCost: false, amountCents: amount, costCents: null };
+  const belowCost = Math.round(amount) < Math.round(cost);
+  return { ok: !belowCost || courtesy === true, belowCost, amountCents: Math.round(amount), costCents: Math.round(cost), shortfallCents: belowCost ? Math.round(cost) - Math.round(amount) : 0 };
+}
+const supplyKey = row => `${String(row?.name || '').trim().toLowerCase()}|${String(row?.unit || '').trim().toLowerCase()}`;
+// Painel geral de insumos: editar o custo unitário vale para o mesmo insumo
+// em todos os procedimentos que o usam (nome + unidade), e os preços
+// sugeridos recalculam a partir daí. Devolve os itens alterados (cópias).
+export function applySupplyUnitCost(items = [], { name, unit = '', unitCostCents } = {}) {
+  const key = supplyKey({ name, unit });
+  const cost = Number(unitCostCents);
+  if (!String(name || '').trim() || !Number.isFinite(cost) || cost < 0) fail('Confira o insumo e o custo unitário.');
+  const changed = [];
+  for (const item of items) {
+    if (!(item.insumos || []).some(row => supplyKey(row) === key)) continue;
+    changed.push({ ...item, insumos: item.insumos.map(row => supplyKey(row) === key ? { ...row, unitCostCents: Math.round(cost * 100) / 100 } : row) });
+  }
+  return changed;
+}
+export function aggregateSupplies(items = []) {
+  const byKey = new Map();
+  for (const item of items) for (const row of item.insumos || []) {
+    const name = String(row.name || '').trim(); if (!name) continue;
+    const key = supplyKey(row);
+    const entry = byKey.get(key) || { key, name, unit: row.unit || '', costs: new Set(), usages: [] };
+    entry.costs.add(Number(row.unitCostCents) || 0);
+    const usage = entry.usages.find(u => u.procedureId === item.id);
+    if (usage) usage.quantity += Number(row.quantity) || 0;
+    else entry.usages.push({ procedureId: item.id, procedure: item.name, quantity: Number(row.quantity) || 0 });
+    byKey.set(key, entry);
+  }
+  return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    .map(entry => ({ ...entry, costs: [...entry.costs].sort((a, b) => a - b) }));
+}
+
 // Simulador: faturamento = quantidade × preço atual; lucro = quantidade × lucro atual.
 export function simulateProcedureRevenue(pricing, quantity) {
   if (!pricing?.ready || pricing.currentPriceCents == null || pricing.currentProfitCents == null) return null;
@@ -408,5 +461,6 @@ if (typeof globalThis !== 'undefined') {
     catalogClassificationOf, inferredPlanSessions, defaultBirthdayCredit,
     normalizeBirthdayCredit, normalizeCatalogPlanFields,
     withCatalogClassification, birthdayCreditRule, planPricingForProcedure,
+    procedureCostCents, checkPriceAgainstCost, applySupplyUnitCost, aggregateSupplies,
   };
 }

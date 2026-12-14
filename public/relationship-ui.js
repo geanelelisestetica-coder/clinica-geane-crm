@@ -21,7 +21,7 @@ globalThis.GeaneRelationshipUI={install(B){
  'use strict';
  const R=globalThis.GeaneReceiptUI;
  const $=id=>document.getElementById(id),esc=B.esc,fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
- const WEEK='relationship-week',PATIENTS='relationship-patients',BOARD='relationship-board',BIRTHDAYS='relationship-birthdays',RULES='relationship-settings',CLUBS='relationship-clubs',GROUPS=[['overdue','Atrasadas'],['today','Hoje'],['week','Esta semana'],['upcoming','Próximas'],['undated','Sem data definida']];
+ const WEEK='relationship-week',PATIENTS='relationship-patients',BOARD='relationship-board',BIRTHDAYS='relationship-birthdays',RULES='relationship-settings',CLUBS='relationship-clubs',GROUPS=[['today','Hoje'],['week','Esta semana'],['upcoming','Próximas'],['undated','Sem data definida']];
  let data=null,loading=null,active=WEEK,query='',weekStage='',patientStatus='active',selectedGroup='priority',boardScope='all',boardScroll=0,patientStage='',patientTypeFilter='all',stageMoving=false,stageDrag=null,weekMode='grouped',taskStatusFilter='pending',ownerFilter='',detail=null,detailTab='visao-geral',modalDirty=false,saving=false,messageTask=null,generation=0,stale=true,dataGeneration=0,refreshQueued=false,weekGridCell=null,birthdayMonth=null;
  const shown=new Map(),pending=new Set(),detailPanels=new Map(),queries=new Map();let chart=null,detailSection=null,detailReturn=null,weekAdvanced=false;
  // Cobrança dos clubes: parcelamentos do financeiro (cobrados pelo Asaas).
@@ -224,8 +224,8 @@ globalThis.GeaneRelationshipUI={install(B){
  const ownerId=row=>row.owner_id||patient(row.person_id||row.id)?.owner_id||'';
  const ownerName=id=>(B.state?.().users||data?.users||[]).find(user=>user.id===id)?.name||data?.patients.find(p=>p.owner_id===id)?.owner_name||(id?'Responsável cadastrado':'Sem responsável');
  const ownerChoices=()=>[...new Set((data?.patients||[]).filter(p=>!p.archived).map(ownerId).filter(Boolean))].map(id=>[id,ownerName(id)]).sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'));
- const contactStatus=t=>t.response||t.response_on?'responded':t.status==='sent'?'sent':t.status==='cancelled'?'cancelled':'pending';
- const contactStatusLabel=t=>({pending:'Pendente',sent:'Mensagem enviada',responded:'Resposta registrada',cancelled:'Cancelado'}[contactStatus(t)]);
+ const contactStatus=t=>t.response||t.response_on?'responded':t.status==='sent'?'sent':t.status==='cancelled'?'cancelled':t.status==='expired'?'expired':'pending';
+ const contactStatusLabel=t=>({pending:'Pendente',sent:'Mensagem enviada',responded:'Resposta registrada',cancelled:'Cancelado',expired:'Expirada'}[contactStatus(t)]);
  function filters(week=false){const owners=ownerChoices();return `<div class="rel-filters"><label class="rel-search"><span class="sr-only">Buscar pacientes e contatos</span><input id="rel-search" type="search" value="${esc(query)}" placeholder="${week?'Buscar paciente ou contato':'Buscar nome, telefone ou interesse'}" aria-label="${week?'Buscar paciente ou contato':'Buscar nome, telefone ou interesse'}" maxlength="200"></label>${!week?`<label><span class="sr-only">Situação da ficha</span><select id="rel-patient-status">${[['active','Em uso'],['archived','Arquivadas'],['all','Todas']].map(([value,label])=>`<option value="${value}" ${patientStatus===value?'selected':''}>${label}</option>`).join('')}</select></label>`:''}<label><span class="sr-only">Paciente ou lead</span><select id="rel-patient-type">${[['all','Pacientes e leads'],['patient','Só pacientes'],['lead','Só leads']].map(([value,label])=>`<option value="${value}" ${patientTypeFilter===value?'selected':''}>${label}</option>`).join('')}</select></label>${week?`<label><span class="sr-only">Situação do contato</span><select id="rel-task-status">${[['pending','Pendentes'],['sent','Enviados'],['responded','Responderam'],['cancelled','Cancelados'],['all','Todas']].map(([value,label])=>`<option value="${value}" ${taskStatusFilter===value?'selected':''}>${label}</option>`).join('')}</select></label><label><span class="sr-only">Prazo previsto</span><select id="rel-due-filter"><option value="priority" ${selectedGroup==='priority'?'selected':''}>Atrasados e hoje</option><option value="all" ${selectedGroup==='all'?'selected':''}>Todos os prazos</option>${GROUPS.map(([id,label])=>`<option value="${id}" ${selectedGroup===id?'selected':''}>${label}</option>`).join('')}</select></label>${owners.length?`<label><span class="sr-only">Responsável</span><select id="rel-owner-filter"><option value="">Equipe: todos</option><option value="unassigned" ${ownerFilter==='unassigned'?'selected':''}>Sem responsável</option>${owners.map(([id,name])=>`<option value="${esc(id)}" ${ownerFilter===id?'selected':''}>${esc(name)}</option>`).join('')}</select></label>`:''}`:''}<button type="button" class="btn secondary" data-rel-refresh>Atualizar</button></div>`;}
  function weekTasks(){
   return (data.tasks||[]).filter(t=>{
@@ -350,12 +350,12 @@ globalThis.GeaneRelationshipUI={install(B){
  }
  function paintWeek(){
   const people=(data.patients||[]).filter(p=>!p.archived),tasks=weekTasks(),openTasks=tasks.filter(t=>contactStatus(t)==='pending');
-  const filtered=tasks.filter(t=>(taskStatusFilter==='all'||contactStatus(t)===taskStatusFilter)&&(selectedGroup==='all'||t.group===selectedGroup||selectedGroup==='priority'&&['overdue','today'].includes(t.group)));
+  const filtered=tasks.filter(t=>(taskStatusFilter==='all'||contactStatus(t)===taskStatusFilter)&&(selectedGroup==='all'||t.group===selectedGroup||selectedGroup==='priority'&&t.group==='today'));
   const gridCell=weekGridCell&&!historical?data.week_grid?.rows.find(row=>row.id===weekGridCell.category)?.cells.find(cell=>cell.date===weekGridCell.date):null;
   const visible=gridCell?filtered.filter(t=>gridCell.task_ids.includes(t.id)):filtered;
-  const historical=taskStatusFilter!=='pending',filterActive=Boolean(query||weekStage||ownerFilter||patientTypeFilter!=='all'||!['priority','all'].includes(selectedGroup)||historical),groups=historical?[['responded','Respostas registradas'],['sent','Mensagens enviadas'],['cancelled','Contatos cancelados'],['pending','Contatos pendentes']]:GROUPS;
-  const priorityCount=openTasks.filter(t=>['overdue','today'].includes(t.group)).length;
-  const priorities=[['priority','Atrasados e hoje',priorityCount],['all','Todos os contatos',openTasks.length]];
+  const historical=taskStatusFilter!=='pending',filterActive=Boolean(query||weekStage||ownerFilter||patientTypeFilter!=='all'||!['priority','all'].includes(selectedGroup)||historical),groups=historical?[['responded','Respostas registradas'],['sent','Mensagens enviadas'],['cancelled','Contatos cancelados'],['expired','Tarefas expiradas'],['pending','Contatos pendentes']]:GROUPS;
+  const priorityCount=openTasks.filter(t=>t.group==='today').length;
+  const priorities=[['priority','Hoje',priorityCount],['all','Todos os contatos',openTasks.length]];
   const grouped=weekMode==='grouped'&&!historical;
   host.innerHTML=`<div id="rel-notice" class="rel-notice hidden" role="status"></div>${relationshipNav(WEEK)}
    <div class="routine-queue-tools"><div class="routine-segments" role="group" aria-label="Prazo dos contatos">${priorities.map(([id,label,count])=>`<button type="button" data-rel-group="${id}" aria-pressed="${selectedGroup===id&&!historical}">${label} <span>${count}</span></button>`).join('')}</div><details class="routine-filter-panel" data-rel-advanced ${weekAdvanced?'open':''}><summary>Filtros e visualização${filterActive?' · ativos':''}</summary>${filters(true)}${stageFilters(people,weekStage)}<div class="rel-view-options" role="group" aria-label="Visualização dos contatos"><button type="button" class="btn secondary" data-rel-week-mode="list" aria-pressed="${weekMode==='list'}">Lista</button><button type="button" class="btn secondary" data-rel-week-mode="cards" aria-pressed="${weekMode==='cards'}">Cartões</button><button type="button" class="btn secondary" data-rel-week-mode="grouped" aria-pressed="${weekMode==='grouped'}">Por paciente</button></div>${filterActive?'<button type="button" class="rel-link rel-reset" data-rel-reset-filters>Limpar filtros</button>':''}</details></div>${weekGridSection()}${weekStageRoster(people)}<div id="rel-task-groups">${grouped?`<section class="rel-task-group grouped" aria-label="Contatos agrupados por paciente">${visible.length?groupedTaskList(visible):`<p class="rel-empty">${filterActive?'Nenhum contato corresponde aos filtros. Use Limpar filtros para ver todas as pendências.':'Nenhum contato atrasado ou previsto para este período.'}</p>`}</section>`:groups.map(([id,label])=>{
@@ -444,11 +444,18 @@ globalThis.GeaneRelationshipUI={install(B){
    if(variant.sessions)parts.push(variant.sessions+(variant.sessions===1?' sessão':' sessões')+' em 1 ano de cuidado');
    if(variant.monthlyPrice)parts.push(money(variant.monthlyPrice)+'/mês');
    if(variant.totalPrice)parts.push('total '+money(variant.totalPrice));
-   return `<div class="rel-plan-variant"><div><strong>${esc(variant.name)}</strong>${parts.length?`<span>${esc(parts.join(' · '))}</span>`:''}</div><span class="rel-plan-variant-count">${variant.patients} ${variant.patients===1?'paciente':'pacientes'}</span></div>`;
+   // Nunca "0 pacientes" ao lado das pacientes do plano: variante sem
+   // ninguém ainda diz isso por extenso (a contagem real vem da
+   // atribuição em recurrencePlans, que não deixa paciente órfã).
+   const count=variant.patients>0?`${variant.patients} ${variant.patients===1?'paciente':'pacientes'}`:'nenhuma paciente nesta variante ainda';
+   return `<div class="rel-plan-variant"><div><strong>${esc(variant.name)}</strong>${parts.length?`<span>${esc(parts.join(' · '))}</span>`:''}</div><span class="rel-plan-variant-count">${count}</span></div>`;
   };
   const planSection=plan=>{
    const names=[...new Map(plan.members.map(row=>[row.patient.id,row.patient.name])).values()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-   const memberCards=[...plan.members].sort((a,b)=>a.patient.name.localeCompare(b.patient.name,'pt-BR')).map(({patient:p,membership:m})=>`<article class="rel-club-card"><div><button type="button" class="rel-name" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">${esc(p.name)}</button>${clubCardLines(m,p)}</div><button type="button" class="btn secondary" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">Abrir ficha</button></article>`).join('');
+   // "Abrir ficha" sempre no canto superior direito do cartão
+   // (rel-club-open + grade no CSS, sem flex-wrap empurrando o botão
+   // para baixo à esquerda nos cartões mais longos).
+   const memberCards=[...plan.members].sort((a,b)=>a.patient.name.localeCompare(b.patient.name,'pt-BR')).map(({patient:p,membership:m})=>`<article class="rel-club-card"><div class="rel-club-card-main"><button type="button" class="rel-name" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">${esc(p.name)}</button>${clubCardLines(m,p)}</div><button type="button" class="btn secondary rel-club-open" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs" aria-label="Abrir ficha de ${esc(p.name)}">Abrir ficha</button></article>`).join('');
    return `<section class="rel-detail-section rel-plan-section">
     <div class="rel-section-title"><h3>${esc(plan.title)}</h3></div>
     <div class="rel-plan-bigcount"><span class="rel-plan-bigcount-n">${plan.patients}</span><span class="rel-plan-bigcount-t">${plan.patients===1?'paciente faz parte':'pacientes fazem parte'}</span></div>
@@ -478,7 +485,7 @@ globalThis.GeaneRelationshipUI={install(B){
   const laneScroll=new Map(Array.from(previous?.querySelectorAll('.rel-crm-column')||[],lane=>[
    lane.dataset.relStageColumn,lane.querySelector('.rel-crm-cards').scrollTop
   ]));
-  const rows=(data.patients??[]).filter(p=>!p.archived&&matches(p)&&(boardScope==='all'||p.next_task&&(boardScope==='pending'||['overdue','today'].includes(p.next_task.group))))
+  const rows=(data.patients??[]).filter(p=>!p.archived&&matches(p)&&(boardScope==='all'||p.next_task&&(boardScope==='pending'||p.next_task.group==='today')))
    .sort((a,b)=>String(a.next_task?.scheduled_on||'9999').localeCompare(String(b.next_task?.scheduled_on||'9999'))||byName(a,b));
   $('page-subtitle').textContent='Todas as pacientes de cada fase — role dentro de cada coluna para ver todas.';
   host.innerHTML=`<div id="rel-notice" class="rel-notice hidden" role="status"></div>${relationshipNav(BOARD)}
@@ -552,8 +559,8 @@ globalThis.GeaneRelationshipUI={install(B){
   const context=visit?.procedure_name||next?.reason||next?.step_label||p.interest||'Sem contato pendente';
   const nextLabel=visitDate?'Agendamento:':next?'Próxima ação:':'';
   const nextDate=shortBoardDate(next?.scheduled_on);
-  const deadline=next?.group==='overdue'?'Atrasado':next?.group==='today'?'Hoje':nextDate||'Sem prazo';
-  const tone=next?.group==='overdue'?'late':next?.group==='today'?'today':nextDate?'upcoming':'neutral';
+  const deadline=next?.group==='today'?'Hoje':nextDate||'Sem prazo';
+  const tone=next?.group==='today'?'today':nextDate?'upcoming':'neutral';
   const controls=move?`<label class="rel-crm-move">Mover para<select data-rel-stage-move="${esc(p.id)}" aria-label="Mover ${esc(p.name)} para outra fase" ${stageMoving?'disabled':''}>
    ${(data.stages??[]).map(s=>`<option value="${esc(s.id)}" ${p.crm_stage?.id===s.id?'selected':''}>${esc(s.label)}</option>`).join('')}</select></label>`:'';
   const open=`data-rel-patient="${esc(p.id)}" data-rel-open-tab="relationship"`;

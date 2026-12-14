@@ -17,6 +17,7 @@ import {dataStoreFingerprint} from '../lib/data-store.js';
 import {readClinicProcedurePricing,clinicSettingsRoute} from '../lib/clinic-settings-repository.js';
 import {documentTemplatesRoute} from '../lib/document-templates-repository.js';
 import {analyticsRoute} from '../lib/analytics-route.js';
+import {agendaRoute} from '../lib/agenda.js';
 const sql=()=>database(process.env.DATABASE_URL);
 const json=(body,status=200)=>Response.json(displayClinicPayload(body),{status,headers:{'Cache-Control':'no-store'}});
 const download=(data,name,type)=>new Response(data,{headers:{'Content-Type':type,'Content-Disposition':`attachment; filename="${name}"`,'Cache-Control':'no-store'}});
@@ -67,6 +68,7 @@ export default {async fetch(request){const url=new URL(request.url),requested=ur
  if(action.startsWith('patient-document-')||action.startsWith('document-')){const result=await patientChartRoute(db,action,request,url,session);return result instanceof Response?result:json(restrictClinicalData(result,session.user.role));}
  if(action==='relationship-ai')return json(await relationshipAiRoute(db,request));
  if(action.startsWith('clinic-'))return json(await clinicSettingsRoute(db,action,request,url,session));
+ if(action.startsWith('agenda-')){const result=await agendaRoute(db,action,request,url,session);return result instanceof Response?result:json(result);}
  if(action.startsWith('relationship-'))return json(restrictClinicalData(await relationshipRoute(db,action,request,url,session),session.user.role));
  if(['workflow-message','update','workflow-stage'].includes(action)){const blocked=await legacyContactGuard(db,action,request,url);if(blocked)return json(blocked);}
  if(action.startsWith('operations-'))return json(await operationsRoute(db,action,request,session));
