@@ -116,3 +116,18 @@ body.dense-workspace .settings-error,body.dense-workspace .settings-notice{font-
 
 /* Modelos de documentos (Configurações → Documentos): título da área. */
 .clinic-settings-section h2.settings-section-title{font-size:18px;font-weight:600;line-height:1.5;margin:0}
+
+/* Bancos e recebimentos: forma de pagamento compacta, expande ao clicar. */
+#settings-payment-form .payment-method-card{padding:0!important;overflow:hidden}
+#settings-payment-form .payment-method-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#settings-payment-form .payment-method-head{display:flex;align-items:center;gap:8px 12px;width:100%;min-height:44px;padding:8px 12px;background:transparent;border:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
+#settings-payment-form .payment-method-head:hover{background:#F9F6F2}
+#settings-payment-form .payment-method-card.is-open .payment-method-head{background:#EFE3D2}
+#settings-payment-form .payment-method-name{font-size:14px;font-weight:600;line-height:1.35;white-space:nowrap}
+#settings-payment-form .payment-method-summary{flex:1;min-width:0;font-size:12.5px;line-height:1.4;color:#6f655c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#settings-payment-form .payment-method-badge{flex:none;font-size:11px;font-weight:600;line-height:1.4;padding:2px 8px;border-radius:999px;background:#E9DDD1;color:#51463C}
+#settings-payment-form .payment-method-chevron{flex:none;font-size:13px;color:#8F8883;transition:transform .15s ease}
+#settings-payment-form .payment-method-card.is-open .payment-method-chevron{transform:rotate(180deg)}
+#settings-payment-form .payment-method-body{padding:2px 12px 12px;border-top:1px solid #E9DDD1}
+#settings-payment-form .payment-method-body[hidden]{display:none}
+@media(max-width:700px){#settings-payment-form .payment-method-head{flex-wrap:wrap}#settings-payment-form .payment-method-summary{flex-basis:100%;order:3;white-space:normal}}
