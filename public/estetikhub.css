@@ -1354,20 +1354,23 @@ body.dense-workspace[data-screen="gestao"]:not(.luxury-dark) [data-fin-pay]{back
 body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-scrollbar,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-board-navigation{display:none}
 body.dense-workspace:not(.luxury-dark) .sidebar nav .nav-item::before{content:none;display:none}}
 @media(min-width:901px){body.dense-workspace:not(.luxury-dark) .sidebar .nav-item svg{display:none!important}}
+/* Alinhamento bloco x régua (13/12/2026): colunas e eixo esticam
+   à mesma altura e o corpo da grade encosta embaixo (margin-top:auto),
+   então cabeçalho/chips não deslocam os blocos em relação ao eixo. */
 /* Grade de horários da Agenda (referência da Geane, 13/12/2026):
    eixo de horas, colunas por dia, bloco proporcional à duração e
    horário livre como espaço vazio clicável. Identidade terrosa. */
-body:not(.luxury-dark) .ag-grid{display:grid;grid-template-columns:52px repeat(5,minmax(150px,1fr));gap:8px;align-items:start;overflow-x:auto;padding-bottom:4px}
+body:not(.luxury-dark) .ag-grid{display:grid;grid-template-columns:52px repeat(5,minmax(150px,1fr));gap:8px;align-items:stretch;overflow-x:auto;padding-bottom:4px}
 body:not(.luxury-dark) .ag-grid-day{grid-template-columns:52px minmax(0,1fr)}
-body:not(.luxury-dark) .ag-gaxis-body{position:relative}
+body:not(.luxury-dark) .ag-gaxis-body{position:relative;margin-top:auto;border-top:1px solid transparent}
 body:not(.luxury-dark) .ag-ghour{position:absolute;right:6px;transform:translateY(-50%);font-size:11px;font-weight:800;color:#A07C3F;white-space:nowrap}
-body:not(.luxury-dark) .ag-gcol{background:#FBF7F0;border:1px solid #E9DDD1;border-radius:14px;padding:8px 6px 6px;min-width:0}
+body:not(.luxury-dark) .ag-gcol{display:flex;flex-direction:column;background:#FBF7F0;border:1px solid #E9DDD1;border-radius:14px;padding:8px 6px 6px;min-width:0}
 body:not(.luxury-dark) .ag-gcol.today{outline:2px solid #D4AF72;outline-offset:-2px}
 /* Fim de semana visível na grade, coluna levemente diferenciada. */
 body:not(.luxury-dark) .ag-gcol.weekend{background:#F3EBDD;border-color:#DFCFB4}
 body:not(.luxury-dark) .ag-gcol.weekend .ag-gdh{color:#A07C3F}
 /* Eixo de horas fixo ao rolar as colunas no celular. */
-body:not(.luxury-dark) .ag-gaxis{position:sticky;left:0;z-index:4;background:#F9F6F2;padding-right:2px}
+body:not(.luxury-dark) .ag-gaxis{position:sticky;left:0;z-index:4;display:flex;flex-direction:column;background:#F9F6F2;padding-right:2px;padding-bottom:7px}
 body:not(.luxury-dark) .ag-gcol.grade-slot-drop{outline:2px dashed #B08D4F;outline-offset:-2px}
 body:not(.luxury-dark) .ag-gdh{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8A6420;padding:2px 4px 7px;min-height:34px}
 body:not(.luxury-dark) .ag-gdh-axis{min-height:34px}
@@ -1375,7 +1378,7 @@ body:not(.luxury-dark) .ag-gcount{background:#51463C;color:#F9F6F2;border-radius
 body:not(.luxury-dark) .ag-dh-free{width:100%;font-size:10.5px;font-weight:700;letter-spacing:0;text-transform:none;color:#8F8883}
 body:not(.luxury-dark) .ag-chips{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}
 body:not(.luxury-dark) .ag-chip{background:#EFE3D2;border:0;border-left:4px solid #C8B7A6;border-radius:8px;padding:5px 8px;font:700 11.5px 'Montserrat',sans-serif;color:var(--brown);text-align:left;cursor:pointer;overflow-wrap:anywhere}
-body:not(.luxury-dark) .ag-gbody{position:relative;border-top:1px solid #E9DDD1;background-image:linear-gradient(to bottom,#E9DDD1 1px,transparent 1px);background-repeat:repeat-y}
+body:not(.luxury-dark) .ag-gbody{position:relative;margin-top:auto;border-top:1px solid #E9DDD1;background-image:linear-gradient(to bottom,#E9DDD1 1px,transparent 1px);background-repeat:repeat-y}
 body:not(.luxury-dark) .ag-gslot{position:absolute;left:0;right:0;background:transparent;border:0;padding:0;cursor:pointer;border-radius:8px}
 body:not(.luxury-dark) .ag-gslot:hover{background:rgba(212,175,114,.22);outline:1.5px dashed #B08D4F;outline-offset:-3px}
 body:not(.luxury-dark) .ag-gblock{position:absolute;background:#FFFDF9;border-left:5px solid #C8B7A6;border-radius:9px;box-shadow:0 3px 9px rgba(81,70,60,.10);overflow:hidden;z-index:2}
