@@ -331,7 +331,22 @@ globalThis.GeaneDashboardUI={install(B){
   else if(agendaMode==='month')body=monthGrid();
   else if(agendaMode==='day')body=agendaDayTimeline();
   else body=agendaWeekColumns();
+  // Painel/formulário aberto sobrevive à repintura (bug relatado pela
+  // Geane em 13/12/2026: a telinha fechava sozinha): a sincronização
+  // em segundo plano repinta a Agenda, e o innerHTML novo trazia o
+  // modal vazio e escondido. O nó aberto é reaproveitado como está —
+  // mesmo agendamento, mesmo formulário, mesmo texto digitado — e só
+  // fecha em Fechar, Esc ou ao concluir uma ação.
+  const openModal=host.querySelector('#grade-slot-modal:not(.hidden)');
+  const keepModal=openModal&&openModal.innerHTML.trim()?openModal:null;
+  const keepFocus=keepModal&&keepModal.contains(document.activeElement)?document.activeElement:null;
+  const keepSel=keepFocus&&typeof keepFocus.selectionStart==='number'?[keepFocus.selectionStart,keepFocus.selectionEnd]:null;
   host.innerHTML=head+nav+`<section class="ag-body" aria-label="Agenda">${body}</section>${clinical?agendaWaitlist():''}<div class="grade-slot-modal hidden" id="grade-slot-modal" role="dialog" aria-modal="true" aria-labelledby="grade-slot-title"></div>`;
+  if(keepModal){
+   host.querySelector('#grade-slot-modal')?.replaceWith(keepModal);
+   document.body.classList.add('grade-modal-open');
+   if(keepFocus&&keepModal.contains(keepFocus)){try{keepFocus.focus({preventScroll:true});}catch{keepFocus.focus?.();}if(keepSel)try{keepFocus.setSelectionRange(keepSel[0],keepSel[1]);}catch{}}
+  }
  }
  // Grade de horários (referência da Geane, 13/12/2026): eixo de horas
  // à esquerda, colunas por dia, bloco com altura proporcional à
@@ -1160,6 +1175,7 @@ function paintMetrics(){
   screen=view;active=['dashboard','agenda','metrics','gestao'].includes(view);
   // ---- Frente C: página inicial escolhida pelo usuário ----
   if(view==='dashboard'&&prefs.homeView&&prefs.homeView!=='dashboard'&&!homeRedirected){homeRedirected=true;B.navigate?.(prefs.homeView);return true;}
+  if(view!=='agenda')closeSlotModal();
   section.classList.toggle('hidden',!active);
   document.querySelector('.main')?.classList.toggle('showing-priority-dashboard',active);
   if(!active)return false;
@@ -1169,5 +1185,5 @@ function paintMetrics(){
   paint();if(view!=='agenda')void loadFinance(entering);void loadClinical(entering);
   return true;
  }
- return {render,refresh(){if(active){if(screen!=='agenda')void loadFinance(true);void loadClinical(true);}},canRefresh:()=>true,invalidate(){financeLoadedKey='';clinicalLoadedKey='';},clear(){financeGeneration++;finance=null;financeError='';financeLoadedKey='';clinical=null;clinicalError='';clinicalLoadedKey='';agendaOn='';agendaMode=defaultAgendaMode();metricsMonth='';metricsPeriod='month';drill=null;dayDrill=null;analyticsAnswer=null;section.replaceChildren();}};
+ return {render,refresh(){if(active){if(screen!=='agenda')void loadFinance(true);void loadClinical(true);}},canRefresh:()=>true,invalidate(){financeLoadedKey='';clinicalLoadedKey='';},clear(){financeGeneration++;finance=null;financeError='';financeLoadedKey='';clinical=null;clinicalError='';clinicalLoadedKey='';agendaOn='';agendaFormCtx=null;document.body.classList.remove('grade-modal-open');agendaMode=defaultAgendaMode();metricsMonth='';metricsPeriod='month';drill=null;dayDrill=null;analyticsAnswer=null;section.replaceChildren();}};
 }};
