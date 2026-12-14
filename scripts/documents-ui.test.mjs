@@ -113,7 +113,7 @@ test('preencher a anamnese salva respostas e alertas derivados',async t=>{
  form.elements['q-q1'].value='Dipirona — urticária; látex';
  form.elements['q-q2'].value='Losartana 50 mg, 1x ao dia';
  form.elements['q-q3'].value='Sim';
- form.elements['q-q3'].dispatchEvent(new d.defaultView.Event('change',{bubbles:true}));await settle();
+ form.querySelector('input[name="q-q3"][value="Sim"]').dispatchEvent(new d.defaultView.Event('change',{bubbles:true}));await settle();
  form.elements['q-q4'].value='Hematoma leve após botox em 2025.';
  form.elements['q-q5'].value='Hipertensão arterial controlada';
  form.dispatchEvent(new d.defaultView.Event('submit',{bubbles:true,cancelable:true}));await settle();

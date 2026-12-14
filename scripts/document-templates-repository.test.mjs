@@ -45,7 +45,7 @@ test('read devolve os 28 modelos padrão harmonizados, com as 4 anamneses/avalia
  const templates=await readDocumentTemplates(db);
  assert.equal(templates.length,28);
  assert.deepEqual(templates.filter(row=>row.category==='anamnesis').map(row=>row.name),['Avaliação corporal','Avaliação da pele','Ficha de anamnese (geral)','Ficha de tricologia (capilar)']);
- assert.equal(templates.find(row=>row.id==='tpl-anamnesis-geral').questions.length,31);
+ assert.equal(templates.find(row=>row.id==='tpl-anamnesis-geral').questions.length,33);
  assert.equal(templates.find(row=>row.id==='tpl-anamnesis-capilar').questions.length,38);
  assert.equal(templates.find(row=>row.id==='tpl-anamnesis-corporal').questions.length,30);
  assert.ok(templates.every(row=>row.standard));
@@ -107,7 +107,7 @@ test('editar um modelo padrão cria uma versão nova e a leitura passa a usar a 
  assert.equal(templates.length,28);
  const row=templates.find(item=>item.id==='tpl-anamnesis-geral');
  assert.equal(row.version,1);
- assert.equal(row.questions.length,32);
+ assert.equal(row.questions.length,34);
  assert.equal(row.standard,true);
 });
 

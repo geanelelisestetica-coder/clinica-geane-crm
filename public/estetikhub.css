@@ -1729,3 +1729,51 @@ body.grade-modal-open{overflow:hidden}
 body.luxury-dark .grade-patient-suggestions{background:#1b2340;border-color:#2c3a5e}
 body.luxury-dark .grade-patient-suggestions li{color:#f2ede3}
 body.luxury-dark .grade-patient-suggestions li[aria-selected="true"],body.luxury-dark .grade-patient-suggestions li:hover{background:#2c3a5e}
+
+/* Anamnese bonita (Geane, 14/12/2026): cartões numerados em duas colunas,
+   bolinha para marcar (radio/checkbox em pílulas), cabeçalho com a
+   paciente e progresso junto do Salvar. Só visual — perguntas,
+   obrigatoriedade e assinatura iguais. */
+.doc-anamnesis-form{display:grid;gap:14px}
+.doc-anamnesis-head{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;justify-content:space-between;background:#FFFDF9;border:1px solid #E9DDD1;border-radius:14px;padding:14px 16px}
+.doc-anamnesis-who{display:flex;gap:12px;align-items:center;min-width:0;flex:1 1 320px}
+.doc-anamnesis-avatar{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#F7EFDD;color:#8A6D2F;font-weight:700;font-size:15px;border:1px solid #E9DDD1}
+.doc-anamnesis-who strong{display:block;color:#51463C;font-size:15px;line-height:1.35}
+.doc-anamnesis-who small{display:block;color:#8F8883;font-size:12px;line-height:1.55;margin-top:2px}
+.doc-anamnesis-head .rel-field{margin:0;flex:0 1 300px;min-width:220px}
+.doc-questions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.doc-q{background:#FFFDF9;border:1px solid #E9DDD1;border-radius:14px;padding:14px 16px;margin:0;display:grid;gap:10px}
+.doc-q-open,.doc-q-multi,.doc-q-notes{grid-column:1/-1}
+.doc-q-head{display:flex;gap:10px;align-items:flex-start}
+.doc-q-num{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#51463C;color:#F9F6F2;font-size:12px;font-weight:700;margin-top:1px}
+.doc-q-label{color:#51463C;font-weight:650;font-size:13.5px;line-height:1.5}
+.doc-q-req{color:#B08D4F;font-weight:800}
+.doc-q textarea,.doc-q input[type="number"],.doc-q input[type="date"],.doc-q select{width:100%;box-sizing:border-box;border:1px solid #E9DDD1;border-radius:10px;background:#fff;padding:10px 12px;font:inherit;font-size:13.5px;color:#3A3230}
+.doc-q textarea{resize:vertical;line-height:1.6}
+.doc-q input[type="number"],.doc-q input[type="date"]{max-width:220px}
+.doc-q textarea:focus,.doc-q input:focus,.doc-q select:focus{outline:2px solid #D4AF72;outline-offset:1px;border-color:#D4AF72}
+.doc-pills{display:flex;flex-wrap:wrap;gap:8px}
+.doc-pill{position:relative;cursor:pointer}
+.doc-pill input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.doc-pill>span{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:8px 16px 8px 12px;border:1px solid #DCC9AE;border-radius:999px;background:#fff;color:#51463C;font-size:13.5px;font-weight:600;line-height:1.35;transition:background .15s,border-color .15s,color .15s}
+.doc-pill>span::before{content:'';flex:none;width:16px;height:16px;border-radius:50%;border:2px solid #C8B7A6;background:#fff;box-sizing:border-box}
+.doc-q-multi .doc-pill>span::before{border-radius:5px}
+.doc-pill:hover>span{border-color:#B08D4F;background:#FDF9F1}
+.doc-pill input:checked+span{background:#51463C;border-color:#51463C;color:#F9F6F2}
+.doc-pill input:checked+span::before{border-color:#D4AF72;background:#D4AF72;box-shadow:inset 0 0 0 3px #51463C}
+.doc-q-multi .doc-pill input:checked+span::before{box-shadow:none;background:#D4AF72 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5 4.8 9 10 3' fill='none' stroke='%2351463C' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/11px no-repeat}
+.doc-pill input:focus-visible+span{outline:2px solid #D4AF72;outline-offset:2px}
+.doc-anamnesis-actions{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.doc-progress{display:flex;align-items:center;gap:12px;min-width:0}
+.doc-progress-text{color:#8F8883;font-size:12.5px;font-weight:600;white-space:nowrap}
+.doc-progress-bar{width:150px;height:8px;border-radius:999px;background:#EFE3D2;overflow:hidden}
+.doc-progress-bar>span{display:block;height:100%;width:0;border-radius:999px;background:#B08D4F;transition:width .25s}
+@media(max-width:760px){.doc-questions{grid-template-columns:minmax(0,1fr)}.doc-anamnesis-head .rel-field{flex:1 1 100%}.doc-progress-bar{width:100px}}
+body.luxury-dark .doc-anamnesis-head,body.luxury-dark .doc-q{background:#1b2340;border-color:#2c3a5e}
+body.luxury-dark .doc-anamnesis-who strong,body.luxury-dark .doc-q-label{color:#f2ede3}
+body.luxury-dark .doc-pill>span{background:#141b31;border-color:#2c3a5e;color:#f2ede3}
+body.luxury-dark .doc-pill input:checked+span{background:#D4AF72;border-color:#D4AF72;color:#241E1C}
+/* Alerta clínico pontual da anamnese (abelha/hialuronidase, vacina/botox):
+   aviso visível na ficha, sem bloquear atendimento. */
+.doc-clinical-alert{margin:0 0 10px;padding:11px 14px;border:1px solid #E3C98F;border-left:4px solid #B08D4F;border-radius:10px;background:#FBF3DF;color:#6D5623;font-size:13.5px;font-weight:700;line-height:1.5}
+body.luxury-dark .doc-clinical-alert{background:#2a2415;border-color:#6D5623;color:#F7EFDD}

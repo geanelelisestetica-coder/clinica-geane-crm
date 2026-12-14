@@ -799,7 +799,7 @@ globalThis.GeaneRelationshipUI={install(B){
   // Anamnese estruturada da aba Documentos: as respostas alimentam os
   // mesmos alertas; a fusão evita duplicar itens já nas observações.
   const structured=chart?.anamnesisAlerts?.()||{},merge=(a,b)=>[...new Set([...(a||[]),...(b||[])])];
-  return {updatedOn:structured.updatedOn||out.updatedOn,allergies:merge(out.allergies,structured.allergies),medications:merge(out.medications,structured.medications),incidents:merge(out.incidents,structured.incidents),conditions:merge(out.conditions,structured.conditions)};
+  return {updatedOn:structured.updatedOn||out.updatedOn,allergies:merge(out.allergies,structured.allergies),medications:merge(out.medications,structured.medications),incidents:merge(out.incidents,structured.incidents),conditions:merge(out.conditions,structured.conditions),clinical:structured.clinical||[]};
  }
  function overviewData(){
   const data=chart?.overviewData?.()||{},overview=data.patientOverview||{},club=data.botoxClub||null;
@@ -900,6 +900,7 @@ globalThis.GeaneRelationshipUI={install(B){
   <div class="ficha-overview-top">
    <section class="ficha-card ficha-clinical"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('file')}</span><h3>Resumo clínico</h3></header><p>${esc(clinicalText)}</p></section>
    <section class="ficha-card ficha-alerts"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('warning')}</span><h3>Alertas da anamnese</h3><span class="ficha-seal">${B.icon('file')}Informações filtradas da anamnese</span></header>
+    ${(alerts.clinical||[]).map(alert=>`<p class="doc-clinical-alert" role="alert">⚠ ${esc(alert.label)}</p>`).join('')}
     <div class="ficha-alert-grid">${alertColumn('Alergias',alerts.allergies,'warning','Nenhuma alergia registrada')+alertColumn('Medicamentos em uso',alerts.medications,'leaf','Nenhum medicamento registrado')+alertColumn('Intercorrências',alerts.incidents,'clock','Nenhuma intercorrência')+alertColumn('Condições de atenção',alerts.conditions,'shield','Nenhuma condição registrada')}</div>
     <p class="ficha-alert-source">Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''}</p>
     <p class="ficha-alert-note">As condições abaixo pedem atenção profissional. Nenhuma delas é, por si só, uma contraindicação absoluta.</p>
@@ -1169,6 +1170,7 @@ globalThis.GeaneRelationshipUI={install(B){
    </section>
    <div class="ficha-pront-duo">
    <section class="ficha-card ficha-pront-alerts"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('warning')}</span><h3>Alertas clínicos</h3><span class="ficha-seal">${B.icon('file')}Informações filtradas da anamnese</span></header>
+    ${(alerts.clinical||[]).map(alert=>`<p class="doc-clinical-alert" role="alert">⚠ ${esc(alert.label)}</p>`).join('')}
     <p>${alertSummary?esc(alertSummary):'Nenhum alerta registrado na anamnese.'}</p>
     <p class="ficha-alert-source">Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''} · Nenhuma condição é, por si só, uma contraindicação absoluta.</p>
     <button type="button" class="rel-link" data-rel-detail-tab="documentos">Ver anamnese em Documentos</button>

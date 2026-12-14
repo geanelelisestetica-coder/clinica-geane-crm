@@ -150,7 +150,9 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function anamnesisAlerts(){
   const anamnesis=latestAnamnesis();
   if(!anamnesis)return {updatedOn:null,allergies:[],medications:[],incidents:[],conditions:[]};
-  const alerts=anamnesis.data.alerts||D.anamnesisAlertsFromResponses(anamnesis.data.responses||[]);
+  const stored=anamnesis.data.alerts||{};
+  const derived=D.anamnesisAlertsFromResponses(anamnesis.data.responses||[]);
+  const alerts={allergies:stored.allergies||derived.allergies,medications:stored.medications||derived.medications,incidents:stored.incidents||derived.incidents,conditions:stored.conditions||derived.conditions,clinical:derived.clinical};
   return {...alerts,updatedOn:anamnesis.data.reviewedOn||String(anamnesis.created_at||'').slice(0,10)||null};
  }
  async function loadTemplates(force=false){
@@ -227,6 +229,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   return docNav('anamnesis')+docBack()
   +section('Anamnese',anamnesis?`<div class="chart-row-actions">${button('Atualizar anamnese','data-doc-anamnesis-fill',true)}${anamnesis.data.status==='filled'?button('Confirmar revisão','data-doc-anamnesis-review',true):''}${cycle.anamnesis.state==='unsigned'?`<button type="button" class="btn primary" data-doc-sign="${esc(anamnesis.id)}">Assinar anamnese</button>`:''}</div>`:button('Iniciar anamnese','data-doc-anamnesis-fill',true),
    anamnesis?`<p class="rel-muted">Ciclo anual: <strong>${esc(cycleStateLabel(cycle.anamnesis.state))}</strong>${cycle.anamnesis.signedOn?` · assinada em ${fmt(cycle.anamnesis.signedOn)} · válida até ${fmt(cycle.anamnesis.expiresOn)}`:' · ainda não assinada'} · Última atualização: ${alerts.updatedOn?fmt(alerts.updatedOn):'a conferir'}${anamnesis.data.reviewedBy?` · Revisada por ${esc(anamnesis.data.reviewedBy)} em ${fmt(anamnesis.data.reviewedOn||'')}`:''} · Modelo v${esc(anamnesis.data.templateVersion||'—')}</p>
+   ${(alerts.clinical||[]).map(alert=>`<p class="doc-clinical-alert" role="alert">⚠ ${esc(alert.label)}</p>`).join('')}
    <div class="ficha-alert-grid"><div class="ficha-alert-col"><span>Alergias</span><strong>${alerts.allergies.length?esc(alerts.allergies.join('; ')):'Nenhuma alergia registrada'}</strong></div><div class="ficha-alert-col"><span>Medicamentos em uso</span><strong>${alerts.medications.length?esc(alerts.medications.join('; ')):'Nenhum medicamento registrado'}</strong></div><div class="ficha-alert-col"><span>Intercorrências</span><strong>${alerts.incidents.length?esc(alerts.incidents.join('; ')):'Nenhuma intercorrência'}</strong></div><div class="ficha-alert-col"><span>Condições de atenção</span><strong>${alerts.conditions.length?esc(alerts.conditions.join('; ')):'Nenhuma condição registrada'}</strong></div></div>
    <p class="ficha-alert-note">As condições acima pedem atenção profissional. Nenhuma delas é, por si só, uma contraindicação absoluta — e o sistema nunca gera diagnóstico ou contraindicação automaticamente.</p>
    <p>${alertLine('Alergias',alerts.allergies)}${alertLine('Medicamentos em uso',alerts.medications)}${alertLine('Intercorrências anteriores',alerts.incidents)}${alertLine('Condições de atenção',alerts.conditions)}</p>
@@ -407,36 +410,65 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   ctx.setTab('documentos');
  }
 
+ // Anamnese bonita (Geane, 14/12/2026): perguntas em cartões numerados,
+ // duas colunas no desktop, bolinha para marcar — radio nas de escolha,
+ // checkbox nas de múltipla escolha — em vez dos selects "Escolha…".
+ // Perguntas, obrigatoriedade e fluxo de assinatura não mudam: os nomes
+ // q-<id> e os valores salvos são os mesmos de antes.
  function questionFields(template){
-  return (template?.questions||[]).map(question=>{const type=question.type||'open';const label=esc(question.text||question.id);
-   if(type==='yes-no')return field(label+(question.required?' *':''),`<select name="q-${esc(question.id)}" ${question.required?'required':''}><option value="">Escolha…</option><option value="Sim">Sim</option><option value="Não">Não</option></select>`);
-   if(type==='choice'||type==='multi')return field(label+(question.required?' *':''),`<select name="q-${esc(question.id)}" ${question.required?'required':''} ${type==='multi'?'multiple size="4"':''}>${(question.options||[]).map(option=>`<option value="${esc(option)}">${esc(option)}</option>`).join('')}</select>`);
-   if(type==='number')return field(label+(question.required?' *':''),`<input name="q-${esc(question.id)}" type="number" step="any" ${question.required?'required':''}>`);
-   if(type==='date')return field(label+(question.required?' *':''),`<input name="q-${esc(question.id)}" type="date" ${question.required?'required':''}>`);
-   return field(label+(question.required?' *':''),`<textarea name="q-${esc(question.id)}" rows="2" ${question.required?'required':''}></textarea>`);}).join('');
+  return (template?.questions||[]).map((question,index)=>{const type=question.type||'open';const name='q-'+esc(question.id);
+   const head=`<span class="doc-q-head"><span class="doc-q-num" aria-hidden="true">${index+1}</span><span class="doc-q-label">${esc(question.text||question.id)}${question.required?' <span class="doc-q-req" aria-hidden="true">*</span>':''}</span></span>`;
+   const pills=(options,inputType)=>`<span class="doc-pills" role="${inputType==='radio'?'radiogroup':'group'}">${options.map(option=>`<label class="doc-pill"><input type="${inputType}" name="${name}" value="${esc(option)}" ${inputType==='radio'&&question.required?'required':''}><span>${esc(option)}</span></label>`).join('')}</span>`;
+   let control;
+   if(type==='yes-no')control=pills(['Sim','Não'],'radio');
+   else if(type==='choice')control=(question.options||[]).length<=8?pills(question.options||[],'radio'):`<select name="${name}" ${question.required?'required':''}><option value="">Escolha…</option>${(question.options||[]).map(option=>`<option value="${esc(option)}">${esc(option)}</option>`).join('')}</select>`;
+   else if(type==='multi')control=pills(question.options||[],'checkbox');
+   else if(type==='number')control=`<input name="${name}" type="number" step="any" ${question.required?'required':''}>`;
+   else if(type==='date')control=`<input name="${name}" type="date" ${question.required?'required':''}>`;
+   else control=`<textarea name="${name}" rows="2" ${question.required?'required':''} placeholder="Escreva aqui…"></textarea>`;
+   return `<div class="rel-field doc-q doc-q-${esc(type)}" data-doc-question="${esc(question.id)}">${head}${control}</div>`;}).join('');
+ }
+ // Valor atual de uma pergunta, qualquer que seja o controle (bolinhas,
+ // select, texto). Grupo de checkbox devolve a lista marcada.
+ function questionValue(form,question){
+  const input=form.elements['q-'+question.id];if(!input)return question.type==='multi'?[]:'';
+  if(question.type==='multi'){const boxes=input.length!==undefined&&!input.tagName?[...input]:[input];return boxes.filter(box=>box.checked).map(box=>box.value);}
+  return input.value??'';
+ }
+ function setQuestionValue(form,question,answer){
+  const input=form.elements['q-'+question.id];if(!input)return;
+  if(question.type==='multi'){const boxes=input.length!==undefined&&!input.tagName?[...input]:[input];const values=Array.isArray(answer)?answer:[answer];for(const box of boxes)box.checked=values.includes(box.value);return;}
+  input.value=Array.isArray(answer)?answer[0]||'':answer??'';
  }
  function anamnesisFillModal(notice=''){
   const existing=latestAnamnesis();
   const anamnesisTemplates=templateOptions('anamnesis');
   if(!anamnesisTemplates.length)return ctx.toast('Crie primeiro um modelo de anamnese na aba Modelos.');
-  if(ctx.modal(existing?'Atualizar anamnese':'Iniciar anamnese',`<form id="doc-anamnesis-form">${notice?`<p class="rel-notice" role="status">${esc(notice)}</p>`:''}<p class="rel-muted">Anamnese do ciclo anual: depois de salvar, a paciente assina. Vale por 1 ano; a cada sessão, a pergunta “algo mudou?” confirma as condições.</p>${field('Modelo de anamnese *',`<select name="templateId" required>${anamnesisTemplates.map(template=>`<option value="${esc(template.id)}" ${existing?.data?.templateId===template.id?'selected':''}>${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')}</select>`)}<div id="doc-anamnesis-questions"></div>${field('Complementação profissional',textarea('professionalNotes',existing?.data?.professionalNotes||'',3))}<div class="rel-form-actions"><button class="btn primary">${existing?'Salvar atualização':'Salvar anamnese'}</button></div></form>`)===false)return;
+  const patientName=patientFields().name||'Paciente';
+  const initials=patientName.trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase()||'P';
+  if(ctx.modal(existing?'Atualizar anamnese':'Iniciar anamnese',`<form id="doc-anamnesis-form" class="doc-anamnesis-form">${notice?`<p class="rel-notice" role="status">${esc(notice)}</p>`:''}<div class="doc-anamnesis-head"><div class="doc-anamnesis-who"><span class="doc-anamnesis-avatar" aria-hidden="true">${esc(initials)}</span><div><strong>${esc(patientName)}</strong><small>Anamnese do ciclo anual · vale por 1 ano · depois de salvar, a paciente assina. A cada sessão, a pergunta “algo mudou?” confirma as condições.</small></div></div>${field('Modelo de anamnese *',`<select name="templateId" required>${anamnesisTemplates.map(template=>`<option value="${esc(template.id)}" ${existing?.data?.templateId===template.id?'selected':''}>${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')}</select>`)}</div><div id="doc-anamnesis-questions" class="doc-questions"></div><div class="rel-field doc-q doc-q-notes"><span class="doc-q-head"><span class="doc-q-num" aria-hidden="true">✎</span><span class="doc-q-label">Complementação profissional</span></span><textarea name="professionalNotes" rows="3" placeholder="Observações da profissional…">${esc(existing?.data?.professionalNotes||'')}</textarea></div><div class="rel-form-actions doc-anamnesis-actions"><div class="doc-progress" role="status"><span class="doc-progress-text"></span><span class="doc-progress-bar"><span></span></span></div><button class="btn primary">${existing?'Salvar atualização':'Salvar anamnese'}</button></div></form>`)===false)return;
   const form=$('doc-anamnesis-form');
   const renderQuestions=()=>{
    const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
    if(!template){$('doc-anamnesis-questions').innerHTML='';return;}
    $('doc-anamnesis-questions').innerHTML=questionFields(template);
    const existingResponses=existing?.data?.responses||[];
-   for(const response of existingResponses){const input=form.elements['q-'+response.questionId];if(!input)continue;if(Array.isArray(response.answer)){for(const option of input.options)option.selected=response.answer.includes(option.value);}else input.value=response.answer;}
+   for(const response of existingResponses){const question=(template.questions||[]).find(row=>row.id===response.questionId);if(question)setQuestionValue(form,question,response.answer);}
    const applyConditions=()=>{
-    for(const question of template.questions||[]){const wrapper=form.querySelector(`[name="q-${question.id}"]`)?.closest('.rel-field');if(!wrapper||!question.dependsOn)continue;const source=form.elements['q-'+question.dependsOn.questionId];const value=source?.value||'';wrapper.style.display=value===question.dependsOn.value?'':'none';}
+    for(const question of template.questions||[]){const wrapper=form.querySelector(`[data-doc-question="${question.id}"]`);if(!wrapper)continue;if(question.dependsOn){const source=(template.questions||[]).find(row=>row.id===question.dependsOn.questionId);const value=source?questionValue(form,source):'';wrapper.style.display=value===question.dependsOn.value?'':'none';}}
+    const visible=(template.questions||[]).filter(question=>question.required&&form.querySelector(`[data-doc-question="${question.id}"]`)?.style.display!=='none');
+    const answered=visible.filter(question=>{const value=questionValue(form,question);return Array.isArray(value)?value.length>0:String(value).trim()!=='';}).length;
+    const text=form.querySelector('.doc-progress-text'),bar=form.querySelector('.doc-progress-bar>span');
+    if(text)text.textContent=visible.length?answered+' de '+visible.length+' obrigatórias respondidas':'';
+    if(bar)bar.style.width=(visible.length?Math.round(answered/visible.length*100):0)+'%';
    };
-   form.addEventListener('change',applyConditions);applyConditions();
+   form.addEventListener('change',applyConditions);form.addEventListener('input',applyConditions);applyConditions();
   };
   form.elements.templateId.addEventListener('change',renderQuestions);renderQuestions();
   form.onsubmit=event=>{event.preventDefault();
    const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
    if(!template)return;
-   const responses=(template.questions||[]).map(question=>{const input=form.elements['q-'+question.id];if(!input)return null;const wrapper=input.closest('.rel-field');if(wrapper&&wrapper.style.display==='none')return null;const answer=input.multiple?[...input.selectedOptions].map(option=>option.value):input.value;return {questionId:question.id,question:question.text,answer};}).filter(Boolean);
+   const responses=(template.questions||[]).map(question=>{const wrapper=form.querySelector(`[data-doc-question="${question.id}"]`);if(!wrapper||wrapper.style.display==='none')return null;return {questionId:question.id,question:question.text,answer:questionValue(form,question)};}).filter(Boolean);
    let normalized;
    try{normalized=D.validateAnamnesisResponses(template,responses);}
    catch(error){return ctx.toast(error.message);}
@@ -447,7 +479,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function anamnesisReviewModal(){
   const anamnesis=latestAnamnesis();
   if(!anamnesis)return;
-  if(ctx.modal('Confirmar revisão da anamnese',`<form id="doc-anamnesis-review-form"><p><strong>${esc(anamnesis.data.title)}</strong> · preenchida${anamnesis.data.reviewedOn?' e revisada em '+fmt(anamnesis.data.reviewedOn):''}.</p>${field('Complementação profissional',textarea('professionalNotes',anamnesis.data.professionalNotes||'',3))}<div class="rel-form-actions"><button class="btn primary">Confirmar revisão</button></div></form>`)===false)return;
+  if(ctx.modal('Confirmar revisão da anamnese',`<form id="doc-anamnesis-review-form" class="doc-anamnesis-form"><p><strong>${esc(anamnesis.data.title)}</strong> · preenchida${anamnesis.data.reviewedOn?' e revisada em '+fmt(anamnesis.data.reviewedOn):''}.</p>${field('Complementação profissional',textarea('professionalNotes',anamnesis.data.professionalNotes||'',3))}<div class="rel-form-actions"><button class="btn primary">Confirmar revisão</button></div></form>`)===false)return;
   const form=$('doc-anamnesis-review-form');
   form.onsubmit=event=>{event.preventDefault();
    const data={...anamnesis.data,status:'reviewed',reviewedBy:'Dra. Geane Lelis',reviewedOn:today(),professionalNotes:form.elements.professionalNotes.value,audit:[...(anamnesis.data.audit||[]),{on:today(),by:'Dra. Geane Lelis',action:'revisao-anamnese',note:'Anamnese conferida na avaliação; complementação profissional registrada.'}]};
@@ -456,7 +488,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function authEditorModal(){
   const existing=latestAuthorization();
   const purposes=existing?.data?.purposes||{};
-  if(ctx.modal(existing?'Atualizar autorizações de uso de imagem':'Registrar autorizações de uso de imagem',`<form id="doc-auth-form"><p class="rel-muted">Cada finalidade e destino é independente. A recusa de divulgação nunca impede o atendimento. Informe a validade conforme o prazo assinalado no termo assinado.</p>${D.IMAGE_PURPOSES.map(([id,label])=>field(label,`<select name="purpose-${id}"><option value="pending" ${purposes[id]==='pending'||!purposes[id]?'selected':''}>A definir</option><option value="granted" ${purposes[id]==='granted'?'selected':''}>Autorizada</option><option value="refused" ${purposes[id]==='refused'?'selected':''}>Recusada</option></select>`)).join('')}${field('Validade da autorização (conforme o termo assinado)',input('expiresOn',existing?.data?.expiresOn||'','date'))}${field('Observações',textarea('notes',existing?.data?.notes||'',2))}<div class="rel-form-actions"><button class="btn primary">Salvar autorizações</button></div></form>`)===false)return;
+  if(ctx.modal(existing?'Atualizar autorizações de uso de imagem':'Registrar autorizações de uso de imagem',`<form id="doc-auth-form" class="doc-anamnesis-form"><p class="rel-muted">Cada finalidade e destino é independente. A recusa de divulgação nunca impede o atendimento. Informe a validade conforme o prazo assinalado no termo assinado.</p>${D.IMAGE_PURPOSES.map(([id,label])=>field(label,`<select name="purpose-${id}"><option value="pending" ${purposes[id]==='pending'||!purposes[id]?'selected':''}>A definir</option><option value="granted" ${purposes[id]==='granted'?'selected':''}>Autorizada</option><option value="refused" ${purposes[id]==='refused'?'selected':''}>Recusada</option></select>`)).join('')}${field('Validade da autorização (conforme o termo assinado)',input('expiresOn',existing?.data?.expiresOn||'','date'))}${field('Observações',textarea('notes',existing?.data?.notes||'',2))}<div class="rel-form-actions"><button class="btn primary">Salvar autorizações</button></div></form>`)===false)return;
   const form=$('doc-auth-form');
   form.onsubmit=event=>{event.preventDefault();
    const nextPurposes={};for(const [id]of D.IMAGE_PURPOSES)nextPurposes[id]=form.elements['purpose-'+id].value;

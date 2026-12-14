@@ -521,8 +521,26 @@ function validateAnamnesisResponses(template,responses){
  }
  return normalized;
 }
+// Alertas clínicos pontuais da Geane (14/12/2026): só aviso na ficha,
+// nunca bloqueio de atendimento.
+// 1) Alergia a picada de abelha → não aplicar hialuronidase.
+// 2) Vacina recente → o botox pode não pegar bem.
+function clinicalAlertsFromResponses(responses=[]){
+ const clinical=[];
+ const byId=id=>(responses||[]).find(response=>response.questionId===id);
+ const yes=value=>/^sim$/i.test(String(value??'').trim());
+ const bee=byId('alergia-abelha');
+ const beeMentioned=(responses||[]).some(response=>/abelha/i.test(String(response.question||''))&&yes(response.answer)||/alerg/i.test(String(response.question||''))&&/abelha/i.test(String(response.answer??'')));
+ if(yes(bee?.answer)||beeMentioned)clinical.push({kind:'bee-allergy',label:'Alergia a picada de abelha — não aplicar hialuronidase'});
+ const vaccine=byId('vacina'),vaccineDate=String(byId('vacina-data')?.answer??'').trim();
+ if(yes(vaccine?.answer)||vaccineDate){
+  const when=/^\d{4}-\d{2}-\d{2}$/.test(vaccineDate)?' em '+vaccineDate.split('-').reverse().join('/'):'';
+  clinical.push({kind:'recent-vaccine',label:'Vacina recente'+when+' — o botox pode não pegar bem'});
+ }
+ return clinical;
+}
 function anamnesisAlertsFromResponses(responses=[]){
- const alerts={allergies:[],medications:[],conditions:[],incidents:[]};
+ const alerts={allergies:[],medications:[],conditions:[],incidents:[],clinical:clinicalAlertsFromResponses(responses)};
  for(const response of responses||[]){
   const text=String(response.answer??'').trim();
   if(!text||response.type==='yes-no'||/^(sim|não|nao|nenhum|nenhuma|nada)$/i.test(text))continue;
@@ -891,7 +909,7 @@ ${primeirosDias}${extra?'\n\n'+extra:''}
 ${DOC_CUIDADOS_RODAPE}`;
 const DEFAULT_DOCUMENT_TEMPLATES=[
  // ── Anamneses e avaliações ──────────────────────────────────────────
- {id:'tpl-anamnesis-geral',version:2,name:'Ficha de anamnese (geral)',category:'anamnesis',description:'Avaliação inicial da paciente, para qualquer procedimento. Preenchida pela paciente e conferida na avaliação.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Ficha de anamnese — {{name}}
+ {id:'tpl-anamnesis-geral',version:3,name:'Ficha de anamnese (geral)',category:'anamnesis',description:'Avaliação inicial da paciente, para qualquer procedimento. Preenchida pela paciente e conferida na avaliação.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Ficha de anamnese — {{name}}
 
 Preencha todas as informações abaixo com atenção. Suas respostas são fundamentais para garantir a segurança e a eficácia do tratamento. Os dados pessoais (nome, data de nascimento, CPF, contato e endereço) são os do cadastro da paciente no sistema da clínica.
 
@@ -911,6 +929,7 @@ Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
   {id:'antecedentes-alergicos',text:'Possui antecedentes alérgicos?',type:'yes-no',required:true},
   {id:'alergias-medicamentos',text:'Alergias a medicamentos — quais?',type:'open',required:false,dependsOn:{questionId:'antecedentes-alergicos',value:'Sim'}},
   {id:'alergias-outras',text:'Outras alergias (látex, alimentos, cosméticos) — quais?',type:'open',required:false,dependsOn:{questionId:'antecedentes-alergicos',value:'Sim'}},
+  {id:'alergia-abelha',text:'Tem alergia a picada de abelha?',type:'yes-no',required:false},
   {id:'antecedentes-oncologicos',text:'Possui antecedentes oncológicos?',type:'yes-no',required:false},
   {id:'antecedentes-oncologicos-qual',text:'Qual antecedente oncológico?',type:'open',required:false,dependsOn:{questionId:'antecedentes-oncologicos',value:'Sim'}},
   {id:'doenca-atual',text:'Possui alguma doença atual?',type:'yes-no',required:true},
@@ -931,6 +950,7 @@ Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
   {id:'agua',text:'Ingere quantos litros de água por dia?',type:'number',required:false},
   {id:'protetor-solar',text:'Usa protetor solar diariamente?',type:'yes-no',required:false},
   {id:'vacina',text:'Tomou vacina recentemente?',type:'yes-no',required:false},
+  {id:'vacina-data',text:'Data da vacina',type:'date',required:false,dependsOn:{questionId:'vacina',value:'Sim'}},
   {id:'observacoes',text:'Observações',type:'open',required:false},
  ],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
  {id:'tpl-anamnesis-capilar',version:2,name:'Ficha de tricologia (capilar)',category:'anamnesis',description:'Avaliação capilar: história da queda, hábitos, exame físico, tricoscopia e conclusão.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Ficha de tricologia — {{name}}
@@ -1509,7 +1529,7 @@ async function extractModelFileText(file){
     annualDocumentCycle,
     ANAMNESIS_ALERT_FIELDS,
     validateAnamnesisResponses,
-    anamnesisAlertsFromResponses,
+    anamnesisAlertsFromResponses,clinicalAlertsFromResponses,
     validateOrientationDelivery,
     validateImageAuthorization,
     validatePatientDocument,
