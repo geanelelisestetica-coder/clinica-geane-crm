@@ -94,7 +94,7 @@ test('na ficha, a aba gera o termo como documento e mostra o status',async t=>{
   modal:(title,html)=>{editor.innerHTML=html;return true;},
   submit:(form,action,body)=>writes.push({action,body}),
   saved:async(action,body,message)=>{writes.push({action,body,message});entries.push({id:body.id||('entry-'+entries.length),kind:body.kind,version:1,created_at:today+'T12:00:00Z',data:body.data});return {result:{id:body.id,version:1}};},
-  api:async action=>action==='document-templates'?{templates:[template]}:{},
+  api:async action=>action==='document-templates'?{templates:defaultDocumentTemplates()}:{},
   setTab:()=>{},toast:()=>{},canWrite:()=>true,editor,
   person:()=>({id:'30000000-0000-4000-8000-000000000001',name:patient.name}),
   identityData:()=>({cpf:patient.cpf,document:patient.document,phone:patient.phone}),
@@ -129,4 +129,51 @@ test('na ficha, a aba gera o termo como documento e mostra o status',async t=>{
  render();
  assert.match(host.textContent,/Termo gerado, aguardando assinatura/);
  assert.match(host.textContent,/Assinar presencial/);
+});
+
+test('criar termos lista todos os termos mesmo sem procedimento contratado, incluindo o de imagem',async t=>{
+ const scripts=await Promise.all(['documents-lib','patient-chart-documents-ui'].map(async name=>readFile('public/'+name+'.js','utf8')));
+ const dom=new JSDOM('<!doctype html><body><div id="editor"></div><div id="host"></div></body>',{runScripts:'outside-only'});
+ t.after(()=>dom.window.close());
+ const w=dom.window,d=w.document;w.structuredClone=structuredClone;
+ for(const script of scripts)w.eval(script);
+ const esc=value=>String(value??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const editor=d.querySelector('#editor');editor.close=()=>{editor.innerHTML='';};
+ const writes=[];
+ const ui=w.GeanePatientDocumentsUI.install({
+  esc,field:(name,control)=>`<label><span>${name}</span>${control}</label>`,
+  input:(name,value='',type='text',attrs='')=>`<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>`,
+  textarea:(name,value='',rows=2)=>`<textarea name="${name}" rows="${rows}">${esc(value)}</textarea>`,
+  options:(rows,selected)=>rows.map(([id,label])=>`<option value="${id}" ${id===selected?'selected':''}>${label}</option>`).join(''),
+  button:(label,attrs='',primary=false)=>`<button type="button" class="btn ${primary?'primary':'secondary'}" ${attrs}>${label}</button>`,
+  section:(title,actions,body)=>`<section><h3>${title}</h3>${actions||''}${body||''}</section>`,
+  status:(kind,label)=>`<span>${label}</span>`,empty:text=>`<p>${text}</p>`,
+  money:value=>String(value),fmt:value=>value||'',today:()=>today,icon:()=>'',
+  modal:(title,html)=>{editor.innerHTML='<h3>'+title+'</h3>'+html;return true;},
+  submit:(form,action,body)=>writes.push({action,body}),
+  saved:async(action,body)=>{writes.push({action,body});return {result:{id:body.id,version:1}};},
+  api:async action=>action==='document-templates'?{templates:defaultDocumentTemplates()}:{},
+  setTab:()=>{},toast:()=>{},canWrite:()=>true,editor,
+  person:()=>({id:'30000000-0000-4000-8000-000000000001',name:patient.name}),
+  identityData:()=>({cpf:patient.cpf}),
+  entries:()=>[],entry:()=>null,
+  request:(row,kind,data)=>({kind,data}),
+  contractControls:()=>[],financeInstallments:()=>[],
+ });
+ const host=d.querySelector('#host');host.innerHTML=ui.render();
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const button=d.createElement('button');button.setAttribute('data-doc-new-consent','');host.append(button);
+ ui.handleClick(button);
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const form=d.querySelector('#doc-consent-form');assert(form,'modal de criar termos abriu');
+ const boxes=form.querySelectorAll('input[type="checkbox"]');
+ assert.ok(boxes.length>=10,'lista todos os termos, não só sugeridos: '+boxes.length);
+ assert.match(form.textContent,/Termo de uso de imagem/);
+ assert.match(form.textContent,/Criar termos selecionados/);
+ // marca um termo qualquer e cria
+ boxes[1].checked=true;
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.ok(writes.some(write=>write.body.kind==='patient-document'&&write.body.data.category==='consent'));
 });

@@ -346,19 +346,39 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    const doc=D.buildContractDocument({...contractContext(control,template),template});
    ctx.submit(form,'patient-chart-save',ctx.request(null,'patient-document',doc),'Contrato gerado para revisão. Confira os dados antes de liberar para assinatura.');};
  }
- function consentModal(){
+ async function consentModal(){
+  // Geane, 14/12/2026: a tela de criar termos vinha vazia porque só
+  // listava os sugeridos pelos procedimentos contratados. Agora lista
+  // TODOS os termos de consentimento ativos (sugeridos pré-marcados) e o
+  // termo de uso de imagem, para ela criar o que quiser e ver como fica.
+  if(!templates)await loadTemplates();
+  const consentTemplates=templateOptions('consent');
+  const imageTemplate=templateOptions('image-authorization')[0]||null;
   const suggested=D.suggestConsentTerms({contractedProcedureKeys:contractedProcedureKeys(),templates:templates||[],documents:documents(),today:today()});
-  if(!suggested.length)return ctx.toast('Nenhum termo novo a preparar: os termos dos procedimentos contratados estão vigentes.');
-  if(ctx.modal('Preparar termos de consentimento',`<form id="doc-consent-form"><p class="rel-muted">Procedimento novo, termo vencido ou vencendo em até 30 dias. Termos vigentes não aparecem aqui.</p>${suggested.map((item,index)=>`<label class="finance-check"><input type="checkbox" name="term-${index}" checked> ${esc(item.templateName)} · procedimento ${esc(item.procedureKey)}</label>`).join('')}<div class="rel-form-actions"><button class="btn primary">Criar termos selecionados</button></div></form>`)===false)return;
+  const suggestedKeys=new Set(suggested.map(item=>item.templateId+':'+item.procedureKey));
+  const items=[];
+  for(const template of consentTemplates){
+   const keys=(template.procedureKeys||[]).length?template.procedureKeys:[null];
+   for(const key of keys)items.push({kind:'consent',templateId:template.id,templateName:template.name,procedureKey:key,suggested:suggestedKeys.has(template.id+':'+key)});
+  }
+  if(imageTemplate)items.unshift({kind:'image-authorization',templateId:imageTemplate.id,templateName:imageTemplate.name,procedureKey:null,suggested:!['active','refused','revoked'].includes(D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()}).state)});
+  if(!items.length)return ctx.toast('Nenhum modelo de termo ativo. Crie um modelo em Documentos → Modelos.');
+  if(ctx.modal('Criar termos',`<form id="doc-consent-form"><p class="rel-muted">Marque os termos que quer criar para esta paciente. Os <strong>sugeridos</strong> (procedimento contratado sem termo vigente) já vêm marcados; os demais você marca se quiser. Termo vigente assinado não precisa ser recriado.</p>${items.map((item,index)=>`<label class="finance-check"><input type="checkbox" name="term-${index}" ${item.suggested?'checked':''}> <strong>${esc(item.templateName)}</strong>${item.procedureKey?` · procedimento ${esc(item.procedureKey)}`:''}${item.kind==='image-authorization'?' · documento com destinos assinalados':''}${item.suggested?' · <em>sugerido</em>':''}</label>`).join('')}<div class="rel-form-actions"><button class="btn primary">Criar termos selecionados</button></div></form>`)===false)return;
   const form=$('doc-consent-form');
   form.onsubmit=async event=>{event.preventDefault();
-   const selected=suggested.filter((item,index)=>form.elements['term-'+index]?.checked);
+   const selected=items.filter((item,index)=>form.elements['term-'+index]?.checked);
+   if(!selected.length)return ctx.toast('Marque ao menos um termo para criar.');
+   let wantsImage=false;
    for(const item of selected){
+    if(item.kind==='image-authorization'){wantsImage=true;continue;}
     const template=(templates||[]).find(row=>row.id===item.templateId);
-    const data={category:'consent',title:`${template?.name||'Termo de consentimento'} — ${item.procedureKey}`,templateId:item.templateId,templateVersion:template?.version||null,status:'awaiting-signature',procedureKeys:[item.procedureKey],body:template?renderTemplateBody(template):'',clauses:(template?.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),signatories:templateSignatories(template),signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:'Termo sugerido conforme os procedimentos contratados.'}]};
+    if(!template)continue;
+    const data={category:'consent',title:item.procedureKey?`${template.name} — ${item.procedureKey}`:template.name,templateId:item.templateId,templateVersion:template.version||null,status:'awaiting-signature',procedureKeys:item.procedureKey?[item.procedureKey]:[],body:renderTemplateBody(template),clauses:(template.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),signatories:templateSignatories(template),signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:item.suggested?'Termo sugerido conforme os procedimentos contratados.':'Termo criado manualmente pela equipe.'}]};
     await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data,requestId:uuid()});
    }
-   ctx.editor.close();ctx.setTab('documentos');};
+   ctx.editor.close();
+   if(wantsImage){authEditorModal();return;}
+   ctx.setTab('documentos');};
  }
  function prepareModal(){
   const controls=(ctx.contractControls?.()||[]).filter(row=>row.targetType==='contract');
