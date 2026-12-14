@@ -405,3 +405,23 @@ test('bancos e recebimentos: salvar não quebra sem paymentState e valores Sicoo
   const pay = await readFile(new URL('../public/payment-simulator-ui.js', import.meta.url), 'utf8');
   assert.ok(pay.includes("type.value='credit'"), 'nome Crédito ajusta o Tipo para cartão de crédito');
 });
+
+test('taxas por parcela e bandeira: tabelas dos prints normalizam (estrutura, sem cadastrar por ela)', async () => {
+  const {normalizePaymentSettings, simulatePayment} = await import('../lib/payment-settings.js');
+  const rules = percents => percents.map((percent, i) => ({from:i+1, to:i+1, percent, fixed:0, settlementDays:1}));
+  const settings = normalizePaymentSettings({version:1, banks:[{id:'sicoob', name:'sicoob', active:true}], methods:[
+    {id:'smart-visa-master', name:'Maquininha Smart Visa/Master', type:'credit', collection:'installments', mode:'advance', bankId:'sicoob', active:true, maxInstallments:12,
+     feeRules:rules([3.15,5.39,6.12,6.85,7.57,8.28,8.99,9.69,10.38,11.06,11.74,12.40])},
+    {id:'smart-amex-elo', name:'Maquininha Smart Amex/Elo', type:'credit', collection:'installments', mode:'advance', bankId:'sicoob', active:true, maxInstallments:12,
+     feeRules:rules([4.91,6.47,7.20,7.92,8.63,9.33,10.03,10.72,11.41,12.08,12.75,13.41])},
+    {id:'link', name:'Link de pagamento', type:'credit', collection:'installments', mode:'advance', bankId:'sicoob', active:true, maxInstallments:12,
+     feeRules:rules([4.20,6.09,7.01,7.91,8.80,9.67,12.59,13.42,14.25,15.06,15.87,16.66])},
+    {id:'debito-visa-master', name:'Débito Visa/Master', type:'debit', collection:'once', mode:'immediate', bankId:'sicoob', active:true, maxInstallments:1,
+     feeRules:[{from:1,to:1,percent:1.37,fixed:0,settlementDays:1}]},
+  ]});
+  assert.equal(settings.methods.length, 4);
+  const sim = simulatePayment(settings, {methodId:'smart-visa-master', amount:1000, installments:12, paidOn:'2026-12-14'});
+  assert.equal(sim.snapshot.percent, 12.40);
+  const ui = await readFile(new URL('../public/payment-simulator-ui.js', import.meta.url), 'utf8');
+  assert.ok(ui.includes('Faixas 1x a 12x (taxa por parcela)'));
+});
