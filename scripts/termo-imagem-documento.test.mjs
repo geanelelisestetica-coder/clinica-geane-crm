@@ -62,11 +62,11 @@ test('registro sem documento assinado continua pendente na ficha; termo assinado
 
 test('assinar o termo preserva destinos assinalados nas evidências',()=>{
  const doc=validatePatientDocument(buildImageAuthorizationDocument({patient,clinic,template,purposes,term:'1',today}));
- const base={name:patient.name,document:patient.cpf,professionalName:'Dra. Geane Lelis',identityConfirmed:true,photoCaptured:true,acceptance:true,signatureData:'data:image/png;base64,AAAA'};
+ const base={name:patient.name,document:patient.cpf,professionalName:'Dra. Geane Lelis',identityConfirmed:true,photoCaptured:true,acceptance:true,signatureData:'data:image/png;base64,'+'A'.repeat(200)};
  const first=applyDocumentSignature({...doc,id:'doc-img'},base,{today});
  assert.equal(first.data.status,'partially-signed');
  assert.equal(first.data.imageAuthorization.purposes.social,'granted');
- const second=applyDocumentSignature(first.data,{...base,name:'Dra. Geane Lelis',document:'CRBM',role:'professional',signatureData:'data:image/png;base64,BBBB'},{today});
+ const second=applyDocumentSignature(first.data,{...base,name:'Dra. Geane Lelis',document:'CRBM',role:'professional',signatureData:'data:image/png;base64,'+'B'.repeat(200)},{today});
  assert.equal(second.data.status,'signed');
  assert.match(second.data.body,/\(X\) Instagram da clínica/);
 });

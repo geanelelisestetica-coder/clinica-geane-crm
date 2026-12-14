@@ -431,7 +431,7 @@ globalThis.GeanePatientRelationshipUI={install(ctx){
   const form=$('relx-tagdef-form');
   form.onsubmit=async event=>{event.preventDefault();
    const data={label:form.elements.label.value.trim(),color:form.elements.color.value};
-   try{await ctx.saved('relationship-tag-definitions-save',{id:uuid(),version:0,requestId:uuid(),data},'Etiqueta criada.');tagDefinitions=null;await loadTagDefinitions(true);ctx.setTab('relacionamento');}
+   try{await ctx.saved('relationship-tag-definitions-save',{id:uuid(),version:0,requestId:uuid(),data},'Etiqueta criada.');tagDefinitions=null;await loadTagDefinitions(true);ctx.editor.close();ctx.setTab('relacionamento');}
    catch(error){ctx.toast(error.message);}};
  }
  function loyaltyModal(mode){
@@ -577,7 +577,7 @@ globalThis.GeanePatientRelationshipUI={install(ctx){
   form.onsubmit=async event=>{event.preventDefault();
    const values=new FormData(form);
    const data={name:values.get('name').trim(),category:values.get('category'),body:values.get('body'),active:values.get('active')==='on'};
-   try{await ctx.saved('relationship-templates-save',{id:template?.id||uuid(),version:template?.version||0,requestId:uuid(),data},template?'Modelo atualizado.':'Modelo criado.');templates=null;await loadTemplates(true);ctx.setTab('relacionamento');}
+   try{await ctx.saved('relationship-templates-save',{id:template?.id||uuid(),version:template?.version||0,requestId:uuid(),data},template?'Modelo atualizado.':'Modelo criado.');templates=null;await loadTemplates(true);ctx.editor.close();ctx.setTab('relacionamento');}
    catch(error){ctx.toast(error.message);}};
  }
  function handleClick(target){

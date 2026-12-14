@@ -8,7 +8,7 @@ globalThis.GeaneDashboardUI={install(B){
  bell?.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();openNotifDrawer();});
  document.addEventListener('click',event=>{
   const open=event.target.closest('[data-grade-notif-open]');
-  if(open){closeNotifDrawer();window.dispatchEvent(new CustomEvent('geane:open-patient',{detail:{personId:open.dataset.gradeNotifOpen,tab:'appointments'}}));return;}
+  if(open){closeNotifDrawer();window.dispatchEvent(new CustomEvent('geane:open-patient',{detail:{personId:open.dataset.gradeNotifOpen,tab:open.dataset.gradeNotifTab||'appointments'}}));return;}
   const viewBtn=event.target.closest('[data-grade-notif-view]');
   if(viewBtn){closeNotifDrawer();B.navigate?.(viewBtn.dataset.gradeNotifView);return;}
   if(event.target.closest('#grade-notif-close')||event.target.closest('#grade-notif-backdrop')){closeNotifDrawer();return;}
@@ -47,7 +47,7 @@ globalThis.GeaneDashboardUI={install(B){
  let prefs=defaultPrefs();
  try{const saved=JSON.parse(localStorage.getItem(prefsKey())||'null');if(saved&&typeof saved==='object')prefs={...defaultPrefs(),...saved,drafts:Array.isArray(saved.drafts)&&saved.drafts.length?saved.drafts:defaultPrefs().drafts};}catch{}
  const savePrefs=()=>{try{localStorage.setItem(prefsKey(),JSON.stringify(prefs));}catch{}};
- let metricsFilters={from:'',to:'',procedure:'',origin:'',paymentMethod:''},metricsPeriod='month',drill=null,dictionary=null,dictionaryLoading=null,analyticsAnswer=null,analyticsLoading=false,homeRedirected=false,lastMetricsData=null;
+ let metricsFilters={from:'',to:'',procedure:'',origin:'',paymentMethod:''},metricsPeriod='month',drill=null,dictionary=null,dictionaryLoading=null,analyticsAnswer=null,analyticsLoading=false,analyticsDraft='',homeRedirected=false,lastMetricsData=null;
  const METRIC_CARDS=[['funnel','Funil completo'],['review','Revisão do mês'],['charts','Gráficos'],['management','Gestão'],['opportunities','Oportunidades'],['procedures','Procedimentos mais feitos'],['spenders','Quem gastou mais'],['origins','Origens e cidades'],['analytics','Pergunte aos dados']];
  const cardVisible=id=>!prefs.hiddenCards.includes(id);
  const orderedCards=()=>{const known=METRIC_CARDS.map(([id])=>id),order=(prefs.cardOrder||[]).filter(id=>known.includes(id));for(const id of known)if(!order.includes(id))order.push(id);return order;};
@@ -133,7 +133,7 @@ globalThis.GeaneDashboardUI={install(B){
  function dayKey(){return clinical?.today||state().workflow?.today||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
  function ensureFrame(){
   if(section.children.length)return;
-  section.innerHTML=`<div id="routine-today"><header class="eh-home-head"><div><h1 id="home-title">Olá, Geane!</h1><p class="eh-home-date" id="dashboard-date"></p></div><div class="eh-home-actions"><button type="button" class="btn secondary" data-view="agenda">Ver agenda</button></div></header><section class="day-panel eh-agenda-card" id="day-agenda-panel" aria-label="Atendimentos de hoje"></section><section class="day-panel eh-reminders-card" id="eh-reminders-panel" aria-label="Lembretes de mensagens"></section><section class="eh-day-total" id="eh-day-total" aria-label="Faturamento do dia"></section></div><div id="routine-agenda" class="hidden"></div><div id="routine-metrics" class="hidden"></div>`;
+  section.innerHTML=`<div id="routine-today"><header class="eh-home-head"><div><h1 id="home-title">Olá, Geane!</h1><p class="eh-home-date" id="dashboard-date"></p></div><div class="eh-home-actions"><button type="button" class="btn primary" data-workspace-schedule="">+ Agendar</button><button type="button" class="btn secondary eh-home-theme" data-theme-toggle>Tema escuro</button><button type="button" class="btn secondary" data-view="agenda">Ver agenda</button></div></header><section class="day-panel eh-agenda-card" id="day-agenda-panel" aria-label="Atendimentos de hoje"></section><section class="day-panel eh-reminders-card" id="eh-reminders-panel" aria-label="Lembretes de mensagens"></section><section class="eh-day-total" id="eh-day-total" aria-label="Faturamento do dia"></section></div><div id="routine-agenda" class="hidden"></div><div id="routine-metrics" class="hidden"></div>`;
   applyEnvTheme();
   section.addEventListener('click',async event=>{
    // ---- Frente C: drill-down (painel em linha, sem modal), ambientes,
@@ -163,7 +163,7 @@ globalThis.GeaneDashboardUI={install(B){
    const cardMove=event.target.closest('[data-card-move]');
    if(cardMove){const order=orderedCards(),index=order.indexOf(cardMove.dataset.card),swap=index+Number(cardMove.dataset.cardMove);if(index>=0&&swap>=0&&swap<order.length){[order[index],order[swap]]=[order[swap],order[index]];prefs.cardOrder=order;savePrefs();paintMetrics();}return;}
    const askBtn=event.target.closest('[data-analytics-ask]');
-   if(askBtn){const question=($('analytics-question')?.value||'').trim();if(!question){B.toast?.('Escreva a pergunta sobre os dados.');return;}analyticsLoading=true;paintMetrics();B.api('analytics-ask',{question,from:(metricsFilters.from&&metricsFilters.from>countingFromOf()?metricsFilters.from:countingFromOf()),to:metricsFilters.to||undefined}).then(value=>{analyticsAnswer=value;}).catch(error=>{analyticsAnswer={ok:false,error:error.message||'Não foi possível perguntar aos dados.'};}).finally(()=>{analyticsLoading=false;if(active&&screen==='metrics')paintMetrics();});return;}
+   if(askBtn){const question=($('analytics-question')?.value||'').trim();if(!question){B.toast?.('Escreva a pergunta sobre os dados.');return;}analyticsDraft=question;analyticsLoading=true;paintMetrics();B.api('analytics-ask',{question,from:(metricsFilters.from&&metricsFilters.from>countingFromOf()?metricsFilters.from:countingFromOf()),to:metricsFilters.to||undefined}).then(value=>{analyticsAnswer=value;}).catch(error=>{analyticsAnswer={ok:false,error:error.message||'Não foi possível perguntar aos dados.'};}).finally(()=>{analyticsLoading=false;if(active&&screen==='metrics')paintMetrics();});return;}
    const relAction=event.target.closest('[data-rel-message],[data-rel-answer],[data-rel-sent],[data-rel-edit-task],[data-rel-later],[data-rel-note-task],[data-rel-plan-task],[data-rel-cancel-task],[data-rel-schedule-task],[data-rel-patient]');
    if(relAction){
     if(B.relationshipReady?.()){void B.relationshipAction?.(event);}
@@ -196,9 +196,11 @@ globalThis.GeaneDashboardUI={install(B){
    const wlAdd=event.target.closest('[data-agenda-waitlist-add]');
    if(wlAdd){openWaitlistForm();return;}
    const wlBook=event.target.closest('[data-agenda-waitlist-book]');
-   if(wlBook){const item=(clinical?.waitlist||[]).find(w=>w.id===wlBook.dataset.agendaWaitlistBook);if(item)openEventForm('appointment',{on:item.preferredOn||agendaOn,time:item.preferredTime==='tarde'?'14:00':'09:00'});return;}
+   if(wlBook){const item=(clinical?.waitlist||[]).find(w=>w.id===wlBook.dataset.agendaWaitlistBook);if(item)openEventForm('appointment',{on:item.preferredOn||agendaOn,time:item.preferredTime==='tarde'?'14:00':'09:00',personId:item.personId||'',patientName:item.patient||'',procedure:item.procedure||'',notes:item.notes||''});return;}
    const wlRemove=event.target.closest('[data-agenda-waitlist-remove]');
    if(wlRemove){try{await B.api('agenda-waitlist-remove',{id:wlRemove.dataset.agendaWaitlistRemove});await agendaRefresh();B.toast?.('Removido da lista de espera.');}catch(error){B.toast?.(error.message||'Não foi possível remover.');}return;}
+   const cancelBack=event.target.closest('[data-grade-cancel-back],[data-grade-reschedule-back]');
+   if(cancelBack){openSlotModal(cancelBack.dataset.gradeCancelBack||cancelBack.dataset.gradeRescheduleBack);return;}
    const slotBtn=event.target.closest('[data-grade-slot]');
    if(slotBtn){if(agendaSuppressClick){agendaSuppressClick=false;return;}openSlotModal(slotBtn.dataset.gradeSlot);return;}
    if(event.target.closest('[data-grade-slot-close]')){const isBackdrop=event.target.classList?.contains('grade-modal-backdrop');if(isBackdrop&&section.querySelector('#grade-event-form,#grade-cancel-form,#grade-reschedule-form')){B.toast?.('Formulário aberto: use Cancelar para fechar sem salvar.');return;}closeSlotModal();return;}
@@ -261,8 +263,24 @@ globalThis.GeaneDashboardUI={install(B){
    document.addEventListener('mousemove',onMove);
    document.addEventListener('mouseup',onUp);
   });
+  // Auditoria 14/12/2026: a pergunta digitada em "Pergunte aos dados"
+  // mora fora do DOM — repintura (sincronização, filtro, resposta)
+  // não pode apagar o texto nem roubar o foco de quem está digitando.
+  section.addEventListener('input',event=>{if(event.target.id==='analytics-question')analyticsDraft=event.target.value;});
+  let agendaFilterTimer=null;
+  section.addEventListener('input',event=>{
+   const agendaFilter=event.target.closest('input[data-agenda-filter]');
+   if(!agendaFilter)return;
+   const key=agendaFilter.dataset.agendaFilter,value=agendaFilter.value;
+   clearTimeout(agendaFilterTimer);
+   agendaFilterTimer=setTimeout(()=>{
+    agendaFilters[key]=value;paintAgenda();
+    const again=section.querySelector(`input[data-agenda-filter="${key}"]`);
+    if(again){again.focus();try{again.setSelectionRange(again.value.length,again.value.length);}catch{}}
+   },180);
+  });
   section.addEventListener('change',event=>{const agendaFilter=event.target.closest('[data-agenda-filter]');
-  if(agendaFilter){agendaFilters[agendaFilter.dataset.agendaFilter]=agendaFilter.value;paintAgenda();return;}
+  if(agendaFilter){if(agendaFilter.tagName==='INPUT')return;agendaFilters[agendaFilter.dataset.agendaFilter]=agendaFilter.value;paintAgenda();return;}
   const agendaCheck=event.target.closest('[data-agenda-filter-check]');
   if(agendaCheck){agendaFilters[agendaCheck.dataset.agendaFilterCheck]=agendaCheck.checked;paintAgenda();return;}
   if(event.target.id==='routine-agenda-date'&&event.target.value){agendaOn=event.target.value;paintAgenda();$('routine-agenda-date')?.focus();}if(event.target.id==='routine-metrics-month'){metricsMonth=event.target.value;metricsPeriod='month';drill=null;paintMetrics();$('routine-metrics-month')?.focus();}
@@ -457,7 +475,8 @@ globalThis.GeaneDashboardUI={install(B){
  }
  function agendaWaitlist(){
   const list=clinical?.waitlist||[];
-  return `<section class="grade-waitlist" aria-label="Lista de espera"><header><h3>Lista de espera</h3><button type="button" class="btn secondary" data-agenda-waitlist-add>${icon('plus')}Adicionar</button></header>${list.length?`<ul>${list.map(item=>`<li><div><strong>${esc(item.patient)}</strong><span>${esc(item.procedure||'Procedimento a combinar')}${item.preferredTime?` · prefere ${esc(item.preferredTime)}`:''}${item.preferredOn?` · ${esc(item.preferredOn)}`:''}</span></div><div class="grade-waitlist-actions"><button type="button" class="btn secondary" data-agenda-waitlist-book="${esc(item.id)}">Agendar</button><button type="button" class="rel-link" data-agenda-waitlist-remove="${esc(item.id)}" aria-label="Remover ${esc(item.patient)} da lista de espera">Remover</button></div></li>`).join('')}</ul>`:'<p class="day-empty">Nenhuma paciente na lista de espera.</p>'}</section>`;
+  const write=B.canWrite?.()!==false;
+  return `<section class="grade-waitlist" aria-label="Lista de espera"><header><h3>Lista de espera</h3>${write?`<button type="button" class="btn secondary" data-agenda-waitlist-add>${icon('plus')}Adicionar</button>`:''}</header>${list.length?`<ul>${list.map(item=>`<li><div><strong>${esc(item.patient)}</strong><span>${esc(item.procedure||'Procedimento a combinar')}${item.preferredTime?` · prefere ${esc(item.preferredTime)}`:''}${item.preferredOn?` · ${esc(item.preferredOn)}`:''}</span></div>${write?`<div class="grade-waitlist-actions"><button type="button" class="btn secondary" data-agenda-waitlist-book="${esc(item.id)}">Agendar</button><button type="button" class="rel-link" data-agenda-waitlist-remove="${esc(item.id)}" aria-label="Remover ${esc(item.patient)} da lista de espera">Remover</button></div>`:''}</li>`).join('')}</ul>`:'<p class="day-empty">Nenhuma paciente na lista de espera.</p>'}</section>`;
  }
  function monthGrid(){
   const G=globalThis.GeaneAgendaGrade;
@@ -491,19 +510,20 @@ globalThis.GeaneDashboardUI={install(B){
   const whats=phone&&G.whatsappLink?G.whatsappLink(phone,`Olá, ${row.patient}! Confirmando seu atendimento de ${dateLabel}${row.time?` às ${row.time}`:''} — ${row.title}.`):null;
   const history=(row.history||[]).slice(-3);
   const action=(id,icn,text,cls)=>`<button type="button" class="btn ${cls||'secondary'}" data-agenda-action="${id}" data-agenda-id="${esc(row.id)}">${icon(icn)}${text}</button>`;
+  const write=B.canWrite?.()!==false;
   const actions=isAppointment?[
-   row.status==='scheduled'?action('confirm','check','Confirmar presença','primary'):'',
+   write&&row.status==='scheduled'?action('confirm','check','Confirmar presença','primary'):'',
    action('chart','home','Abrir ficha','primary'),
    whats?`<a class="btn btn-wa" href="${esc(whats)}" target="_blank" rel="noopener">${icon('whatsapp')}WhatsApp</a>`:'',
-   action('reschedule','calendar','Reagendar'),
-   action('cancel','close','Cancelar'),
-   row.status==='confirmed'?action('arrived','users','Paciente chegou'):'',
-   ['confirmed','arrived'].includes(row.status)?action('start','file','Iniciar atendimento'):'',
-   action('edit','reset','Editar'),
-   row.status!=='no_show'?action('noshow','warning','Não compareceu'):'',
+   write?action('reschedule','calendar','Reagendar'):'',
+   write?action('cancel','close','Cancelar'):'',
+   write&&row.status==='confirmed'?action('arrived','users','Paciente chegou'):'',
+   write&&['confirmed','arrived'].includes(row.status)?action('start','file','Iniciar atendimento'):'',
+   write?action('edit','reset','Editar'):'',
+   write&&row.status!=='no_show'?action('noshow','warning','Não compareceu'):'',
    action('documents','archive','Documentos'),
    action('finance','chart','Financeiro'),
-  ].filter(Boolean).join(''):[action('edit','reset','Editar'),action('cancel','close','Cancelar')].join('');
+  ].filter(Boolean).join(''):write?[action('edit','reset','Editar'),action('cancel','close','Cancelar')].join(''):'';
   modal.innerHTML=`<div class="grade-modal-backdrop"></div><div class="grade-modal grade-modal-wide" role="document"><p class="eyebrow grade-modal-eyebrow">${esc(dateLabel)}</p><h2 id="grade-slot-title">${esc(row.patient||row.title)}</h2><p class="grade-modal-line">${row.allDay?'Dia todo':esc(row.time||'Sem horário')}${end?` – ${esc(end)}`:''} · ${esc(row.title)}</p><p><span class="grade-event-seal" data-grade-tone="${tone}">${esc(label)}</span>${visit?` <span class="grade-event-seal grade-seal-soft">${esc(visit)}</span>`:''}${row.recurrenceId?` <span class="grade-event-seal grade-seal-soft">Recorrente</span>`:''}</p>${isAppointment?`<dl class="grade-detail-list">${(row.procedures||[]).length?`<div><dt>Procedimentos</dt><dd>${esc(row.procedures.join(', '))}</dd></div>`:''}${row.professional?`<div><dt>Profissional</dt><dd>${esc(row.professional)}</dd></div>`:''}${row.room?`<div><dt>Sala / recurso</dt><dd>${esc(row.room)}</dd></div>`:''}${phone?`<div><dt>Telefone</dt><dd>${esc(phone)}</dd></div>`:''}${patient?`<div><dt>Financeiro</dt><dd>${patient.total_spent_calculated?'Total já investido: '+money(patient.total_spent_calculated):'Sem valores registrados'}</dd></div>`:''}</dl>`:''}${row.location?`<p class="grade-modal-line">Local: ${esc(row.location)}</p>`:''}${row.notes?`<p class="grade-modal-line">Observações: ${esc(row.notes)}</p>`:''}${history.length?`<details class="grade-history"><summary>Histórico de reagendamentos (${history.length})</summary><ul>${history.map(h=>`<li>${esc(h.note||'Alteração')}${h.from?` — de ${esc(h.from.on)} ${esc(h.from.time||'')} para ${esc(h.to?.on||'')} ${esc(h.to?.time||'')}`:''}</li>`).join('')}</ul></details>`:''}<div class="grade-modal-actions">${actions}<button type="button" class="btn secondary" data-grade-slot-close>Fechar</button></div></div>`;
   showSlotModal(modal);
   modal.querySelector('.grade-modal-actions .btn.primary')?.focus();
@@ -513,7 +533,8 @@ globalThis.GeaneDashboardUI={install(B){
  async function agendaAction(action,id){
   const row=agendaRowsById[id];
   if(!row)return;
-  if(action==='edit'||action==='reschedule'){openEventForm(row.kind,{on:row.on,time:row.time||''},row);return;}
+  if(action==='edit'){openEventForm(row.kind,{on:row.on,time:row.time||''},row);return;}
+  if(action==='reschedule'){openRescheduleForm(id);return;}
   if(action==='cancel'){openCancelForm(id,false);return;}
   if(action==='noshow'){openCancelForm(id,true);return;}
   if(action==='documents'){closeSlotModal();window.dispatchEvent(new CustomEvent('geane:open-patient',{detail:{personId:row.personId,tab:'documentos',appointmentId:id}}));return;}
@@ -585,9 +606,10 @@ globalThis.GeaneDashboardUI={install(B){
   const time=preset.time||row?.time||'09:00';
   const isAppointment=kind==='appointment';
   const patients=[...(clinical?.patients||[])].filter(p=>!p.archived).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
-  const currentPatient=patients.find(p=>p.id===row?.personId)||null;
+  const currentPatient=patients.find(p=>p.id===(row?.personId||preset.personId))||(preset.patientName?patients.find(p=>fold(p.name)===fold(preset.patientName)):null)||null;
+  const presetNewName=!currentPatient&&preset.patientName?preset.patientName:'';
   const catalog=(clinical?.procedure_catalog||[]).map(item=>item.label||item.name).filter(Boolean);
-  const procedures=row?.procedures||[];
+  const procedures=row?.procedures||(preset.procedure?[preset.procedure]:[]);
   const title=isAppointment?(row?.title||procedures[0]||''):(row?.title||'');
   const duration=row?.durationMinutes||settings.defaultDuration||60;
   const end=G.endTime?G.endTime(time,duration):null;
@@ -595,11 +617,11 @@ globalThis.GeaneDashboardUI={install(B){
   const input=(name,value,attrs)=>`<input name="${name}" value="${esc(value??'')}" ${attrs||''}>`;
   const select=(name,options,current)=>`<select name="${name}">${options.map(([v,l])=>`<option value="${esc(v)}"${String(v)===String(current)?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
   const formFields=isAppointment?`
-   ${`<div class="grade-field grade-patient-field"><span>Paciente *</span><span class="grade-patient-combo"><input type="text" id="grade-form-patient-search" value="${esc(currentPatient?.name||'')}" placeholder="Digite o nome da paciente" autocomplete="off" maxlength="120" role="combobox" aria-expanded="false" aria-controls="grade-form-patient-list" aria-autocomplete="list"><input type="hidden" name="personId" id="grade-form-patient" value="${esc(currentPatient?.id||'')}"><input type="hidden" name="newName" id="grade-form-new-name" value=""><input type="hidden" id="grade-form-new-patient" value=""><ul class="grade-patient-suggestions" id="grade-form-patient-list" role="listbox" hidden></ul></span><span class="grade-form-note" id="grade-form-patient-note">${currentPatient?'Paciente selecionada. Para trocar, apague e digite outro nome.':'Digite o nome e escolha nas sugestões — ou cadastre uma nova, sem sair da Agenda.'}</span><span id="grade-form-new-fields" hidden>${input('newPhone','','placeholder="Telefone da nova paciente (opcional)" maxlength="20"')}<span class="grade-form-note">Cadastro rápido: a paciente será criada ao salvar o atendimento.</span></span></div>`}
+   ${`<div class="grade-field grade-patient-field"><span>Paciente *</span><span class="grade-patient-combo"><input type="text" id="grade-form-patient-search" value="${esc(currentPatient?.name||presetNewName)}" placeholder="Digite o nome da paciente" autocomplete="off" maxlength="120" role="combobox" aria-expanded="false" aria-controls="grade-form-patient-list" aria-autocomplete="list"><input type="hidden" name="personId" id="grade-form-patient" value="${esc(currentPatient?.id||'')}"><input type="hidden" name="newName" id="grade-form-new-name" value="${esc(presetNewName)}"><input type="hidden" id="grade-form-new-patient" value="${presetNewName?'1':''}"><ul class="grade-patient-suggestions" id="grade-form-patient-list" role="listbox" hidden></ul></span><span class="grade-form-note" id="grade-form-patient-note">${currentPatient?'Paciente selecionada. Para trocar, apague e digite outro nome.':presetNewName?'Nova paciente: será criada ao salvar o atendimento, sem sair da Agenda.':'Digite o nome e escolha nas sugestões — ou cadastre uma nova, sem sair da Agenda.'}</span><span id="grade-form-new-fields"${presetNewName?'':' hidden'}>${input('newPhone','','placeholder="Telefone da nova paciente (opcional)" maxlength="20"')}<span class="grade-form-note">Cadastro rápido: a paciente será criada ao salvar o atendimento.</span></span></div>`}
    ${row?`<input type="hidden" name="status" value="${esc(row.status)}">`:''}
    <div id="grade-form-planning" class="grade-planning">${agendaPatientPlanning(row?.personId||'')}</div>
    ${field('Tipo de atendimento',`<span class="grade-radios">${[['first','Primeira consulta'],['return','Retorno'],['patient','Paciente']].map(([v,l])=>`<label><input type="radio" name="visitType" value="${v}"${(row?.visitType||'patient')===v?' checked':''}> ${l}</label>`).join('')}</span><span class="grade-form-note">Sem marcar nada, é paciente que já faz tratamento.</span>`)}
-   ${field('Procedimentos',catalog.length?`<span class="grade-checks">${catalog.map(name=>`<label><input type="checkbox" name="procedures" value="${esc(name)}"${procedures.includes(name)?' checked':''}> ${esc(name)}</label>`).join('')}</span>`:'<span class="grade-form-note">Catálogo indisponível.</span>')}
+   ${field('Procedimentos',catalog.length?`<span class="grade-checks">${catalog.map(name=>`<label><input type="checkbox" name="procedures" value="${esc(name)}"${procedures.some(p=>fold(p)===fold(name))?' checked':''}> ${esc(name)}</label>`).join('')}</span>`:'<span class="grade-form-note">Catálogo indisponível.</span>')}
    ${field('Título do atendimento',input('title',title,'maxlength="200"'))}
   `:`
    ${field('Título *',input('title',title,'required maxlength="200" placeholder="Ex.: Almoço, Reunião de equipe, Férias"'))}
@@ -612,7 +634,7 @@ globalThis.GeaneDashboardUI={install(B){
    ${kind!=='vacation'?`<div class="grade-form-row">${field('Duração prevista',select('durationMinutes',[['30','30 min'],['45','45 min'],['60','1 hora'],['90','1h30'],['120','2 horas'],['150','2h30'],['180','3 horas']],String(duration)))}<p class="grade-form-end">Término previsto: <strong data-agenda-end-preview>${end||'—'}</strong></p></div>`:''}
    ${field('Profissional',select('professional',settings.professionals.map(p=>[p,p]),row?.professional||settings.professionals[0]))}
    ${field('Sala / recurso',select('room',[['','—'],...settings.rooms.map(r=>[r,r])],row?.room||''))}
-   ${field('Observações',`<textarea name="notes" rows="2" maxlength="2000">${esc(row?.notes||'')}</textarea>`)}
+   ${field('Observações',`<textarea name="notes" rows="2" maxlength="2000">${esc(row?.notes||preset.notes||'')}</textarea>`)}
   `;
   const extras=kind==='block'?`<label class="grade-check"><input type="checkbox" name="blocksAvailability" checked> Bloqueia a disponibilidade neste horário</label>`
    :kind==='personal'?`<label class="grade-check"><input type="checkbox" name="private" checked> Compromisso privado — sem autorização, aparece só como "Indisponível"</label><label class="grade-check"><input type="checkbox" name="blocksAvailability" checked> Bloqueia a disponibilidade neste horário</label>`
@@ -682,7 +704,7 @@ globalThis.GeaneDashboardUI={install(B){
   const modal=$('grade-slot-modal'),row=agendaRowsById[rowId];
   if(!modal||!row)return;
   const G=globalThis.GeaneAgendaGrade;
-  modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal" role="document"><p class="eyebrow grade-modal-eyebrow">${esc(G?G.intervalLabel('day',row.on):row.on)}</p><h2 id="grade-slot-title">${noShow?'Não compareceu':'Cancelar atendimento'}</h2><p class="grade-modal-line">${esc(row.time||'Dia todo')} · ${esc(row.patient||row.title)} · ${esc(row.title)}</p><form id="grade-cancel-form"><div class="grade-form-body"><label class="grade-field">Motivo *<textarea name="reason" rows="2" required maxlength="500" placeholder="Ex.: paciente pediu para remarcar"></textarea></label><label class="grade-check"><input type="checkbox" name="noShow"${noShow?' checked':''}> A paciente não compareceu (sem aviso)</label><p class="grade-form-note">Cancelar não apaga a contratação nem consome sessões. O horário liberado pode ir para a lista de espera.</p><p class="grade-form-result hidden" id="grade-cancel-result" role="status"></p></div><footer class="grade-modal-actions"><button type="submit" class="btn primary">Confirmar</button><button type="button" class="btn secondary" data-grade-slot-close>Voltar</button></footer></form></div>`;
+  modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal" role="document"><p class="eyebrow grade-modal-eyebrow">${esc(G?G.intervalLabel('day',row.on):row.on)}</p><h2 id="grade-slot-title">${noShow?'Não compareceu':'Cancelar atendimento'}</h2><p class="grade-modal-line">${esc(row.time||'Dia todo')} · ${esc(row.patient||row.title)} · ${esc(row.title)}</p><form id="grade-cancel-form"><div class="grade-form-body"><label class="grade-field">Motivo *<textarea name="reason" rows="2" required maxlength="500" placeholder="Ex.: paciente pediu para remarcar"></textarea></label><label class="grade-check"><input type="checkbox" name="noShow"${noShow?' checked':''}> A paciente não compareceu (sem aviso)</label><p class="grade-form-note">Cancelar não apaga a contratação nem consome sessões. O horário liberado pode ir para a lista de espera.</p><p class="grade-form-result hidden" id="grade-cancel-result" role="status"></p></div><footer class="grade-modal-actions"><button type="submit" class="btn primary">Confirmar</button><button type="button" class="btn secondary" data-grade-cancel-back="${esc(rowId)}">Voltar</button></footer></form></div>`;
   showSlotModal(modal);
   const form=$('grade-cancel-form');
   form.onsubmit=async event=>{
@@ -707,14 +729,24 @@ globalThis.GeaneDashboardUI={install(B){
   };
   form.querySelector('[name="reason"]')?.focus();
  }
- function openRescheduleConfirm(rowId,newOn,newTime){
+ function openRescheduleForm(rowId){
+  const modal=$('grade-slot-modal'),row=agendaRowsById[rowId];
+  if(!modal||!row||B.canWrite?.()===false)return;
+  const G=globalThis.GeaneAgendaGrade;
+  modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal" role="document"><p class="eyebrow grade-modal-eyebrow">Reagendar</p><h2 id="grade-slot-title">${esc(row.patient||row.title)}</h2><p class="grade-modal-line">${esc(row.title)} · agora: ${esc(G?G.intervalLabel('day',row.on):row.on)}${row.time?` às ${esc(row.time)}`:''}</p><form id="grade-reschedule-pick-form"><div class="grade-form-body"><label class="grade-field">Nova data *<input type="date" name="newOn" value="${esc(row.on)}" required></label><label class="grade-field">Novo horário *<input type="time" name="newTime" value="${esc(row.time||'09:00')}" required></label></div><footer class="grade-modal-actions"><button type="submit" class="btn primary">Continuar</button><button type="button" class="btn secondary" data-grade-reschedule-back="${esc(rowId)}">Voltar</button></footer></form></div>`;
+  showSlotModal(modal);
+  const form=$('grade-reschedule-pick-form');
+  form.onsubmit=event=>{event.preventDefault();const values=new FormData(form);openRescheduleConfirm(rowId,String(values.get('newOn')||row.on),String(values.get('newTime')||row.time||''),true);};
+  form.querySelector('[name="newOn"]')?.focus();
+ }
+ function openRescheduleConfirm(rowId,newOn,newTime,backToDetail=false){
   const modal=$('grade-slot-modal'),row=agendaRowsById[rowId];
   if(!modal||!row)return;
   const G=globalThis.GeaneAgendaGrade;
   const oldLabel=`${G?G.intervalLabel('day',row.on):row.on}${row.time?` às ${row.time}`:''}`;
   const newLabel=`${G?G.intervalLabel('day',newOn):newOn}${newTime?` às ${newTime}`:''}`;
   const scopeField=row.recurrenceId?`<label class="grade-field">Aplicar a<select name="scope"><option value="single">Só este evento</option><option value="following">Este e os próximos</option><option value="series">Toda a série</option></select></label>`:'';
-  modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal" role="document"><p class="eyebrow grade-modal-eyebrow">Reagendar</p><h2 id="grade-slot-title">${esc(row.patient||row.title)}</h2><p class="grade-modal-line">${esc(row.title)}</p><form id="grade-reschedule-form"><div class="grade-form-body"><p>De: <strong>${esc(oldLabel)}</strong></p><p>Para: <strong>${esc(newLabel)}</strong></p>${scopeField}<p class="grade-form-conflict hidden" id="grade-reschedule-conflict" role="alert"></p><label class="grade-check hidden" id="grade-reschedule-allow-wrap"><input type="checkbox" name="allowOverlap"> Mover mesmo assim (encaixe autorizado pela clínica)</label></div><footer class="grade-modal-actions"><button type="submit" class="btn primary">Confirmar reagendamento</button><button type="button" class="btn secondary" data-grade-slot-close>Manter como está</button></footer></form></div>`;
+  modal.innerHTML=`<div class="grade-modal-backdrop" data-grade-slot-close></div><div class="grade-modal" role="document"><p class="eyebrow grade-modal-eyebrow">Reagendar</p><h2 id="grade-slot-title">${esc(row.patient||row.title)}</h2><p class="grade-modal-line">${esc(row.title)}</p><form id="grade-reschedule-form"><div class="grade-form-body"><p>De: <strong>${esc(oldLabel)}</strong></p><p>Para: <strong>${esc(newLabel)}</strong></p>${scopeField}<p class="grade-form-conflict hidden" id="grade-reschedule-conflict" role="alert"></p><label class="grade-check hidden" id="grade-reschedule-allow-wrap"><input type="checkbox" name="allowOverlap"> Mover mesmo assim (encaixe autorizado pela clínica)</label></div><footer class="grade-modal-actions"><button type="submit" class="btn primary">Confirmar reagendamento</button>${backToDetail?`<button type="button" class="btn secondary" data-grade-reschedule-back="${esc(rowId)}">Manter como está</button>`:'<button type="button" class="btn secondary" data-grade-slot-close>Manter como está</button>'}</footer></form></div>`;
   showSlotModal(modal);
   const form=$('grade-reschedule-form');
   form.onsubmit=async event=>{
@@ -965,7 +997,7 @@ globalThis.GeaneDashboardUI={install(B){
   const items=clinical&&finance?lib.buildAvisos(lib.avisosInputs(clinical,finance)):[];
   const read=readAvisoIds();
   $('grade-notif-empty')?.classList.toggle('hidden',items.length>0);
-  list.innerHTML=items.slice(0,20).map(item=>{const isNew=!read.includes(item.id);return '<li class="grade-notif-item'+(isNew?' grade-notif-new':'')+'"><div><p>'+esc(item.title||'')+'</p><span>'+esc(item.detail||'')+'</span></div>'+(isNew?'<span class="grade-notif-seal">Novo</span>':'')+(item.personId?'<button type="button" class="btn secondary" data-grade-notif-open="'+esc(item.personId)+'">Abrir</button>':'<button type="button" class="btn secondary" data-grade-notif-view="avisos">Abrir</button>')+'</li>';}).join('');
+  list.innerHTML=items.slice(0,20).map(item=>{const isNew=!read.includes(item.id);return '<li class="grade-notif-item'+(isNew?' grade-notif-new':'')+'"><div><p>'+esc(item.title||'')+'</p><span>'+esc(item.detail||'')+'</span></div>'+(isNew?'<span class="grade-notif-seal">Novo</span>':'')+(item.kind==='confirmar-hoje'?'<button type="button" class="btn secondary" data-grade-notif-view="agenda">Abrir</button>':item.personId?'<button type="button" class="btn secondary" data-grade-notif-open="'+esc(item.personId)+'" data-grade-notif-tab="'+esc({'recebivel-vencido':'financeiro','renovacao-clube':'clubs','procedimento-vencido':'prontuario'}[item.kind]||'relacionamento')+'">Abrir</button>':'<button type="button" class="btn secondary" data-grade-notif-view="avisos">Abrir</button>')+'</li>';}).join('');
  }
  async function openNotifDrawer(){
   const drawer=$('grade-notif-drawer');
@@ -983,6 +1015,9 @@ globalThis.GeaneDashboardUI={install(B){
  function compareText(current,previous,format){const diff=current-previous;if(diff===0)return 'igual ao mês anterior';return (diff>0?'+':'−')+format(Math.abs(diff))+' vs. mês anterior';}
 function paintMetrics(){
   const host=$('routine-metrics');if(!host)return;
+  const questionBefore=$('analytics-question');
+  const questionFocus=questionBefore&&document.activeElement===questionBefore?{start:questionBefore.selectionStart,end:questionBefore.selectionEnd}:null;
+  if(questionBefore)analyticsDraft=questionBefore.value;
   if(!clinical){host.innerHTML=clinicalError?`<p class="day-empty" role="alert">${esc(clinicalError)}</p><button type="button" class="btn secondary" data-day-refresh>Tentar novamente</button>`:'<p class="day-empty" role="status">Consultando as métricas…</p>';return;}
   const M=globalThis.GeaneClinicMetrics;
   if(!M){host.innerHTML='<p class="day-empty" role="alert">As métricas não carregaram. Atualize a página.</p>';return;}
@@ -1133,7 +1168,7 @@ function paintMetrics(){
   <section class="day-panel" aria-label="De quais cidades"><h2>De quais cidades · ${esc(periodPhrase)}</h2>${rankC(data.cities.map(row=>({label:row.city,value:plural(row.count,'paciente','pacientes'),share:shareText(row.count,citiesTotal),width:barWidth(row.count,citiesMax),drill:'city:'+row.city})),'Nenhuma paciente com movimento '+periodPhrase+'.')}</section></div>`;
   // ---- Frente C: IA analítica (perguntas sobre os dados, com origem) ----
   const analyticsSection=`<section class="day-panel" aria-label="Pergunte aos dados"><header><h2>Pergunte aos dados · ${esc(periodPhrase)}</h2><span>Só para usuários logados · a resposta cita a origem de cada número</span></header>
-  <div class="analytics-ask"><input id="analytics-question" type="text" maxlength="500" placeholder="Pergunte sobre vendas, retenção, oportunidades…" aria-label="Pergunta sobre os dados" value="${esc(analyticsAnswer?.asked||'')}"><button type="button" class="btn primary" data-analytics-ask ${analyticsLoading?'disabled':''}>${analyticsLoading?'Perguntando…':'Perguntar'}</button></div>
+  <div class="analytics-ask"><input id="analytics-question" type="text" maxlength="500" placeholder="Pergunte sobre vendas, retenção, oportunidades…" aria-label="Pergunta sobre os dados" value="${esc(analyticsDraft||analyticsAnswer?.asked||'')}"><button type="button" class="btn primary" data-analytics-ask ${analyticsLoading?'disabled':''}>${analyticsLoading?'Perguntando…':'Perguntar'}</button></div>
   ${analyticsAnswer?(analyticsAnswer.ok?`<div class="analytics-answer"><p><strong>${esc(analyticsAnswer.answer)}</strong></p>${analyticsAnswer.sources?.length?'<p>Origem: '+analyticsAnswer.sources.map(s=>esc(s.label)+' — '+esc(s.definition)).join(' | ')+'</p>':''}${analyticsAnswer.table?.length?'<table class="analytics-table"><thead><tr>'+Object.keys(analyticsAnswer.table[0]).map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+analyticsAnswer.table.map(row=>'<tr>'+Object.values(row).map(v=>'<td>'+esc(String(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table>':''}</div>`:`<p class="day-empty" role="alert">${esc(analyticsAnswer.error||'Não foi possível responder.')}</p>`):''}</section>`;
   const sections={funnel:funnelSection,review,charts,management,opportunities,procedures:`<div class="day-layout metrics-lists">${proceduresSection}${spendersSection}</div>`,spenders:'',origins:originsSection,analytics:analyticsSection};
   // Números primeiro, gráficos mais embaixo (Geane, 13/12/2026):
@@ -1168,6 +1203,7 @@ function paintMetrics(){
   ${drillPanel}
   ${ordered.map(id=>sections[id]).join('')}
   ${finance?'':'<p class="day-empty">O financeiro ainda não carregou: os fechamentos usam só contratos e procedimentos.</p>'}`;
+  if(questionFocus){const questionAfter=$('analytics-question');if(questionAfter){questionAfter.focus();try{questionAfter.setSelectionRange(questionFocus.start,questionFocus.end);}catch{}}}
 }
  function paint(){
   ensureFrame();

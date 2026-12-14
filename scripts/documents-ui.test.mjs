@@ -190,10 +190,10 @@ test('a verificação por código mostra só os dados públicos de autenticidade
 
 test('ciclo anual aparece em Documentos com validade e estado da anamnese e dos termos',async t=>{
  const {host,chart}=await chartSetup(t);
- assert.match(host.textContent,/Ciclo anual — anamnese e termos/);
- assert.match(host.textContent,/assinados 1 vez por ano/);
- assert.match(host.textContent,/Anamnese · Aguardando assinatura/);
- assert.match(host.textContent,/Termo — filler/);
+ assert.match(host.textContent,/Ciclo de documentos/);
+ assert.match(host.textContent,/Enviar anamnese no WhatsApp/);
+ assert.match(host.textContent,/Preenchida, aguardando assinatura/);
+ assert.match(host.textContent,/Enviar para assinar no WhatsApp/);
  const cycle=chart.documentsCycle();
  assert.equal(cycle.anamnesis.state,'unsigned');
  assert.equal(cycle.consents.find(row=>row.procedureKey==='filler').awaitingDocumentId,consentDocId);

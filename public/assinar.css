@@ -1,0 +1,52 @@
+/* Página pública da paciente — ciclo fácil de documentos (14/12/2026).
+   Identidade Terroso Acolhedor, pensada para o celular. */
+*{box-sizing:border-box}
+body{margin:0;background:#F9F6F2;color:#3A3230;font-family:Montserrat,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:15px;line-height:1.55}
+.pub-wrap{max-width:720px;margin:0 auto;padding:18px 14px 40px}
+.pub-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.pub-brand{display:flex;align-items:center;gap:10px}
+.pub-lotus{width:40px;height:40px;border-radius:12px;background:#51463C;color:#D4AF72;display:grid;place-items:center;font-size:20px}
+.pub-brand strong{display:block;font-size:18px;color:#51463C;letter-spacing:.02em}
+.pub-brand small{display:block;font-size:11px;color:#8F8883}
+.pub-clinic{margin:0;font-size:12.5px;color:#8F8883}
+.pub-card{background:#FFFDF9;border:1px solid #E9DDD1;border-radius:16px;padding:18px 16px;margin-bottom:14px;box-shadow:0 2px 10px rgba(81,70,60,.06)}
+.pub-card h1{font-size:20px;margin:0 0 6px;color:#51463C}
+.pub-card h2{font-size:16.5px;margin:0 0 4px;color:#51463C}
+.pub-muted{color:#8F8883;font-size:13.5px}
+.pub-body{white-space:pre-wrap;font-size:14px;background:#F9F6F2;border:1px solid #E9DDD1;border-radius:12px;padding:14px;max-height:46vh;overflow:auto}
+.pub-accept{display:flex;gap:10px;align-items:flex-start;background:#F6EEE3;border:1px solid #E9DDD1;border-radius:12px;padding:12px;margin-top:12px;font-size:14px;cursor:pointer}
+.pub-accept input{width:20px;height:20px;margin-top:2px;accent-color:#B08D4F;flex:none}
+.pub-field{display:block;margin-bottom:12px}
+.pub-field>span{display:block;font-size:13px;font-weight:600;color:#51463C;margin-bottom:5px}
+.pub-field input[type=text],.pub-field input[type=number],.pub-field input[type=date],.pub-field textarea,.pub-field select{width:100%;border:1px solid #D8C9B8;border-radius:10px;padding:11px 12px;font:inherit;font-size:15px;background:#fff;color:#3A3230}
+.pub-q{border:1px solid #E9DDD1;border-radius:14px;padding:13px 14px;margin-bottom:10px;background:#FFFDF9}
+.pub-q-head{display:flex;gap:9px;align-items:flex-start;margin-bottom:9px}
+.pub-q-num{flex:none;width:24px;height:24px;border-radius:50%;background:#51463C;color:#F6EEE3;font-size:12.5px;font-weight:700;display:grid;place-items:center;margin-top:1px}
+.pub-q-label{font-weight:600;font-size:14.5px;color:#51463C}
+.pub-q-req{color:#B08D4F;font-weight:800}
+.pub-pills{display:flex;flex-wrap:wrap;gap:8px}
+.pub-pill{cursor:pointer}
+.pub-pill input{position:absolute;opacity:0;pointer-events:none}
+.pub-pill span{display:inline-block;border:1.5px solid #D8C9B8;border-radius:999px;padding:8px 15px;font-size:14px;background:#fff;transition:all .15s}
+.pub-pill input:checked+span{background:#51463C;border-color:#51463C;color:#F6EEE3;font-weight:700}
+.pub-pill input:focus-visible+span{outline:2px solid #B08D4F;outline-offset:2px}
+.pub-purpose{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid #E9DDD1;border-radius:12px;margin-bottom:8px;background:#fff;cursor:pointer;font-size:14px}
+.pub-purpose input{width:20px;height:20px;margin-top:1px;accent-color:#B08D4F;flex:none}
+.pub-purpose small{display:block;color:#8F8883}
+.pub-pad{width:100%;height:180px;border:1.5px dashed #C8B7A6;border-radius:12px;background:#fff;touch-action:none;display:block}
+.pub-btn{display:block;width:100%;border:0;border-radius:12px;padding:15px;font:inherit;font-size:16px;font-weight:800;cursor:pointer;background:#B08D4F;color:#fff}
+.pub-btn:disabled{opacity:.55;cursor:wait}
+.pub-btn-ghost{background:#fff;color:#51463C;border:1.5px solid #D8C9B8;width:auto;padding:9px 16px;font-size:14px;margin-top:8px}
+.pub-error{background:#FBEAE6;border:1px solid #E3B7AC;color:#8A3B2A;border-radius:12px;padding:13px 15px;font-size:14.5px}
+.pub-ok{background:#E9F4ED;border:1px solid #BFDCC9;color:#245C47;border-radius:12px;padding:16px;font-size:15px}
+.pub-progress{height:8px;border-radius:99px;background:#E9DDD1;overflow:hidden;margin:10px 0 4px}
+.pub-progress>span{display:block;height:100%;background:#D4AF72;width:0;transition:width .2s}
+.pub-foot{font-size:12.5px;color:#8F8883;text-align:center;margin-top:18px;line-height:1.6}
+@media(min-width:640px){.pub-questions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pub-q{margin-bottom:0}}
+/* Auditoria 14/12/2026: margens que estavam em style inline no
+   assinar.js (a CSP style-src 'self' bloqueia style inline). */
+.pub-body-clauses{margin-top:10px}
+.pub-purposes-title{margin:14px 0 8px}
+.pub-error-spaced{margin-top:12px}
+.pub-btn-spaced{margin-top:14px}
+.pub-valid-until{text-align:center;margin-bottom:0}

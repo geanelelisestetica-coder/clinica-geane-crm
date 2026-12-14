@@ -166,7 +166,12 @@ globalThis.GeaneRelationshipUI={install(B){
   if(!data){host.innerHTML='<p class="rel-loading" role="status">Organizando seus contatos…</p>';return;}
   if(active===WEEK)paintWeek();else if(active===BOARD)paintBoard();else if(active===BIRTHDAYS)paintBirthdays();else if(active===RULES)paintRules();else if(active===CLUBS)paintClubs();else paintPatients();
  }
- function paintRules(){host.innerHTML=`<details class="rel-detail-section routine-crm-guide"><summary>Como o CRM organiza os contatos</summary></details><section class="rel-detail-section"><h2>Acompanhamentos por procedimento</h2><div class="rel-rules-grid">${(data.procedure_catalog||[]).map(c=>{const cad=c.cadence,cadParts=[];if(cad?.posDias?.length)cadParts.push('mensagens pós-procedimento D'+cad.posDias.join(', D'));if(cad?.avisoVencimentoDias!=null)cadParts.push('aviso de vencimento D'+cad.avisoVencimentoDias);if(cad?.retornoDias!=null)cadParts.push('retorno D'+cad.retornoDias);if(cad?.novaSessaoDias!=null)cadParts.push('nova sessão D'+cad.novaSessaoDias);return `<article class="rel-task-card"><h3>${esc(c.label)}</h3><p>${c.step_purposes?.length?c.step_purposes.map(step=>'D'+step.offset_days+' · '+({assistencial:'Assistencial',acompanhamento:'Acompanhamento',manutencao:'Manutenção'}[step.purpose]||'Acompanhamento')).join(', '):c.days?.length?c.days.map(d=>'D'+d).join(', '):'Cadência definida manualmente'}${c.id==='botox'?' · D15 pode ser ajustado até D28':''}</p><p>Manutenção: ${cad?.novaSessaoDias!=null?'D'+cad.novaSessaoDias:c.maintenance_months?c.maintenance_months+' meses':c.maintenance_days?'D'+c.maintenance_days:'conforme avaliação'}${c.maintenance_purpose?' · Manutenção':''}</p>${cadParts.length?`<p class="rel-cadence-custom">Cadência personalizada: ${esc(cadParts.join(' · '))} — editada por você.</p>`:''}<button type="button" class="btn secondary" data-rel-edit-cadence="${esc(c.id)}">Editar cadência</button></article>`;}).join('')}</div></section><details class="rel-detail-section routine-crm-guide"><summary>Fases e acompanhamento clínico</summary></details>`;}
+ function paintRules(){
+  // Auditoria 14/12/2026: nomes humanos no lugar dos códigos D
+  // (pedido da Geane de 09/12 — "D15" não diz nada para quem lê).
+  const diasDepois=n=>n===0?'no dia do procedimento':n===1?'1 dia depois':n+' dias depois';
+  const emDias=n=>n===0?'no mesmo dia':n===1?'em 1 dia':'em '+n+' dias';
+  host.innerHTML=`<details class="rel-detail-section routine-crm-guide"><summary>Como o CRM organiza os contatos</summary></details><section class="rel-detail-section"><h2>Acompanhamentos por procedimento</h2><div class="rel-rules-grid">${(data.procedure_catalog||[]).map(c=>{const cad=c.cadence,cadParts=[];if(cad?.posDias?.length)cadParts.push('mensagens pós-procedimento '+cad.posDias.map(diasDepois).join(', '));if(cad?.avisoVencimentoDias!=null)cadParts.push('aviso de vencimento '+emDias(cad.avisoVencimentoDias));if(cad?.retornoDias!=null)cadParts.push('retorno '+emDias(cad.retornoDias));if(cad?.novaSessaoDias!=null)cadParts.push('nova sessão '+emDias(cad.novaSessaoDias));return `<article class="rel-task-card"><h3>${esc(c.label)}</h3><p>${c.step_purposes?.length?c.step_purposes.map(step=>diasDepois(step.offset_days)+' · '+({assistencial:'Assistencial',acompanhamento:'Acompanhamento',manutencao:'Manutenção'}[step.purpose]||'Acompanhamento')).join(', '):c.days?.length?c.days.map(diasDepois).join(', '):'Cadência definida manualmente'}${c.id==='botox'?' · o retorno de 15 dias pode ser ajustado até 28 dias':''}</p><p>Manutenção: ${cad?.novaSessaoDias!=null?emDias(cad.novaSessaoDias):c.maintenance_months?c.maintenance_months+' meses':c.maintenance_days?emDias(c.maintenance_days):'conforme avaliação'}${c.maintenance_purpose?' · Manutenção':''}</p>${cadParts.length?`<p class="rel-cadence-custom">Cadência personalizada: ${esc(cadParts.join(' · '))} — editada por você.</p>`:''}<button type="button" class="btn secondary" data-rel-edit-cadence="${esc(c.id)}">Editar cadência</button></article>`;}).join('')}</div></section><details class="rel-detail-section routine-crm-guide"><summary>Fases e acompanhamento clínico</summary></details>`;}
  function cadenceEditor(procedureId){
   const entry=(data.procedure_catalog||[]).find(item=>item.id===procedureId);
   if(!entry)return;
@@ -721,8 +726,8 @@ globalThis.GeaneRelationshipUI={install(B){
   const content={
    'visao-geral':()=>overviewPanel(),
    prontuario:()=>prontuarioPanel(),
-   planejamento:()=>rich?chart.planning():detailPanel('quotes','Planos apresentados e aprovação',approvalPanel(),true),
-   financeiro:()=>rich?chart.finance():'',
+   planejamento:()=>`<div data-detail-section="contracts">${rich?chart.planning():detailPanel('quotes','Planos apresentados e aprovação',approvalPanel(),true)}</div>`,
+   financeiro:()=>rich?`<div data-detail-section="payments">${chart.finance()}</div>`:'',
    documentos:()=>rich?chart.documents():'',
    relacionamento:()=>rich?chart.relationship():relationshipPanel(),
    edit:()=>editWorkspace(),
@@ -1196,7 +1201,7 @@ globalThis.GeaneRelationshipUI={install(B){
    </div>
    ${drafts.length?`<section class="ficha-card"><header><h3>Rascunhos de registro clínico</h3></header><p class="rel-muted">Rascunhos não consomem sessões ou quantidades contratadas.</p><ul class="ficha-actions-list">${drafts.map(draft=>`<li><strong>${esc(draft.title)}</strong><span>Salvo em ${esc(fmt(draft.createdOn))}</span><span><button type="button" class="rel-link" data-prontuario-draft-continue="${esc(draft.id)}">Continuar</button> · <button type="button" class="rel-link" data-prontuario-draft-discard="${esc(draft.id)}">Descartar</button></span></li>`).join('')}</ul></section>`:''}
    <div class="ficha-pront-layout"><div class="ficha-pront-main"><div class="ficha-pront-cols">
-    <section class="ficha-card"><header><h3>Protocolos e contratações</h3></header><div class="ficha-pront-protocols">${protocolCards}</div>
+    <section class="ficha-card" data-detail-section="execucao"><header><h3>Protocolos e contratações</h3></header>${chart.clubs?.()||''}<div class="ficha-pront-protocols">${protocolCards}</div>
      <p class="rel-muted">Os protocolos aparecem recolhidos por padrão. Cada sessão tem seu próprio registro clínico. O planejamento original fica na aba Planejamento.</p>
     </section>
     <section class="ficha-card ficha-timeline"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('clock')}</span><div><h3>Histórico de atendimentos</h3><p>Do mais recente para o mais antigo. Detalhes só ao abrir o registro.</p></div></header>
@@ -1519,6 +1524,14 @@ globalThis.GeaneRelationshipUI={install(B){
  async function saved(action,body,text){
   const result=await B.api(action,body);await B.load();await refresh();
   if(detail&&dialog.open){detail=await B.api('relationship-patient&id='+encodeURIComponent(detail.patient.id));await chart?.load(detail.patient.id);paintDetail();}
+  // Ciclo fácil (Geane, 14/12/2026): ao lançar a contratação, o
+  // contrato, o(s) TCLE(s) e o termo de imagem nascem sozinhos na aba
+  // Documentos, para conferir e enviar para a paciente assinar.
+  if(['patient-chart-contract','patient-chart-proposal-contract','patient-chart-proposal-group'].includes(action)&&detail&&dialog.open){
+   try{const created=await chart?.generateCycleDocuments?.({quiet:true})||0;
+    if(created){detail=await B.api('relationship-patient&id='+encodeURIComponent(detail.patient.id));await chart?.load(detail.patient.id);paintDetail();text=text+' Documentos gerados automaticamente em Documentos: confira e envie para a paciente assinar.';}
+   }catch{/* a contratação já salvou; gerar depois pelo botão do ciclo */}
+  }
   notice(text);return result;
  }
  async function submit(form,action,body,text){if(saving)return;setWorking(true);$('rel-editor-error').textContent='';try{await saved(action,body,text);modalDirty=false;editor.close();}catch(error){$('rel-editor-error').textContent=error.message;}finally{setWorking(false);B.synchronize?.();}}

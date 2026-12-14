@@ -11,7 +11,7 @@ import {operationsRoute} from '../lib/operations.js';
 import {relationshipRoute} from '../lib/relationship-repository.js';
 import {relationshipAiRoute,legacyContactGuard,restrictLegacyDrafts} from '../lib/relationship-ai-route.js';
 import {financeRoute,readPaymentSettings} from '../lib/finance-repository.js';
-import {patientChartRoute} from '../lib/patient-chart.js';
+import {patientChartRoute,publicDocumentRoute} from '../lib/patient-chart.js';
 import {campaignRoute} from '../lib/campaign-repository.js';
 import {dataStoreFingerprint} from '../lib/data-store.js';
 import {readClinicProcedurePricing,clinicSettingsRoute} from '../lib/clinic-settings-repository.js';
@@ -38,6 +38,14 @@ export default {async fetch(request){const url=new URL(request.url),requested=ur
   return result||json({error:'Operação de acesso não encontrada.'},404);
  }
  if(action==='backup-cron'){if(request.method!=='GET')return json({error:'Método não permitido.'},405);if(!validCronSecret(request))return json({error:'Acesso reservado à rotina de backup.'},401);if(!process.env.DATABASE_URL)return json({error:'Banco de dados indisponível.'},503);const result=await runBackup(sql(),{mode:'daily',actor:{id:null,name:'Rotina automática'}});return json(result,result.ok?200:503);}
+ // Ciclo fácil (Geane, 14/12/2026): página pública da paciente
+ // (/assinar.html) — link individual com token + código de 6 dígitos,
+ // sem login, só os documentos daquela sessão. É a única rota de dados
+ // aberta; todo o resto continua exigindo sessão.
+ if(action==='public-documents'||action==='public-documents-sign'){
+  if(!process.env.DATABASE_URL)return json({error:'Banco de dados indisponível.'},503);
+  return json(await publicDocumentRoute(sql(),action,request));
+ }
  // Sem o cookie de sessão, nem se consulta o banco: visitante anônimo
  // recebe 401 em qualquer rota de dados, incluindo backup e exportações.
  if(!/(?:^|;\s*)geane_session=/.test(request.headers.get('cookie')||''))return json({error:'Entre com seu usuário e senha.',code:'SIGN_IN_REQUIRED'},401);

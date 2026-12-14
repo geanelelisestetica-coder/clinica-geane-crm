@@ -201,6 +201,118 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const d=row.data;
   return `<article class="chart-plan" data-doc-record="${esc(row.id)}"><header class="chart-record-header"><div><h4>${esc(d.title)}</h4><p>${categoryChip(row)} · ${row.created_at?fmt(String(row.created_at).slice(0,10)):'Sem data'}${d.contractId?' · Vinculado a uma contratação':''}${d.templateVersion?` · Modelo v${esc(d.templateVersion)}`:''}</p></div><div class="chart-record-actions">${docStatusChip(row)}</div></header>${d.partial?.isPartial?`<p><strong>Contratação parcial:</strong> ${esc((d.partial.notContracted||[]).map(item=>item.name).join(', '))} não contratado(s) nesta etapa.</p>`:''}${d.remoteLink?.status==='active'?`<p>Link remoto ativo até ${fmt(d.remoteLink.expiresOn)} · canal ${esc(d.remoteLink.channel)}.</p>`:''}${d.verificationCode?`<p>Código de verificação: <strong>${esc(d.verificationCode)}</strong></p>`:''}${missingFieldsNote(row)}${divergencesNote(row)}${docActions(row)}</article>`;
  }
+ // Ciclo fácil de documentos (Geane, 14/12/2026): uma tela só na ficha —
+ // 1) anamnese (fazer aqui e assinar, ou enviar no WhatsApp para a
+ // paciente preencher), 2) contrato + TCLE(s) + termo de imagem gerados
+ // automaticamente da contratação, para ela conferir, 3) enviar para a
+ // paciente assinar no WhatsApp (link individual + código) ou assinar
+ // presencial. Documento assinado válido nunca é duplicado.
+ const waPhone=()=>{let digits=String(patientFields().phone||'').replace(/\D/g,'');if([10,11].includes(digits.length))digits='55'+digits;return /^55\d{10,11}$/.test(digits)?digits:'';};
+ const cycleDocuments=()=>documents().filter(row=>['contract','consent','image-authorization'].includes(row.data.category)&&!['cancelled','superseded','archived'].includes(row.data.status));
+ const unsignedCycleDocuments=()=>cycleDocuments().filter(row=>row.data.status!=='signed');
+ const professionalPending=()=>documents().filter(row=>row.data.status==='partially-signed'&&(row.data.signatories||[]).some(signatory=>signatory.role==='professional'&&signatory.status!=='signed'));
+ async function generateCycleDocuments({quiet=false}={}){
+  await loadTemplates();
+  let created=0;
+  const controls=(ctx.contractControls?.()||[]).filter(row=>row.targetType==='contract');
+  for(const control of controls){
+   const exists=documents().some(row=>row.data.category==='contract'&&row.data.contractId===control.targetId&&!['cancelled','superseded','archived'].includes(row.data.status));
+   const template=templateOptions('contract')[0];
+   if(exists||!template)continue;
+   const doc=D.buildContractDocument({...contractContext(control,template),template});
+   await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:doc,requestId:uuid()});
+   created++;
+  }
+  created+=await prepareConsentTerms();
+  const imageStatus=D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()});
+  const imageTemplate=templateOptions('image-authorization')[0];
+  if(imageTemplate&&!['active','refused','revoked','pending-signature'].includes(imageStatus.state)){
+   const existing=latestAuthorization();
+   const purposes=existing?.data?.purposes||{};
+   const documentId=uuid();
+   const doc=D.buildImageAuthorizationDocument({patient:patientFields(),clinic:CLINIC_DEFAULTS,template:imageTemplate,purposes,term:existing?.data?.term||'until-revoked',today:today(),notes:existing?.data?.notes||''});
+   await ctx.saved('patient-chart-save',{personId:person().id,id:documentId,version:0,kind:'patient-document',data:doc,requestId:uuid()});
+   const decided=Object.values(purposes).filter(value=>value&&value!=='pending');
+   await ctx.saved('patient-chart-save',{personId:person().id,id:existing?.id,version:existing?.version||0,kind:'image-authorization',data:{purposes,term:existing?.data?.term||'until-revoked',notes:existing?.data?.notes||'',signedOn:null,expiresOn:null,signedBy:patientFields().name,documentId,status:decided.length&&decided.every(value=>value==='refused')?'refused':'pending',revokedOn:null,revokedReason:null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Sistema',action:'termo-imagem-gerado',note:'Termo de uso de imagem gerado automaticamente no ciclo de documentos; a paciente assinala os destinos ao assinar.'}]},requestId:uuid()});
+   created++;
+  }
+  if(!quiet)ctx.toast(created?created+' documento(s) gerado(s). Confira abaixo antes de enviar para assinar.':'Nada novo para gerar: contrato, termos e autorização já estão na ficha.');
+  return created;
+ }
+ async function sendWhatsAppSession(docs,purpose){
+  if(!docs.length)return ctx.toast('Nenhum documento aguardando assinatura para enviar.');
+  const phone=waPhone();
+  const token=uuid(),code=String(Math.floor(100000+Math.random()*900000));
+  const expires=new Date(today()+'T12:00:00');expires.setDate(expires.getDate()+7);
+  const data={title:(purpose==='anamnesis'?'Anamnese pelo WhatsApp — ':'Documentos para assinar — ')+fmt(today()),mode:'remote',status:'open',purpose,documentIds:docs.map(row=>row.id),signatory:{name:patientFields().name,document:patientFields().cpf,role:'patient',contact:patientFields().phone},remoteLink:{token,code,expiresOn:expires.toISOString().slice(0,10),channel:'whatsapp',contact:patientFields().phone||'',status:'active',createdOn:today()},events:[{on:today(),by:'Equipe',action:'sessao-remota-criada',note:'Link individual enviado para a paciente pelo WhatsApp.'}]};
+  await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'signature-session',data,requestId:uuid()},'Link gerado para a paciente.');
+  const link=location.origin+'/assinar.html?t='+token;
+  const firstName=String(patientFields().name||'').trim().split(/\s+/)[0]||'';
+  const message=purpose==='anamnesis'
+   ?'Olá'+(firstName?', '+firstName:'')+'! Aqui é da clínica da Dra. Geane. Para adiantar seu atendimento, preencha sua anamnese neste link: '+link+'\nSeu código para concluir é: '+code+'\nQualquer dúvida, me chama por aqui.'
+   :'Olá'+(firstName?', '+firstName:'')+'! Aqui é da clínica da Dra. Geane. Preparei seus documentos ('+docs.map(row=>row.data.title).join(', ')+') para você ler e assinar neste link: '+link+'\nSeu código para concluir é: '+code+'\nQualquer dúvida, me chama por aqui.';
+  if(phone)window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener');
+  else if(ctx.modal('Link para a paciente',`<p>Esta paciente está sem telefone válido na ficha. Copie a mensagem e envie pelo WhatsApp:</p>${field('Mensagem',textarea('waMessage',message,6))}<div class="rel-form-actions"><button type="button" class="btn primary" data-doc-cycle-copy>Copiar mensagem</button></div>`)!==false){
+   const copyButton=document.querySelector('[data-doc-cycle-copy]');
+   if(copyButton)copyButton.onclick=()=>{navigator.clipboard?.writeText(message);ctx.toast('Mensagem copiada.');};
+  }
+  ctx.setTab('documentos');
+ }
+ async function anamnesisWhatsApp(){
+  await loadTemplates();
+  let anamnesis=latestAnamnesis();
+  if(!anamnesis||anamnesis.data.status!=='awaiting-fill'){
+   const template=templateOptions('anamnesis')[0];
+   if(!template)return ctx.toast('Crie primeiro um modelo de anamnese na aba Modelos.');
+   const renewing=Boolean(anamnesis&&['signed','reviewed'].includes(anamnesis.data.status));
+   const data={category:'anamnesis',title:'Anamnese',templateId:template.id,templateVersion:template.version||null,status:'awaiting-fill',responses:[],alerts:{allergies:[],medications:[],incidents:[],conditions:[],clinical:[]},professionalNotes:'',signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,body:'Anamnese registrada conforme o modelo '+template.name+'.',clauses:[],versionHistory:anamnesis?[...(anamnesis.data.versionHistory||[]),{version:(anamnesis.data.versionHistory||[]).length+1,on:today(),by:'Equipe',note:renewing?'Nova anamnese do ciclo anual; a anterior assinada foi preservada.':'Anamnese reenviada para preenchimento.'}]:[],audit:[...(renewing?[]:anamnesis?.data?.audit||[]),{on:today(),by:'Equipe',action:'anamnesis-link',note:'Anamnese enviada para a paciente preencher pelo WhatsApp.'}]};
+   const id=renewing||!anamnesis?uuid():anamnesis.id;
+   await ctx.saved('patient-chart-save',{personId:person().id,id,version:renewing||!anamnesis?0:anamnesis.version,kind:'patient-document',data,requestId:uuid()});
+   anamnesis={id,data};
+  }
+  await sendWhatsAppSession([anamnesis],'anamnesis');
+ }
+ function conferModal(){
+  const docs=cycleDocuments();
+  if(!docs.length)return ctx.toast('Nenhum documento gerado ainda. Use "Gerar documentos da contratação".');
+  if(ctx.modal('Conferir documentos',`<p class="rel-muted">Confira se está tudo certo antes de enviar para a paciente assinar. Documento assinado não muda — correção gera nova versão ou termo aditivo.</p>${docs.map(row=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.data.title)}</h4><p>${esc(D.documentCategoryLabel(row.data.category))}${row.data.contractId?' · da contratação':''}</p></div><div class="chart-record-actions">${docStatusChip(row)}</div></header>${missingFieldsNote(row)}${divergencesNote(row)}<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-view-doc="${esc(row.id)}">Abrir e conferir</button>${['draft','awaiting-review'].includes(row.data.status)?`<button type="button" class="rel-link" data-doc-edit="${esc(row.id)}">Editar rascunho</button>`:''}${row.data.status==='awaiting-review'?`<button type="button" class="rel-link" data-doc-review="${esc(row.id)}">Revisar e liberar</button>`:''}${row.data.category==='image-authorization'&&row.data.status!=='signed'?'<button type="button" class="rel-link" data-doc-auth-edit>Destinos do termo</button>':''}</div></article>`).join('')}`)===false)return;
+ }
+ function cycleStep(number,title,stateHtml,actionsHtml,bodyHtml){
+  return `<article class="doc-cycle-step"><header><span class="doc-cycle-num" aria-hidden="true">${number}</span><div><h4>${title}</h4>${stateHtml}</div></header>${bodyHtml||''}<div class="chart-row-actions doc-cycle-actions">${actionsHtml}</div></article>`;
+ }
+ function cycleEasySection(){
+  const cycle=cycleStatus();
+  const anamnesis=latestAnamnesis();
+  const docs=cycleDocuments(),unsigned=unsignedCycleDocuments(),profPending=professionalPending();
+  const controls=(ctx.contractControls?.()||[]).filter(row=>row.targetType==='contract');
+  const anamnesisState={current:'<p><strong>Assinada e vigente</strong>'+(cycle.anamnesis.signedOn?' · '+fmt(cycle.anamnesis.signedOn)+' · válida até '+fmt(cycle.anamnesis.expiresOn):'')+'</p>',expiring:'<p><strong>Vencendo</strong> · válida até '+fmt(cycle.anamnesis.expiresOn)+' — renove no retorno.</p>',expired:'<p><strong>Vencida</strong> · assinada em '+fmt(cycle.anamnesis.signedOn)+' — precisa de anamnese nova.</p>',unsigned:'<p><strong>Preenchida, aguardando assinatura</strong> da paciente.</p>',missing:anamnesis?.data?.status==='awaiting-fill'?'<p><strong>Enviada para preencher</strong> — aguardando a paciente responder pelo link.</p>':'<p><strong>Sem anamnese assinada</strong> do ciclo anual.</p>'}[cycle.anamnesis.state]||'';
+  const anamnesisActions=[
+   button(anamnesis?'Fazer anamnese':'Fazer anamnese','data-doc-anamnesis-fill',true),
+   '<button type="button" class="btn doc-wa-btn" data-doc-cycle-anamnesis-wa>Enviar anamnese no WhatsApp</button>',
+   ...(cycle.anamnesis.state==='unsigned'&&anamnesis?[`<button type="button" class="btn secondary" data-doc-sign="${esc(anamnesis.id)}">Assinar presencial</button>`]:[]),
+  ].join('');
+  const docsState=docs.length
+   ?'<ul class="fin-list doc-cycle-list">'+docs.map(row=>`<li><strong>${esc(row.data.title)}</strong> · ${esc(D.documentStatusLabel(row.data.status))}</li>`).join('')+'</ul>'
+   :'<p>'+(controls.length?'Contratação lançada — gere o contrato, o(s) TCLE(s) e o termo de imagem de uma vez.':'Ao lançar a contratação, o contrato, o(s) TCLE(s) e o termo de imagem são gerados automaticamente aqui.')+'</p>';
+  const docsActions=[
+   button('Gerar documentos da contratação','data-doc-cycle-generate',!docs.length),
+   ...(docs.length?[button('Conferir documentos','data-doc-cycle-confer')]:[]),
+  ].join('');
+  const signState=unsigned.length
+   ?'<p><strong>'+unsigned.length+' documento(s) aguardando a assinatura</strong> da paciente.</p>'
+   :docs.length?'<p><strong>Tudo assinado pela paciente.</strong></p>':'<p>Gere os documentos no passo 2 para enviar.</p>';
+  const signActions=[
+   ...(unsigned.length?['<button type="button" class="btn doc-wa-btn" data-doc-cycle-send-wa>Enviar para assinar no WhatsApp</button>']:[]),
+   ...unsigned.map(row=>`<button type="button" class="btn secondary" data-doc-sign="${esc(row.id)}">Assinar presencial · ${esc(row.data.title)}</button>`),
+   ...profPending.map(row=>`<button type="button" class="btn primary" data-doc-cycle-sign-professional="${esc(row.id)}">Assinar como profissional · ${esc(row.data.title)}</button>`),
+  ].join('');
+  return section('Ciclo de documentos','',
+   '<p class="rel-muted">O caminho fácil, numa tela só: anamnese, documentos da contratação gerados automaticamente, conferência e assinatura — presencial ou pelo WhatsApp da paciente.</p>'
+   +cycleStep(1,'Anamnese',anamnesisState,anamnesisActions)
+   +cycleStep(2,'Contrato, TCLE e termo de imagem',docsState,docsActions)
+   +cycleStep(3,'Assinatura da paciente',signState,signActions)
+   +((cycle.historicalNotes||[]).map(note=>`<p class="migrated-cycle-note" role="status"><strong>${esc(note.target==='anamnesis'?'Anamnese':('Termo — '+note.target))}:</strong> ${esc(note.note)}</p>`).join('')));
+ }
  function overviewView(){
   const docs=documents(),pending=pendingItems();
   const signed=docs.filter(row=>row.data.status==='signed').length;
@@ -208,10 +320,10 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const filtered=docs.filter(row=>(!view.category||row.data.category===view.category)&&(!view.status||row.data.status===view.status)&&(!view.query||(row.data.title+' '+D.documentCategoryLabel(row.data.category)).toLowerCase().includes(view.query.toLowerCase())));
   const notes=ctx.entries('fiscal-note');
   return docNav('overview')
+  +cycleEasySection()
   +section('Documentos da paciente',`<div class="chart-row-actions">${button('Novo documento','data-doc-new',true)}${button('Preparar documentos','data-doc-prepare')}</div>`,
    `<div class="chart-totals"><div><span>Total de documentos</span><strong>${docs.length}</strong></div><div><span>Assinados</span><strong>${signed}</strong></div><div><span>Pendentes</span><strong>${pending.length}</strong></div><div><span>Precisam de atualização</span><strong>${needsUpdate}</strong></div></div>
    <p class="rel-muted">Contratos, anamneses, termos, autorizações, orientações e documentos financeiros num só lugar. Emitir um documento não cria movimentação financeira; um documento assinado só muda por nova versão ou termo aditivo.</p>`)
-  +cycleSection()
   +migratedDocumentsSection()
   +section('Documentação pendente',pending.length?button('Preparar documentos','data-doc-prepare',true):'',pending.length?`<ul class="fin-list">${pending.map(item=>`<li><strong>${esc(item.label)}</strong> · ${esc(item.detail||'')}${item.documentId?` <button type="button" class="rel-link" data-doc-view-doc="${esc(item.documentId)}">Abrir</button>`:item.action==='anamnesis'?` <button type="button" class="rel-link" data-doc-view="anamnesis">Abrir anamnese</button>`:item.action==='authorizations'?` <button type="button" class="rel-link" data-doc-view="authorizations">Abrir autorizações</button>`:item.action==='consent'?` <button type="button" class="rel-link" data-doc-new-consent>Preparar termo</button>`:''}</li>`).join('')}</ul>`:empty('Nenhuma pendência documental. Contratos assinados, anamnese em dia e termos conforme os procedimentos contratados.'))
   +section('Filtrar documentos','',`<form id="doc-filter-form" class="doc-filters">${field('Categoria',`<select name="category"><option value="">Todas</option>${options(D.DOCUMENT_CATEGORIES,view.category)}</select>`)}${field('Situação',`<select name="status"><option value="">Todas</option>${options(D.DOCUMENT_STATUSES,view.status)}</select>`)}${field('Buscar',`<input name="query" type="search" value="${esc(view.query)}" placeholder="Título ou categoria">`)}<div class="rel-form-actions"><button class="btn secondary">Filtrar</button></div></form>`)
@@ -599,19 +711,20 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   $('doc-signature-clear')?.addEventListener('click',()=>currentPad.clear());
   return currentPad;
  }
- function signatureFormFields(row){
+ function signatureFormFields(row,role='patient'){
   const fields=patientFields();
-  return `${field('Nome completo *',input('signatoryName',fields.name,'text','required maxlength="240"'))}${field('CPF ou documento *',input('signatoryDocument',fields.cpf,'text','required maxlength="60"'))}${field('Profissional acompanhante *',input('professionalName',CLINIC_DEFAULTS.professionalName,'text','required maxlength="240"'))}<label class="finance-check"><input type="checkbox" name="identityConfirmed" required> Conferi a identidade da paciente no atendimento (nome, CPF ou documento e foto do documento, quando disponível).</label><label class="finance-check"><input type="checkbox" name="photoCaptured"> Fotografia de identificação capturada no momento da assinatura.</label><label class="finance-check"><input type="checkbox" name="documentAlternative"> Alternativa documental registrada (fotografia não foi possível).</label><label class="finance-check"><input type="checkbox" name="acceptance" required> A paciente leu o documento integral e aceita expressamente este documento.</label><label>Assinatura (dedo, mouse ou caneta) *</label><canvas id="doc-signature-canvas" class="doc-signature-canvas" aria-label="Área de assinatura"></canvas><div class="chart-row-actions"><button type="button" class="btn secondary" id="doc-signature-clear">Limpar assinatura</button></div>`;
+  const professional=role==='professional';
+  return `${field('Nome completo *',input('signatoryName',professional?CLINIC_DEFAULTS.professionalName:fields.name,'text','required maxlength="240"'))}${field(professional?'Registro profissional *':'CPF ou documento *',input('signatoryDocument',professional?CLINIC_DEFAULTS.professionalRegistration:fields.cpf,'text','required maxlength="60"'))}${field('Profissional acompanhante *',input('professionalName',CLINIC_DEFAULTS.professionalName,'text','required maxlength="240"'))}<label class="finance-check"><input type="checkbox" name="identityConfirmed" required> Conferi a identidade da paciente no atendimento (nome, CPF ou documento e foto do documento, quando disponível).</label><label class="finance-check"><input type="checkbox" name="photoCaptured"> Fotografia de identificação capturada no momento da assinatura.</label><label class="finance-check"><input type="checkbox" name="documentAlternative"> Alternativa documental registrada (fotografia não foi possível).</label><label class="finance-check"><input type="checkbox" name="acceptance" required> A paciente leu o documento integral e aceita expressamente este documento.</label><label>Assinatura (dedo, mouse ou caneta) *</label><canvas id="doc-signature-canvas" class="doc-signature-canvas" aria-label="Área de assinatura"></canvas><div class="chart-row-actions"><button type="button" class="btn secondary" id="doc-signature-clear">Limpar assinatura</button></div>`;
  }
- function signModal(row){
+ function signModal(row,role='patient'){
   const d=row.data;
-  if(ctx.modal('Assinar presencialmente — '+d.title,`<form id="doc-sign-form"><div class="doc-body">${esc(d.body||'')}</div>${signatureFormFields(row)}<div class="rel-form-actions"><button class="btn primary">Assinar com EstetikSign</button></div></form>`)===false)return;
+  if(ctx.modal((role==='professional'?'Assinar como profissional — ':'Assinar presencialmente — ')+d.title,`<form id="doc-sign-form"><div class="doc-body">${esc(d.body||'')}</div>${signatureFormFields(row,role)}<div class="rel-form-actions"><button class="btn primary">Assinar com EstetikSign</button></div></form>`)===false)return;
   const form=$('doc-sign-form'),pad=bindSignaturePad();
   form.onsubmit=event=>{event.preventDefault();
    if(!form.elements.identityConfirmed.checked)return ctx.toast('Confirme a conferência de identidade antes de assinar.');
    if(!form.elements.photoCaptured.checked&&!form.elements.documentAlternative.checked)return ctx.toast('Registre a fotografia no momento ou a alternativa documental.');
    if(!pad?.hasStrokes())return ctx.toast('Desenhe a assinatura na área indicada. Não reutilizamos assinaturas antigas.');
-   ctx.submit(form,'patient-document-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role:'patient',identityConfirmed:true,photoCaptured:form.elements.photoCaptured.checked,documentAlternative:form.elements.documentAlternative.checked,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},'Documento assinado com EstetikSign.');};
+   ctx.submit(form,'patient-document-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role,identityConfirmed:true,photoCaptured:form.elements.photoCaptured.checked,documentAlternative:form.elements.documentAlternative.checked,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},role==='professional'?'Assinatura da profissional registrada. Documento concluído.':'Documento assinado com EstetikSign.');};
  }
  function remoteModal(row){
   const d=row.data;
@@ -667,6 +780,9 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const docs=d.documentIds.map(id=>documents().find(item=>item.id===id)).filter(Boolean);
   const allSigned=docs.length&&docs.every(item=>item.data.status==='signed');
   if(ctx.modal('Sessão de assinatura — '+d.title,`<div>${docs.map(item=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(item.data.title)}</h4><p>${esc(D.documentCategoryLabel(item.data.category))}</p></div><div class="chart-record-actions">${docStatusChip(item)}</div></header><div class="chart-row-actions">${item.data.status==='signed'?`<button type="button" class="rel-link" data-doc-evidence="${esc(item.id)}">Relatório de evidências</button>`:`<button type="button" class="btn primary" data-doc-sign="${esc(item.id)}">Assinar presencial</button><button type="button" class="btn secondary" data-doc-remote="${esc(item.id)}">Enviar link remoto</button>`}</div></article>`).join('')||'<p class="rel-muted">Nenhum documento nesta sessão.</p>'}${allSigned?'<p class="rel-notice">Todos os documentos desta sessão foram assinados.</p>':''}<div class="rel-form-actions"><button type="button" class="btn secondary" data-doc-session-close="${esc(row.id)}" ${allSigned?'':'disabled'}>Concluir sessão</button></div></div>`)===false)return;
+  // O modal vive no editor, fora do listener de cliques da ficha:
+  // liga os botões da sessão ao mesmo handleClick dos documentos.
+  ctx.editor?.querySelectorAll('[data-doc-evidence],[data-doc-sign],[data-doc-remote],[data-doc-session-close]').forEach(button=>button.addEventListener('click',()=>handleClick(button)));
  }
  async function closeSession(row){
   const data={...row.data,status:'completed',completedOn:today(),events:[...(row.data.events||[]),{on:today(),by:'Equipe',action:'sessao-concluida',note:'Sessão concluída; todos os documentos assinados.'}]};
@@ -723,6 +839,11 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const sessionDoc=findDoc('session-open');if(sessionDoc){sessionOpenModal(sessionDoc);return true;}
   if(byAttr('new')){newDocumentModal();return true;}
   if(byAttr('new-consent')){consentModal();return true;}
+  if(byAttr('cycle-generate')){generateCycleDocuments().then(()=>ctx.setTab('documentos')).catch(error=>ctx.toast(error.message));return true;}
+  if(byAttr('cycle-confer')){conferModal();return true;}
+  if(byAttr('cycle-send-wa')){sendWhatsAppSession(unsignedCycleDocuments(),'documents').catch(error=>ctx.toast(error.message));return true;}
+  if(byAttr('cycle-anamnesis-wa')){anamnesisWhatsApp().catch(error=>ctx.toast(error.message));return true;}
+  const professionalDoc=findDoc('cycle-sign-professional');if(professionalDoc){signModal(professionalDoc,'professional');return true;}
   if(byAttr('prepare')){prepareModal();return true;}
   if(byAttr('anamnesis-fill')){anamnesisFillModal();return true;}
   if(byAttr('anamnesis-review')){anamnesisReviewModal();return true;}
@@ -742,6 +863,6 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  return {
   render,bind,handleClick,
   reset(){view={mode:'overview',category:'',status:'',query:''};templates=null;templatesError='';currentPad=null;currentSessionDocs=[];},
-  pendingItems,anamnesisAlerts,cycleStatus,openAnamnesisUpdate,prepareConsentTerms,
+  pendingItems,anamnesisAlerts,cycleStatus,openAnamnesisUpdate,prepareConsentTerms,generateCycleDocuments,
  };
 }};

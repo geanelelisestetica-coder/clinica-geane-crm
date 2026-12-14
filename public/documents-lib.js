@@ -668,16 +668,17 @@ function markImageTermBody(body,purposes={},term='until-revoked'){
  let marked=String(body||'');
  let found=0;
  marked=marked.split('\n').map(line=>{
-  if(!line.startsWith('( )'))return line;
+  // Reassinalar (paciente marcando na página pública) também desfaz o (X).
+  if(!line.startsWith('( )')&&!line.startsWith('(X)'))return line;
   const purpose=IMAGE_PURPOSES.find(([,label])=>line.slice(3).trim().startsWith(label));
   if(!purpose)return line;
   found++;
   return (purposes[purpose[0]]==='granted'?'(X)':'( )')+line.slice(3);
  }).join('\n');
- const prazo='( ) 1 (um) ano; ( ) 2 (dois) anos; ( ) 5 (cinco) anos; ( ) até revogação';
- if(marked.includes(prazo)){
-  marked=marked.replace(prazo,IMAGE_TERM_OPTIONS.map(([id,label])=>`(${String(term)===id?'X':' '}) ${label}`).join('; '));
- }else{
+ const prazoRe=/\([ X]\) 1 \(um\) ano; \([ X]\) 2 \(dois\) anos; \([ X]\) 5 \(cinco\) anos; \([ X]\) até revogação/;
+ if(prazoRe.test(marked)){
+  marked=marked.replace(prazoRe,IMAGE_TERM_OPTIONS.map(([id,label])=>`(${String(term)===id?'X':' '}) ${label}`).join('; '));
+ }else if(!marked.includes('Prazo assinalado neste termo:')){
   marked+=`\n\nPrazo assinalado neste termo: ${imageTermLabel(term)}, contado da assinatura. A revogação vale para usos futuros.`;
  }
  if(found<IMAGE_PURPOSES.length){
@@ -859,6 +860,10 @@ function validateSignatureSession(data){
  optionalText(d,['notes'],4000);
  return {
   title:d.title.trim(),mode:d.mode,status:d.status||'open',
+  // Ciclo fácil (Geane, 14/12/2026): a sessão remota enviada no WhatsApp
+  // guarda a finalidade — preencher a anamnese ou assinar os documentos
+  // da contratação — para a página pública abrir o fluxo certo.
+  purpose:['anamnesis','documents'].includes(d.purpose)?d.purpose:'documents',
   documentIds:d.documentIds,
   signatory:{name:d.signatory.name.trim(),document:d.signatory.document||'',role:d.signatory.role||'patient',...(d.signatory.contact?{contact:d.signatory.contact}:{})},
   professional:d.professional||null,

@@ -37,6 +37,30 @@ const proposalRequests=new Map();
 const agendaRequests=new Map();
 const entries=[],history=[],calls=[],failures=[],pageErrors=[],externalRequests=[],checks=[];let expectedConflicts=0,expectedInputRejections=0;
 const documentTemplates=[],templateRequests=new Map();
+// Modelos/etiquetas/regras do Relacionamento (auditoria 14/12/2026): a
+// prévia roda a rota real (lib/relationship-settings-repository.js) sobre
+// um clinic_catalog fictício em memória — mesmo contrato de versão e
+// idempotência do banco, sem tocar produção.
+const {relationshipSettingsRoute}=await import('../lib/relationship-settings-repository.js');
+const relCatalogRows=[],relCatalogRequests=new Map();
+const relCatalogDb=(strings,...values)=>{
+ const sql=strings.join('?');
+ if(sql.includes('apply_clinic_catalog')){
+  const payload=JSON.parse(values[0]);
+  const prior=relCatalogRequests.get(payload.requestId);
+  if(prior)return [{result:{...prior,replayed:true}}];
+  let row=relCatalogRows.find(item=>item.id===payload.id);
+  if((row?.version||0)!==payload.version){const error=Error('O item mudou em outra janela. Atualize antes de salvar');error.code='40001';throw error;}
+  if(!row){row={id:payload.id,version:0,data:null};relCatalogRows.push(row);}
+  row.data=clone(payload.data);row.version++;
+  const result={id:row.id,version:row.version};
+  relCatalogRequests.set(payload.requestId,result);
+  return [{result}];
+ }
+ if(sql.includes('WHERE id LIKE')){const prefix=String(values[0]).replace(/%$/,'');return relCatalogRows.filter(row=>row.id.startsWith(prefix)).map(row=>clone(row));}
+ if(sql.includes('WHERE id='))return relCatalogRows.filter(row=>row.id===values[0]).map(row=>clone(row));
+ throw Error('Consulta fictícia não prevista: '+sql.slice(0,80));
+};
 const items=[{id:installmentId,kind:'installment',version:1,archived:false,data:{patient:name,description:'Parcelamento sem vínculo',saleDate:'2026-11-01',total:600,downPayment:100,installments:5,paidCount:1,firstDueOn:'2026-11-06'}}];
 const deploymentConfig=JSON.parse(await readFile('vercel.json','utf8')),contentSecurityPolicy=deploymentConfig.headers.flatMap(group=>group.headers).find(header=>header.key==='Content-Security-Policy')?.value;
 const settings={year:2026,selectedMonth:11,reportMonth:11,catalogs:{paymentMethods:['Pix','Dinheiro','Cartão de crédito'],procedures:['Botox','Preenchimento']}};
@@ -202,6 +226,11 @@ async function api(action,body,url){
  if(action==='clinic-settings')return clinicState();
  if(action==='clinic-catalog-save'){const prior=catalogRequests.get(body.requestId);if(prior)return clone(prior);const data=validateClinicCatalogItem(body.data);let row=catalogRows.find(row=>row.id===body.id);if(row&&row.version!==body.version)stale();if(!row){row={id:body.id,version:0};catalogRows.push(row);}row.data=data;row.version++;const result={ok:true,result:{id:row.id,version:row.version},state:clinicState()};catalogRequests.set(body.requestId,clone(result));return result;}
  if(action==='procedure-pricing')return clinicPricingPayload(clinicState().items);
+ if(['relationship-templates','relationship-tag-definitions','relationship-settings','relationship-templates-save','relationship-tag-definitions-save','relationship-settings-save'].includes(action)){
+  const isSave=action.endsWith('-save');
+  const request={method:isSave?'POST':'GET',text:async()=>JSON.stringify(body||{})};
+  return relationshipSettingsRoute(relCatalogDb,action,request,{actorName:'Prévia fictícia'});
+ }
  if(action==='patient-chart-save'){const fingerprint=chartFingerprint(action,body),prior=proposalRequests.get(body.requestId);if(prior){if(prior.fingerprint!==fingerprint)stale();return {ok:true,result:{...prior.result,replayed:true},chart:chart(body.personId)};}const row=saveEntry(body),result={id:row.id,version:row.version};proposalRequests.set(body.requestId,{fingerprint,result});return {ok:true,result,chart:chart(body.personId)};}
  // Documentos + EstetikSign (§05): biblioteca de modelos em memória e
  // ações de assinatura espelhando lib/patient-chart-documents.js. Sem

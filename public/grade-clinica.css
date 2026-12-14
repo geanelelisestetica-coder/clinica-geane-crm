@@ -451,7 +451,9 @@ body.luxury-dark .avisos-item[data-severity="info"] .avisos-severity{background:
   .grade-agenda-head h1{font-size:32px}
   .grade-agenda-card{padding:16px 14px}
 }
+.eh-home-actions .eh-home-theme{display:none}
 @media(max-width:650px){
+  .eh-home-actions .eh-home-theme{display:inline-flex}
   /* A 390px o topbar não cabe com tudo: o sino fica (sempre visível) e a
      troca de tema some daqui — ela continua no Início ("Tema escuro").
      A busca global também some: com 390px o placeholder "Buscar paciente

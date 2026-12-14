@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {JSDOM} from 'jsdom';
+import {relationshipSettingsRoute} from '../lib/relationship-settings-repository.js';
 
 const libScript = await readFile('public/relationship-lib.js', 'utf8');
 const uiScript = await readFile('public/patient-chart-relationship-ui.js', 'utf8');
@@ -122,6 +123,36 @@ async function setup(t, overrides = {}) {
   {id: 'tag-potencial-retorno', version: 1, label: 'Potencial retorno', color: 'blue', automatic: false},
  ];
  const settings = {googleReviewUrl: 'https://g.page/clinica-geane-demo', loyaltyRule: {pointsPerReal: 0.1, pointsPerAction: {referral: 80, survey: 20, review: 30}, minRedeem: 50, description: '1 ponto a cada R$ 10.'}, cashbackCampaigns: [{id: 'cb-filler-5', name: 'Cashback preenchimento — 5%', percent: 5, procedureKeys: ['filler'], active: true, releaseDays: 30, combineWithPoints: false}], surveyDelayDays: 30, whatsappConfigured: false};
+ // Auditoria 14/12/2026: nada de mock inventando as 6 ações de
+ // modelos/etiquetas/regras (era isso que mascarava o caminho vazio no
+ // servidor). A aba fala com a rota real sobre um clinic_catalog
+ // fictício em memória, semeado com os registros acima.
+ const catalogRows = [
+  ...templates.map(({id, version, ...data}) => ({id: 'rel-template-' + id, version, data})),
+  ...tagDefinitions.map(({id, version, ...data}) => ({id: 'rel-tagdef-' + id, version, data})),
+  {id: 'rel-settings-main', version: 1, data: settings},
+ ];
+ const catalogRequests = new Map();
+ const catalogDb = (strings, ...values) => {
+  const sql = strings.join('?');
+  if (sql.includes('apply_clinic_catalog')) {
+   const payload = JSON.parse(values[0]);
+   const prior = catalogRequests.get(payload.requestId);
+   if (prior) return [{result: {...prior, replayed: true}}];
+   let row = catalogRows.find(item => item.id === payload.id);
+   if ((row?.version || 0) !== payload.version) {const error = Error('O item mudou em outra janela.'); error.code = '40001'; throw error;}
+   if (!row) {row = {id: payload.id, version: 0, data: null}; catalogRows.push(row);}
+   row.data = structuredClone(payload.data); row.version++;
+   const result = {id: row.id, version: row.version};
+   catalogRequests.set(payload.requestId, result);
+   return [{result}];
+  }
+  if (sql.includes('WHERE id LIKE')) {const prefix = String(values[0]).replace(/%$/, ''); return catalogRows.filter(row => row.id.startsWith(prefix)).map(row => structuredClone(row));}
+  if (sql.includes('WHERE id=')) return catalogRows.filter(row => row.id === values[0]).map(row => structuredClone(row));
+  throw Error('Consulta fictícia não prevista: ' + sql.slice(0, 80));
+ };
+ const settingsActions = ['relationship-templates', 'relationship-tag-definitions', 'relationship-settings', 'relationship-templates-save', 'relationship-tag-definitions-save', 'relationship-settings-save'];
+ const callSettingsRoute = (action, body) => relationshipSettingsRoute(catalogDb, action, {method: action.endsWith('-save') ? 'POST' : 'GET', text: async () => JSON.stringify(body || {})}, {actorName: 'Teste'});
  const ui = w.GeanePatientRelationshipUI.install({
   esc, field, input, textarea, options, button, section, status, cardDetails, empty, money, fmt,
   today: () => '2026-11-08', icon: () => '', editor,
@@ -140,12 +171,10 @@ async function setup(t, overrides = {}) {
   detail: () => detail,
   modal: (title, html) => {editor.innerHTML = html; return true;},
   submit: (form, action, body) => {writes.push({action, body});},
-  saved: async (action, body) => {writes.push({action, body}); return {result: {id: randomUUID(), version: 1}};},
+  saved: async (action, body) => {writes.push({action, body}); if (settingsActions.includes(action)) return callSettingsRoute(action, body); return {result: {id: randomUUID(), version: 1}};},
   api: async action => {
    apiCalls.push(action);
-   if (action === 'relationship-templates') return {templates};
-   if (action === 'relationship-tag-definitions') return {definitions: tagDefinitions};
-   if (action === 'relationship-settings') return {settings};
+   if (settingsActions.includes(action)) return callSettingsRoute(action);
    throw Error('Ação desconhecida: ' + action);
   },
   setTab: () => {},

@@ -1779,3 +1779,19 @@ body.luxury-dark .doc-pill input:checked+span{background:#D4AF72;border-color:#D
 body.luxury-dark .doc-clinical-alert{background:#2a2415;border-color:#6D5623;color:#F7EFDD}
 .doc-clinical-alert-contra{border-color:#D9A08F;border-left-color:#B3543F;background:#FBEDE7;color:#7A2E1D}
 body.luxury-dark .doc-clinical-alert-contra{background:#33190f;border-color:#B3543F;color:#FBEDE7}
+
+/* ---- Auditoria 14/12/2026: camada final de ajustes seguros ----
+   Folhas antigas carregam depois (pacotes por tela) e venciam a camada
+   Terroso em alguns pontos; estes overrides usam especificidade maior
+   (dense-workspace + data-screen) sem mudar layout estrutural. */
+body.dense-workspace[data-screen="agenda"]:not(.luxury-dark) .btn.primary.grade-new-btn,body.dense-workspace[data-screen="agenda"]:not(.luxury-dark) .ag-new-btn{background:#B08D4F;border-color:#B08D4F;color:#fff}
+body.dense-workspace[data-screen="agenda"]:not(.luxury-dark) .btn.primary.grade-new-btn:hover,body.dense-workspace[data-screen="agenda"]:not(.luxury-dark) .ag-new-btn:hover{background:#9A7A3F;border-color:#9A7A3F;color:#fff}
+body.dense-workspace[data-screen]:not(.luxury-dark) .chart-whatsapp,body.dense-workspace[data-screen]:not(.luxury-dark) #rel-open-whatsapp{background:#1FA855;border-color:#1FA855;color:#fff}
+body.dense-workspace[data-screen]:not(.luxury-dark) .chart-whatsapp:hover,body.dense-workspace[data-screen]:not(.luxury-dark) #rel-open-whatsapp:hover{background:#178A44;border-color:#178A44;color:#fff}
+body.dense-workspace[data-screen]:not(.luxury-dark) .routine-context-nav [aria-current="page"]{background:#51463C;border-color:#51463C;color:#F9F6F2}
+body.dense-workspace[data-screen]:not(.luxury-dark):has(#campaign-section:not(.hidden)) .campaign-toolbar h2,body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-toolbar h2,body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-queue-heading h1{font-size:20px}
+body.dense-workspace[data-screen]:not(.luxury-dark) .relationship-section .rel-stat strong,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-summary .rel-stat strong{font-size:22px}
+@media(min-width:901px){body.dense-workspace:not(.luxury-dark) .main{padding-left:20px;padding-right:20px}}
+body:not(.luxury-dark){--danger:#B3402E;--danger-bg:#FBEAE6}
+body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-danger,body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-blocked,body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-notice.error,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-notice.error{color:#B3402E}
+body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-blocked,body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-notice.error,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-notice.error{background:#FBEAE6}

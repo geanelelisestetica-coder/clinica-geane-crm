@@ -16,6 +16,10 @@ globalThis.GeanePricingUI = { install(B) {
   $('records-section').before(section);
   let active = false, settings = null, loading = null, stale = true, saving = false;
   let basisDraft = null, drafts = new Map(), simulatorId = '', simulatorQty = 1, openId = null, newSupplies = [], classFilter = 'todos';
+  // Auditoria 14/12/2026: a sincronização de ~60s repintava a
+  // Precificação e apagava edição não salva. A foto do último estado
+  // adotado do servidor é a referência do "tem edição pendente".
+  let adoptedSnapshot = '';
   // Sub-abas (13/12/2026): abre só o que clicar, sem rolagem infinita.
   let subTab = 'procedimentos', savedPrices = new Map(), confirmAction = null, panelEntries = [];
   let supplyEditKey = null, supplyDeleteKey = null;
@@ -401,6 +405,15 @@ globalThis.GeanePricingUI = { install(B) {
     basisDraft = clone(state.pricingBasis || basisDraft || L()?.defaultPricingBasis());
     drafts = new Map((state.items || []).map(item => [item.id, enrich(clone(item))]));
     savedPrices = new Map((state.items || []).map(item => [item.id, item.price ?? null]));
+    adoptedSnapshot = draftsSnapshot();
+  }
+  function draftsSnapshot() {
+    return JSON.stringify({ basis: basisDraft, items: [...drafts.values()] });
+  }
+  function hasUnsavedChanges() {
+    if (!settings) return false;
+    if (confirmAction || supplyEditKey || supplyDeleteKey || newSupplies.length) return true;
+    return draftsSnapshot() !== adoptedSnapshot;
   }
   async function load(force = false) {
     if (loading) return loading;
@@ -774,7 +787,9 @@ globalThis.GeanePricingUI = { install(B) {
       else paint();
       return true;
     },
-    refresh() { if (active) return load(true); return Promise.resolve(); },
+    refresh() { if (active && !hasUnsavedChanges()) return load(true); return Promise.resolve(); },
+    canRefresh() { return !saving && !hasUnsavedChanges(); },
+    hasUnsavedChanges,
     invalidate() { stale = true; },
     clear() { settings = null; basisDraft = null; drafts = new Map(); stale = true; section.replaceChildren(); },
   };
