@@ -321,7 +321,7 @@ test('tarefas vencidas: encerramento em lote registra evento uma única vez e s�
   assert.equal(first.expired, 1);
   assert.equal(events.length, 1);
   assert.equal(events[0].task_id, rid(50));
-  assert.match(events[0].payload.reason, /encerrada automaticamente/);
+  assert.match(events[0].payload.reason, /limpeza do backlog/);
   const second = await expireOverdueTasksInDatabase(db, {today: '2026-12-14', tasks, events});
   assert.equal(second.expired, 0, 'idempotente: não registra de novo');
   assert.equal(events.length, 1);
@@ -366,4 +366,42 @@ test('salvo: indicador aparece após POST bem-sucedido e não em leitura, login 
   await assert.rejects(run("api('agenda-event-save',{event:{}})"), /Conflito/);
   assert.equal(savedEl.textContent, '', 'erro não mostra Salvo');
   assert.ok(shown.startsWith('Salvo'));
+});
+
+test('correção 13/12: backlog expira, vencida nova fica visível em Avisos com Feito/Remarcar/Não vou fazer', async () => {
+  const {buildRelationshipState, isExpiredRelationshipTask} = await import('../lib/relationship-engine.js');
+  assert.equal(isExpiredRelationshipTask({status:'pending', scheduled_on:'2025-03-11'}, '2026-12-14'), true, 'backlog antigo');
+  assert.equal(isExpiredRelationshipTask({status:'pending', scheduled_on:'2026-12-14'}, '2026-12-15'), false, 'vencida nova não expira');
+  const state = buildRelationshipState({
+    people:[{id:PATIENT, name:'Paciente Sintética', phone:'31999990000'}],
+    records:[{id:rid(60), person_id:PATIENT, cells:['','Paciente Sintética','31999990000']}],
+    tasks:[
+      {id:rid(61), person_id:PATIENT, status:'pending', scheduled_on:'2025-03-11', step_key:'D1', kind:'procedure', version:1},
+      {id:rid(62), person_id:PATIENT, status:'pending', scheduled_on:'2026-12-14', step_key:'D15', kind:'procedure', version:2},
+    ],
+  }, '2026-12-15');
+  const nova = state.tasks.find(t=>t.id===rid(62));
+  assert.equal(nova.status, 'pending'); assert.equal(nova.group, 'overdue');
+  assert.equal(state.counts.overdue, 1);
+  await import('../public/avisos-lib.js');
+  const avisos = globalThis.GeaneAvisosLib.buildAvisos({today:'2026-12-15', tasks:state.tasks});
+  const vencida = avisos.find(a=>a.kind==='tarefa-vencida');
+  assert.ok(vencida && vencida.taskId===rid(62), 'vencida nova aparece em Avisos');
+  assert.ok(!avisos.some(a=>a.taskId===rid(61)), 'backlog não aparece');
+  const ui = await readFile(new URL('../public/avisos-ui.js', import.meta.url), 'utf8');
+  for (const label of ['>Feito<','>Remarcar<','>Não vou fazer<','WhatsApp']) assert.ok(ui.includes(label), label);
+  assert.ok(!ui.includes('joguei pra outro dia') && !ui.includes('não vou fazer mesmo'));
+});
+
+test('bancos e recebimentos: salvar não quebra sem paymentState e valores Sicoob normalizam', async () => {
+  const {normalizePaymentSettings} = await import('../lib/payment-settings.js');
+  const settings = normalizePaymentSettings({version:1,
+    banks:[{id:'sicoob', name:'sicoob', active:true}],
+    methods:[{id:'credito-sicoob', name:'Crédito sicoob', type:'credit', collection:'installments', mode:'monthly', bankId:'sicoob', active:true, maxInstallments:10,
+      feeRules:[{from:1,to:1,percent:3.15,fixed:0,settlementDays:30},{from:2,to:6,percent:3.78,fixed:0,settlementDays:30},{from:7,to:21,percent:4.04,fixed:0,settlementDays:30}]}]});
+  assert.equal(settings.methods[0].feeRules[1].percent, 3.78);
+  const ui = await readFile(new URL('../public/settings-ui.js', import.meta.url), 'utf8');
+  assert.ok(ui.includes('paymentState.version==null'), 'refaz a leitura da versão em vez de ler null');
+  const pay = await readFile(new URL('../public/payment-simulator-ui.js', import.meta.url), 'utf8');
+  assert.ok(pay.includes("type.value='credit'"), 'nome Crédito ajusta o Tipo para cartão de crédito');
 });

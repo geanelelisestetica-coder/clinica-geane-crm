@@ -42,9 +42,19 @@
       title: item.title, detail: item.detail || '',
       personId: item.personId || null, personName: item.personName || '', date: item.date || null,
     });
-    // Tarefa de acompanhamento vencida expira sozinha (regra da Geane,
-    // 13/12/2026) — não entra em Avisos nem no sino. Recebível vencido e
-    // renovação de clube continuam aparecendo: não são tarefa.
+    // Tarefa vencida daqui pra frente fica visível (correção da Geane,
+    // 13/12/2026): só o backlog antigo foi limpo no motor (status
+    // 'expired'); pendente vencida entra aqui com ações diretas.
+    for (const task of (input.tasks || []).filter(item => item.status === 'pending' && item.group === 'overdue')) {
+      list.push({
+        id: 'tarefa-vencida:' + task.id, kind: 'tarefa-vencida', severity: 'alta',
+        title: 'Tarefa vencida: ' + (task.display_name || task.reason || 'acompanhamento'),
+        detail: ((task.patient_name ? task.patient_name + ' · ' : '') + 'venceu em ' + dateLabel(task.scheduled_on)).trim(),
+        personId: task.person_id || null, personName: task.patient_name || '', date: task.scheduled_on || null,
+        taskId: task.id, taskVersion: task.version ?? null, phone: task.phone || '',
+        message: task.message || task.draft?.text || '', canMessage: task.can_message !== false,
+      });
+    }
     for (const item of (input.agenda || []).filter(row => row.on === today && row.status === 'scheduled')) {
       push({
         id: 'confirmar-hoje:' + item.id, kind: 'confirmar-hoje', severity: 'media',
