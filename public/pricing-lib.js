@@ -85,6 +85,14 @@ export function clinicalHourCents(basis) {
   return Math.round(totals.monthlyGoalCents / totals.productiveHours);
 }
 
+// Custo unitário a partir da embalagem: preço da caixa ÷ unidades na caixa,
+// com fração de centavo (a linha arredonda no total).
+export function supplyUnitCostFromPackage(packagePriceCents, packageQuantity) {
+  const price = Number(packagePriceCents), quantity = Number(packageQuantity);
+  if (!Number.isFinite(price) || price < 0 || !Number.isFinite(quantity) || quantity <= 0) fail('Confira o preço e a quantidade da embalagem do insumo.');
+  return Math.round((price / quantity) * 100) / 100;
+}
+
 export function validatePricingSupplies(value) {
   if (value == null) return [];
   if (!Array.isArray(value) || value.length > 100) fail('Confira a lista de insumos do procedimento.');
@@ -97,12 +105,25 @@ export function validatePricingSupplies(value) {
     // Cada linha é arredondada para centavos inteiros no total.
     const unitCostCents = Number(row.unitCostCents);
     if (!Number.isFinite(unitCostCents) || unitCostCents < 0 || unitCostCents > 99999999999) fail('Confira o custo unitário de cada insumo.');
+    // Embalagem de compra (13/12/2026): caixa com N unidades por um preço;
+    // o custo unitário é calculado dela. Opcional — custo direto continua.
+    let packagePriceCents = null, packageQuantity = null, packageUnit = '';
+    if (row.packagePriceCents != null || row.packageQuantity != null) {
+      packagePriceCents = Number(row.packagePriceCents);
+      packageQuantity = Number(row.packageQuantity);
+      if (!Number.isFinite(packagePriceCents) || packagePriceCents < 0 || packagePriceCents > 99999999999) fail('Confira o preço da embalagem do insumo.');
+      if (!Number.isFinite(packageQuantity) || packageQuantity <= 0 || packageQuantity > 1000000) fail('Confira quantas unidades vêm na embalagem do insumo.');
+      packagePriceCents = Math.round(packagePriceCents);
+      packageQuantity = Math.round(packageQuantity * 100) / 100;
+      packageUnit = typeof row.packageUnit === 'string' ? row.packageUnit.trim().slice(0, 20) : '';
+    }
     return {
       id: slug(row.id) ? row.id : `insumo-${index + 1}`,
       name: row.name.trim(),
       quantity: Math.round(quantity * 100) / 100,
       unit: typeof row.unit === 'string' ? row.unit.slice(0, 20) : '',
-      unitCostCents: Math.round(unitCostCents * 100) / 100,
+      unitCostCents: packagePriceCents != null ? supplyUnitCostFromPackage(packagePriceCents, packageQuantity) : Math.round(unitCostCents * 100) / 100,
+      ...(packagePriceCents != null ? { packagePriceCents, packageQuantity, packageUnit } : {}),
     };
   });
 }
@@ -423,12 +444,48 @@ export function applySupplyUnitCost(items = [], { name, unit = '', unitCostCents
   }
   return changed;
 }
+// Editar o insumo (nome, unidade e custo — direto ou por embalagem) vale
+// para o mesmo insumo em todos os procedimentos que o usam. Devolve os
+// itens alterados (cópias), sem mutar os originais.
+export function applySupplyEdit(items = [], { name, unit = '', newName, newUnit, unitCostCents, packagePriceCents = null, packageQuantity = null, packageUnit = '' } = {}) {
+  const key = supplyKey({ name, unit });
+  const finalName = String(newName ?? name ?? '').trim();
+  const finalUnit = String(newUnit ?? unit ?? '').trim().slice(0, 20);
+  if (!String(name || '').trim() || !finalName || finalName.length > 120) fail('Confira o nome do insumo.');
+  const byPackage = packagePriceCents != null && packageQuantity != null;
+  const cost = byPackage ? supplyUnitCostFromPackage(packagePriceCents, packageQuantity) : Number(unitCostCents);
+  if (!Number.isFinite(cost) || cost < 0) fail('Confira o custo unitário do insumo.');
+  const changed = [];
+  for (const item of items) {
+    if (!(item.insumos || []).some(row => supplyKey(row) === key)) continue;
+    changed.push({ ...item, insumos: item.insumos.map(row => {
+      if (supplyKey(row) !== key) return row;
+      const { packagePriceCents: _p, packageQuantity: _q, packageUnit: _u, ...rest } = row;
+      return { ...rest, name: finalName, unit: finalUnit, unitCostCents: Math.round(cost * 100) / 100,
+        ...(byPackage ? { packagePriceCents: Math.round(Number(packagePriceCents)), packageQuantity: Math.round(Number(packageQuantity) * 100) / 100, packageUnit: String(packageUnit || '').trim().slice(0, 20) } : {}) };
+    }) });
+  }
+  return changed;
+}
+// Apagar o insumo remove ele da composição de todos os procedimentos que o
+// usam (a tela avisa onde é usado e pede confirmação reforçada antes).
+export function removeSupply(items = [], { name, unit = '' } = {}) {
+  const key = supplyKey({ name, unit });
+  if (!String(name || '').trim()) fail('Confira o insumo.');
+  const changed = [];
+  for (const item of items) {
+    if (!(item.insumos || []).some(row => supplyKey(row) === key)) continue;
+    changed.push({ ...item, insumos: item.insumos.filter(row => supplyKey(row) !== key) });
+  }
+  return changed;
+}
 export function aggregateSupplies(items = []) {
   const byKey = new Map();
   for (const item of items) for (const row of item.insumos || []) {
     const name = String(row.name || '').trim(); if (!name) continue;
     const key = supplyKey(row);
-    const entry = byKey.get(key) || { key, name, unit: row.unit || '', costs: new Set(), usages: [] };
+    const entry = byKey.get(key) || { key, name, unit: row.unit || '', costs: new Set(), packages: new Set(), usages: [] };
+    if (row.packagePriceCents != null && row.packageQuantity != null) entry.packages.add(`${row.packagePriceCents}|${row.packageQuantity}|${row.packageUnit || ''}`);
     entry.costs.add(Number(row.unitCostCents) || 0);
     const usage = entry.usages.find(u => u.procedureId === item.id);
     if (usage) usage.quantity += Number(row.quantity) || 0;
@@ -436,7 +493,7 @@ export function aggregateSupplies(items = []) {
     byKey.set(key, entry);
   }
   return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-    .map(entry => ({ ...entry, costs: [...entry.costs].sort((a, b) => a - b) }));
+    .map(entry => ({ ...entry, costs: [...entry.costs].sort((a, b) => a - b), packages: [...entry.packages].map(text => { const [price, quantity, pkgUnit] = text.split('|'); return { packagePriceCents: Number(price), packageQuantity: Number(quantity), packageUnit: pkgUnit || '' }; }) }));
 }
 
 // Simulador: faturamento = quantidade × preço atual; lucro = quantidade × lucro atual.
@@ -461,6 +518,6 @@ if (typeof globalThis !== 'undefined') {
     catalogClassificationOf, inferredPlanSessions, defaultBirthdayCredit,
     normalizeBirthdayCredit, normalizeCatalogPlanFields,
     withCatalogClassification, birthdayCreditRule, planPricingForProcedure,
-    procedureCostCents, checkPriceAgainstCost, applySupplyUnitCost, aggregateSupplies,
+    procedureCostCents, checkPriceAgainstCost, applySupplyUnitCost, applySupplyEdit, removeSupply, supplyUnitCostFromPackage, aggregateSupplies,
   };
 }

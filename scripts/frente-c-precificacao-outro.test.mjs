@@ -203,7 +203,8 @@ test('painel de insumos edita custo, salva nos procedimentos e adiciona insumo n
   await settle(); await settle();
   const section = d.querySelector('#pricing-section');
   section.querySelector('[data-pricing-subtab="insumos"]').click();
-  const costInput = section.querySelector('[data-supply-panel-cost="0"]');
+  section.querySelector('[data-supply-panel-edit="0"]').click();
+  const costInput = section.querySelector('[data-supply-edit="cost"]');
   assert.equal(costInput.value, '300');
   costInput.value = '360,00';
   section.querySelector('[data-supply-panel-save="0"]').click();

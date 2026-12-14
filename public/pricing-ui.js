@@ -18,6 +18,7 @@ globalThis.GeanePricingUI = { install(B) {
   let basisDraft = null, drafts = new Map(), simulatorId = '', simulatorQty = 1, openId = null, newSupplies = [], classFilter = 'todos';
   // Sub-abas (13/12/2026): abre só o que clicar, sem rolagem infinita.
   let subTab = 'procedimentos', savedPrices = new Map(), confirmAction = null, panelEntries = [];
+  let supplyEditKey = null, supplyDeleteKey = null;
   const L = () => globalThis.GeanePricingLib;
   const money = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((cents ?? 0) / 100);
   const moneyText = cents => cents == null ? '' : (cents / 100).toFixed(2).replace('.', ',');
@@ -238,27 +239,61 @@ globalThis.GeanePricingUI = { install(B) {
     panelEntries = L()?.aggregateSupplies ? L().aggregateSupplies(items) : [];
     const rows = panelEntries.map((entry, index) => {
       const single = entry.costs.length === 1;
-      return `<div class="pricing-supply-panel-row">
+      const pkg = entry.packages?.length === 1 ? entry.packages[0] : null;
+      const editing = supplyEditKey === entry.key;
+      const deleting = supplyDeleteKey === entry.key;
+      const head = `<div class="pricing-supply-panel-row">
         <span class="pricing-supply-panel-name"><strong>${esc(entry.name)}</strong><small>${esc(entry.usages.map(u => `${u.procedure} (${u.quantity} ${entry.unit || 'un.'})`).join(' · '))}</small></span>
         <span class="pricing-supply-panel-unit">${esc(entry.unit || 'un.')}</span>
-        <label class="pricing-field"><span>Custo unit. (R$)${single ? '' : ' · hoje varia: ' + esc(costLabel(new Set(entry.costs)))}</span>
-          <input type="text" inputmode="decimal" data-supply-panel-cost="${index}" value="${esc(single ? unitText(entry.costs[0]) : '')}" placeholder="${esc(single ? '' : 'unificar em…')}"></label>
-        <button type="button" class="btn secondary" data-supply-panel-save="${index}">Salvar custo</button>
+        <span class="pricing-supply-panel-cost"><small>Custo por ${esc(entry.unit || 'un.')}</small><strong>${esc(single ? money(entry.costs[0]) : costLabel(new Set(entry.costs)))}</strong>${pkg ? `<small>${esc(pkg.packageUnit || 'embalagem')} com ${esc(pkg.packageQuantity)} ${esc(entry.unit || 'un.')} · ${esc(money(pkg.packagePriceCents))}</small>` : ''}</span>
+        <button type="button" class="btn secondary" data-supply-panel-edit="${index}" aria-expanded="${editing}">${editing ? 'Fechar' : 'Editar'}</button>
+      </div>`;
+      if (deleting) return head + `<div class="pricing-confirm pricing-supply-delete" role="alertdialog" aria-label="Apagar ${esc(entry.name)}">
+        <strong>Apagar "${esc(entry.name)}" de ${entry.usages.length} ${entry.usages.length === 1 ? 'procedimento' : 'procedimentos'}?</strong>
+        <p>Ele sai da composição de: ${esc(entry.usages.map(u => u.procedure).join(', '))}. Os preços sugeridos recalculam sem ele. Não dá para desfazer pela tela.</p>
+        <div><button type="button" class="btn danger" data-supply-panel-delete-ok="${index}">Apagar de ${entry.usages.length} ${entry.usages.length === 1 ? 'procedimento' : 'procedimentos'}</button>
+        <button type="button" class="btn secondary" data-supply-panel-delete-cancel>Voltar</button></div></div>`;
+      if (!editing) return head;
+      return head + `<div class="pricing-supply-editor" data-supply-editor="${index}">
+        <div class="pricing-grid">
+          <label class="pricing-field"><span>Nome do insumo</span><input type="text" maxlength="120" data-supply-edit="name" value="${esc(entry.name)}"></label>
+          <label class="pricing-field"><span>Unidade de consumo</span><input type="text" maxlength="20" data-supply-edit="unit" value="${esc(entry.unit || '')}" placeholder="unidade, ml, sessão…"></label>
+          <label class="pricing-field"><span>Custo direto por ${esc(entry.unit || 'unidade')} (R$)${single ? '' : ' · hoje varia: ' + esc(costLabel(new Set(entry.costs)))}</span>
+            <input type="text" inputmode="decimal" data-supply-edit="cost" value="${esc(single ? unitText(entry.costs[0]) : '')}" placeholder="0,00"></label>
+        </div>
+        <p class="pricing-supply-or">ou pela embalagem de compra — o sistema calcula o custo por ${esc(entry.unit || 'unidade')}</p>
+        <div class="pricing-grid">
+          <label class="pricing-field"><span>Unidade de compra</span><input type="text" maxlength="20" data-supply-edit="packageUnit" value="${esc(pkg?.packageUnit || '')}" placeholder="caixa, frasco, pacote…"></label>
+          <label class="pricing-field"><span>Preço da embalagem (R$)</span><input type="text" inputmode="decimal" data-supply-edit="packagePrice" value="${esc(pkg ? moneyText(pkg.packagePriceCents) : '')}" placeholder="Ex.: 12,00"></label>
+          <label class="pricing-field"><span>Quantidade contida (${esc(entry.unit || 'unidade')})</span><input type="number" min="0" step="any" inputmode="decimal" data-supply-edit="packageQuantity" value="${esc(pkg?.packageQuantity ?? '')}" placeholder="Ex.: 100"></label>
+        </div>
+        <p class="pricing-help" data-supply-package-result>${pkg ? `Custo calculado: ${esc(money(entry.costs[0]))} por ${esc(entry.unit || 'unidade')}.` : 'Preencha preço e quantidade da embalagem para calcular, ou use o custo direto acima.'}</p>
+        <div class="pricing-supply-editor-actions">
+          <button type="button" class="btn primary" data-supply-panel-save="${index}">Salvar insumo</button>
+          <button type="button" class="btn danger" data-supply-panel-delete="${index}">Apagar insumo</button>
+        </div>
+        <p class="pricing-help">Salvar vale para todos os procedimentos que usam o insumo e recalcula os preços sugeridos.</p>
       </div>`;
     }).join('');
     const options = items.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
       .map(item => `<option value="${esc(item.id)}">${esc(clubPlanDisplayName(item.name))}</option>`).join('');
     return `<section class="pricing-supplies-panel" aria-label="Lista de insumos">
-      <header><h2>Lista de insumos</h2><p>${panelEntries.length} ${panelEntries.length === 1 ? 'insumo' : 'insumos'} no catálogo. Editar o custo unitário vale para todos os procedimentos que usam o insumo e recalcula os preços sugeridos.</p></header>
+      <header><h2>Lista de insumos</h2><p>${panelEntries.length} ${panelEntries.length === 1 ? 'insumo' : 'insumos'} no catálogo. Editar vale para todos os procedimentos que usam o insumo e recalcula os preços sugeridos.</p></header>
       ${panelEntries.length ? `<div class="pricing-supply-panel-list">${rows}</div>` : '<p class="day-empty">Nenhum insumo cadastrado nos procedimentos.</p>'}
       <form class="pricing-supply-add" data-supply-add-form>
         <h3>Adicionar insumo novo</h3>
         <div class="pricing-grid">
-          <label class="pricing-field"><span>Nome do insumo</span><input type="text" data-supply-new="name" maxlength="120" placeholder="Ex.: Toxina botulínica"></label>
-          <label class="pricing-field"><span>Unidade</span><input type="text" data-supply-new="unit" maxlength="20" placeholder="un."></label>
-          <label class="pricing-field"><span>Custo unitário (R$)</span><input type="text" inputmode="decimal" data-supply-new="cost" placeholder="0,00"></label>
+          <label class="pricing-field"><span>Nome do insumo</span><input type="text" data-supply-new="name" maxlength="120" placeholder="Ex.: Agulha 30g"></label>
+          <label class="pricing-field"><span>Unidade de consumo</span><input type="text" data-supply-new="unit" maxlength="20" placeholder="unidade, ml, sessão…"></label>
+          <label class="pricing-field"><span>Custo direto por unidade (R$)</span><input type="text" inputmode="decimal" data-supply-new="cost" placeholder="0,00"></label>
           <label class="pricing-field"><span>Quantidade por sessão</span><input type="number" min="0" step="any" data-supply-new="quantity" value="1"></label>
           <label class="pricing-field"><span>Usar em (procedimento)</span><select data-supply-new="procedure">${options}</select></label>
+        </div>
+        <p class="pricing-supply-or">ou pela embalagem de compra — ex.: caixa com 100 agulhas</p>
+        <div class="pricing-grid">
+          <label class="pricing-field"><span>Unidade de compra</span><input type="text" data-supply-new="packageUnit" maxlength="20" placeholder="caixa, frasco, pacote…"></label>
+          <label class="pricing-field"><span>Preço da embalagem (R$)</span><input type="text" inputmode="decimal" data-supply-new="packagePrice" placeholder="Ex.: 12,00"></label>
+          <label class="pricing-field"><span>Quantidade contida</span><input type="number" min="0" step="any" inputmode="decimal" data-supply-new="packageQuantity" placeholder="Ex.: 100"></label>
         </div>
         <p class="pricing-help">O insumo entra na composição do procedimento escolhido e passa a aparecer nesta lista.</p>
         <button type="button" class="btn primary" data-supply-panel-add>Adicionar insumo</button>
@@ -447,6 +482,17 @@ globalThis.GeanePricingUI = { install(B) {
     const target = event.target;
     /* Linhas de insumos do formulário de novo procedimento: guardam o
        valor digitado sem repintar (o repinte perderia o foco). */
+    if (target.dataset.supplyEdit === 'packagePrice' || target.dataset.supplyEdit === 'packageQuantity') {
+      const editor = target.closest('[data-supply-editor]');
+      const result = editor?.querySelector('[data-supply-package-result]');
+      const price = parseMoney(editor?.querySelector('[data-supply-edit="packagePrice"]')?.value);
+      const quantity = Number(String(editor?.querySelector('[data-supply-edit="packageQuantity"]')?.value || '').replace(',', '.'));
+      const unit = editor?.querySelector('[data-supply-edit="unit"]')?.value.trim() || 'unidade';
+      if (result) result.textContent = price != null && quantity > 0
+        ? `Custo calculado: ${money(L().supplyUnitCostFromPackage(price, quantity))} por ${unit}.`
+        : 'Preencha preço e quantidade da embalagem para calcular, ou use o custo direto acima.';
+      return;
+    }
     const newSupplyField = target.dataset.newSupply;
     if (newSupplyField !== undefined) {
       const row = newSupplies[Number(target.dataset.newSupplyIndex)];
@@ -535,7 +581,7 @@ globalThis.GeanePricingUI = { install(B) {
   });
   section.addEventListener('click', async event => {
     const subtab = event.target.closest('[data-pricing-subtab]');
-    if (subtab) { subTab = subtab.dataset.pricingSubtab; confirmAction = null; paint(); return; }
+    if (subtab) { subTab = subtab.dataset.pricingSubtab; confirmAction = null; supplyEditKey = null; supplyDeleteKey = null; paint(); return; }
     const apply = event.target.closest('[data-pricing-apply]');
     if (apply) { confirmAction = { kind: 'apply', id: apply.dataset.pricingApply }; paint(); return; }
     const toggleActive = event.target.closest('[data-pricing-toggle-active]');
@@ -562,36 +608,83 @@ globalThis.GeanePricingUI = { install(B) {
       } else if (kind === 'delete') await deleteItem(id);
       return;
     }
-    const supplySave = event.target.closest('[data-supply-panel-save]');
-    if (supplySave) {
-      const index = Number(supplySave.dataset.supplyPanelSave);
-      const entry = panelEntries[index];
-      const input = section.querySelector(`[data-supply-panel-cost="${index}"]`);
-      const cost = parseUnit(input?.value);
-      if (!entry || cost == null) { notice('Informe o custo unitário do insumo.', true); return; }
-      const changed = L()?.applySupplyUnitCost([...drafts.values()], { name: entry.name, unit: entry.unit, unitCostCents: cost }) || [];
-      if (!changed.length) { notice('Insumo não encontrado nos procedimentos.', true); return; }
-      saving = true; notice('Salvando custo do insumo…');
+    const supplyEdit = event.target.closest('[data-supply-panel-edit]');
+    if (supplyEdit) {
+      const entry = panelEntries[Number(supplyEdit.dataset.supplyPanelEdit)];
+      supplyEditKey = entry && supplyEditKey !== entry.key ? entry.key : null;
+      supplyDeleteKey = null; paint(); return;
+    }
+    const supplyDelete = event.target.closest('[data-supply-panel-delete]');
+    if (supplyDelete) {
+      const entry = panelEntries[Number(supplyDelete.dataset.supplyPanelDelete)];
+      supplyDeleteKey = entry?.key || null; supplyEditKey = null; paint(); return;
+    }
+    if (event.target.closest('[data-supply-panel-delete-cancel]')) { supplyDeleteKey = null; paint(); return; }
+    const saveSupplyChanges = async (changed, noticeText) => {
+      saving = true; notice('Salvando insumo…');
       try {
         let state = settings;
         for (const item of changed) {
           const result = await B.api('clinic-catalog-save', { id: item.id, version: item.version, requestId: crypto.randomUUID(), data: itemData(item) });
           state = result.state || state;
         }
-        adoptState(state); paint();
-        notice(`Custo de "${entry.name}" atualizado para ${money(cost)} em ${changed.length} ${changed.length === 1 ? 'procedimento' : 'procedimentos'}. Preços sugeridos recalculados.`);
-      } catch (error) { notice(error.message || 'Não foi possível salvar o custo do insumo.', true); }
+        supplyEditKey = null; supplyDeleteKey = null;
+        adoptState(state); paint(); notice(noticeText);
+      } catch (error) { notice(error.message || 'Não foi possível salvar o insumo.', true); }
       finally { saving = false; }
+    };
+    const supplyDeleteOk = event.target.closest('[data-supply-panel-delete-ok]');
+    if (supplyDeleteOk) {
+      const entry = panelEntries[Number(supplyDeleteOk.dataset.supplyPanelDeleteOk)];
+      if (!entry || saving) return;
+      const changed = L()?.removeSupply([...drafts.values()], { name: entry.name, unit: entry.unit }) || [];
+      if (!changed.length) { notice('Insumo não encontrado nos procedimentos.', true); return; }
+      await saveSupplyChanges(changed, `"${entry.name}" apagado de ${changed.length} ${changed.length === 1 ? 'procedimento' : 'procedimentos'}. Preços sugeridos recalculados.`);
+      return;
+    }
+    const supplySave = event.target.closest('[data-supply-panel-save]');
+    if (supplySave) {
+      const index = Number(supplySave.dataset.supplyPanelSave);
+      const entry = panelEntries[index];
+      const editor = section.querySelector(`[data-supply-editor="${index}"]`);
+      const read = field => editor?.querySelector(`[data-supply-edit="${field}"]`)?.value ?? '';
+      if (!entry || !editor) return;
+      const packagePrice = parseMoney(read('packagePrice'));
+      const packageQuantity = Number(String(read('packageQuantity')).replace(',', '.'));
+      const byPackage = packagePrice != null && packageQuantity > 0;
+      if ((read('packagePrice').trim() || read('packageQuantity').trim()) && !byPackage) { notice('Para calcular pela embalagem, informe o preço e a quantidade contida.', true); return; }
+      const cost = byPackage ? null : parseUnit(read('cost'));
+      if (!byPackage && cost == null) { notice('Informe o custo direto ou o preço e a quantidade da embalagem.', true); return; }
+      let changed;
+      try {
+        changed = L()?.applySupplyEdit([...drafts.values()], {
+          name: entry.name, unit: entry.unit,
+          newName: read('name').trim(), newUnit: read('unit').trim(),
+          unitCostCents: cost,
+          packagePriceCents: byPackage ? packagePrice : null,
+          packageQuantity: byPackage ? packageQuantity : null,
+          packageUnit: read('packageUnit').trim(),
+        }) || [];
+      } catch (error) { notice(error.message, true); return; }
+      if (!changed.length) { notice('Insumo não encontrado nos procedimentos.', true); return; }
+      const finalCost = changed[0].insumos.find(row => row.name === read('name').trim())?.unitCostCents;
+      await saveSupplyChanges(changed, `Insumo "${read('name').trim()}" salvo: ${money(finalCost)} por ${read('unit').trim() || 'unidade'}, em ${changed.length} ${changed.length === 1 ? 'procedimento' : 'procedimentos'}. Preços sugeridos recalculados.`);
       return;
     }
     if (event.target.closest('[data-supply-panel-add]')) {
       const read = name => section.querySelector(`[data-supply-new="${name}"]`)?.value ?? '';
-      const name = read('name').trim(), unit = read('unit').trim() || 'un.', cost = parseUnit(read('cost'));
+      const name = read('name').trim(), unit = read('unit').trim() || 'un.';
+      const packagePrice = parseMoney(read('packagePrice'));
+      const packageQuantity = Number(String(read('packageQuantity')).replace(',', '.'));
+      const byPackage = packagePrice != null && packageQuantity > 0;
+      if ((read('packagePrice').trim() || read('packageQuantity').trim()) && !byPackage) { notice('Para calcular pela embalagem, informe o preço e a quantidade contida.', true); return; }
+      const cost = byPackage ? L().supplyUnitCostFromPackage(packagePrice, packageQuantity) : parseUnit(read('cost'));
       const quantity = Number(read('quantity')), procedureId = read('procedure');
       const draft = drafts.get(procedureId);
-      if (!name || cost == null || !(quantity > 0) || !draft) { notice('Preencha nome, custo, quantidade e o procedimento do insumo novo.', true); return; }
-      draft.insumos = [...(draft.insumos || []), { id: 'insumo-' + Date.now(), name, quantity, unit, unitCostCents: cost }];
-      await saveItem(draft.id, { noticeText: `Insumo "${name}" adicionado a "${clubPlanDisplayName(draft.name)}". Preço sugerido recalculado.` });
+      if (!name || cost == null || !(quantity > 0) || !draft) { notice('Preencha nome, custo (direto ou pela embalagem), quantidade e o procedimento do insumo novo.', true); return; }
+      draft.insumos = [...(draft.insumos || []), { id: 'insumo-' + Date.now(), name, quantity, unit, unitCostCents: cost,
+        ...(byPackage ? { packagePriceCents: packagePrice, packageQuantity, packageUnit: read('packageUnit').trim() } : {}) }];
+      await saveItem(draft.id, { noticeText: `Insumo "${name}" adicionado a "${clubPlanDisplayName(draft.name)}" a ${money(cost)} por ${unit}. Preço sugerido recalculado.` });
       return;
     }
     const filter = event.target.closest('[data-pricing-filter]');
