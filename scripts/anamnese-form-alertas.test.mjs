@@ -108,3 +108,54 @@ test('modelo geral padrão traz as perguntas de abelha e data da vacina',async t
  assert.ok(ids.includes('vacina-data'));
  assert.equal(geral.questions.find(question=>question.id==='vacina-data').dependsOn.questionId,'vacina');
 });
+
+test('pergunta condicional obrigatória escondida não trava o salvar',async t=>{
+ // Bug 14/12/2026: "Não tá salvando a anamnese" com 5 de 5 respondidas.
+ // Campo escondido com required bloqueava o envio no navegador sem
+ // nenhum aviso; agora ele nasce desabilitado e a validação ignora.
+ const conditional={...template,questions:[...template.questions,
+  {id:'alergia-qual',text:'Qual alergia?',type:'open',required:true,dependsOn:{questionId:'antecedentes-alergicos',value:'Sim'}}]};
+ const dom=new JSDOM('<!doctype html><body><div id="editor"></div></body>',{runScripts:'outside-only'}),w=dom.window;
+ w.structuredClone=structuredClone;w.confirm=()=>true;t.after(()=>w.close());
+ w.eval(lib);w.eval(ui);
+ const editor=w.document.querySelector('#editor'),writes=[],toasts=[];
+ const docs=w.GeanePatientDocumentsUI.install({
+  esc,field,input:(name,value='',type='text',extra='')=>`<input name="${name}" type="${type}" value="${esc(value)}" ${extra}>`,
+  textarea:(name,value='',rows=3)=>`<textarea name="${name}" rows="${rows}">${esc(value)}</textarea>`,
+  options:(rows,selected)=>rows.map(([value,label])=>`<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(label)}</option>`).join(''),
+  button:(label,attr,primary)=>`<button type="button" class="btn ${primary?'primary':'secondary'}" ${attr}>${label}</button>`,
+  section:(title,actions,body)=>`<section><h3>${title}</h3>${actions||''}${body||''}</section>`,
+  status:(kind,label)=>`<span>${label}</span>`,cardDetails:(label,body)=>body?`<details><summary>${label}</summary>${body}</details>`:'',
+  empty:text=>`<p>${text}</p>`,money:value=>String(value),fmt:value=>value,today:()=>'2026-12-14',
+  canWrite:()=>true,person:()=>({id:'paciente-ficticia',name:'Maria Fictícia',phone:''}),identityData:()=>({}),
+  entries:()=>[],contractControls:()=>[],financeInstallments:()=>[],
+  api:async action=>action==='document-templates'?{templates:[conditional]}:{},
+  modal:(title,html)=>{editor.innerHTML=html;return true;},
+  submit:(form,action,body)=>writes.push({action,body}),
+  saved:async()=>({result:{id:'x',version:1}}),toast:message=>toasts.push(message),setTab:()=>{},
+  request:(row,kind,data)=>({personId:'paciente-ficticia',id:row?.id,version:row?.version||0,kind,data}),
+  editor:{close:()=>{editor.innerHTML='';}},
+ });
+ await docs.openAnamnesisUpdate('');
+ const form=w.document.querySelector('#doc-anamnesis-form');
+ const mark=(name,value)=>{const input=form.querySelector(`input[name="${name}"][value="${value}"]`);input.checked=true;input.dispatchEvent(new w.Event('change',{bubbles:true}));};
+ form.elements['q-queixa-principal'].value='Olhar cansado';
+ mark('q-antecedentes-alergicos','Não'); // esconde a condicional obrigatória
+ const hidden=form.querySelector('[data-doc-question="alergia-qual"]');
+ assert.equal(hidden.style.display,'none');
+ assert.equal(hidden.querySelector('textarea').disabled,true);
+ assert.equal(form.checkValidity(),true);
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();
+ assert.equal(writes.length,1);
+ // E obrigatória visível sem resposta avisa, sem salvar.
+ form.elements['q-queixa-principal'].value='';
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();
+ assert.equal(writes.length,1);
+ assert.match(toasts.at(-1),/pergunta obrigatória: Queixa principal/);
+ // Validação compartilhada: escondida não exige, visível vazia exige.
+ const D=w.GeaneDocumentsLib;
+ assert.ok(D.validateAnamnesisResponses(conditional,[
+  {questionId:'queixa-principal',answer:'x'},{questionId:'antecedentes-alergicos',answer:'Não'}]));
+ assert.throws(()=>D.validateAnamnesisResponses(conditional,[
+  {questionId:'queixa-principal',answer:'x'},{questionId:'antecedentes-alergicos',answer:'Sim'}]),/Qual alergia/);
+});

@@ -83,7 +83,9 @@ async function start(){
     const wrapper=form.querySelector('[data-question="'+question.id+'"]');
     if(!wrapper||!question.dependsOn)continue;
     const source=anamnesisDoc.questions.find(row=>row.id===question.dependsOn.questionId);
-    wrapper.style.display=source&&questionValue(form,source)===question.dependsOn.value?'':'none';
+    const shown=source&&questionValue(form,source)===question.dependsOn.value;
+    wrapper.style.display=shown?'':'none';
+    wrapper.querySelectorAll('input,select,textarea').forEach(control=>{control.disabled=!shown;});
    }
    const visible=anamnesisDoc.questions.filter(question=>question.required&&form.querySelector('[data-question="'+question.id+'"]')?.style.display!=='none');
    const answered=visible.filter(question=>{const value=questionValue(form,question);return Array.isArray(value)?value.length>0:String(value).trim()!=='';}).length;

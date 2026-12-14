@@ -512,12 +512,17 @@ function validateAnamnesisResponses(template,responses){
   normalized.push({questionId:question.id,question:question.text,type:question.type,answer:value??''});
  }
  for(const question of template.questions||[]){
-  if(question.required&&!answered.has(question.id))fail(`Responda a pergunta obrigatória: ${question.text}`);
+  if(!question.required)continue;
+  // Pergunta condicional escondida não é obrigatória: ela nem é
+  // enviada, e exigir a resposta travava o salvamento.
   if(question.dependsOn){
    const parent=responses.find(response=>response.questionId===question.dependsOn.questionId);
    const shown=parent&&String(parent.answer)===String(question.dependsOn.value);
-   if(shown&&question.required&&!answered.has(question.id))fail(`Responda a pergunta obrigatória: ${question.text}`);
+   if(!shown)continue;
   }
+  const response=normalized.find(row=>row.questionId===question.id);
+  const value=response?.answer;
+  if(!response||(Array.isArray(value)?!value.length:String(value??'').trim()===''))fail(`Responda a pergunta obrigatória: ${question.text}`);
  }
  return normalized;
 }
