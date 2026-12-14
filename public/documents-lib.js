@@ -521,22 +521,82 @@ function validateAnamnesisResponses(template,responses){
  }
  return normalized;
 }
-// Alertas clínicos pontuais da Geane (14/12/2026): só aviso na ficha,
-// nunca bloqueio de atendimento.
-// 1) Alergia a picada de abelha → não aplicar hialuronidase.
-// 2) Vacina recente → o botox pode não pegar bem.
-function clinicalAlertsFromResponses(responses=[]){
- const clinical=[];
+// Alertas clínicos por contraindicação (Geane, 14/12/2026 — lista
+// completa aprovada por ela, pesquisa em
+// alertas-clinicos-contraindicacoes-2026-12-14.md): só aviso na ficha,
+// nunca bloqueio de atendimento. severity 'contra' (⛔) é
+// contraindicação para o procedimento indicado; 'warn' (⚠) é cautela.
+function clinicalAlertsFromResponses(responses=[],today){
+ const clinical=[],seen=new Set();
+ const push=(kind,severity,label)=>{if(seen.has(kind))return;seen.add(kind);clinical.push({kind,severity,label});};
  const byId=id=>(responses||[]).find(response=>response.questionId===id);
  const yes=value=>/^sim$/i.test(String(value??'').trim());
- const bee=byId('alergia-abelha');
- const beeMentioned=(responses||[]).some(response=>/abelha/i.test(String(response.question||''))&&yes(response.answer)||/alerg/i.test(String(response.question||''))&&/abelha/i.test(String(response.answer??'')));
- if(yes(bee?.answer)||beeMentioned)clinical.push({kind:'bee-allergy',label:'Alergia a picada de abelha — não aplicar hialuronidase'});
- const vaccine=byId('vacina'),vaccineDate=String(byId('vacina-data')?.answer??'').trim();
- if(yes(vaccine?.answer)||vaccineDate){
-  const when=/^\d{4}-\d{2}-\d{2}$/.test(vaccineDate)?' em '+vaccineDate.split('-').reverse().join('/'):'';
-  clinical.push({kind:'recent-vaccine',label:'Vacina recente'+when+' — o botox pode não pegar bem'});
+ const answer=id=>byId(id)?.answer;
+ const textOf=id=>String(answer(id)??'').trim();
+ const multi=Array.isArray(answer('condicoes-saude'))?answer('condicoes-saude'):[];
+ const has=option=>multi.includes(option);
+ const allText=(responses||[]).map(response=>String(response.answer??'')).join(' ; ').toLowerCase();
+ const meds=(textOf('medicamentos-em-uso')+' ; '+allText).toLowerCase();
+ const fmtDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?value.split('-').reverse().join('/'):'';
+ const now=today&&/^\d{4}-\d{2}-\d{2}$/.test(today)?today:new Date().toISOString().slice(0,10);
+ const daysSince=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?Math.round((Date.parse(now)-Date.parse(value))/86400000):null;
+ // Abelha/vespa → hialuronidase (já existia; reação forte reforça).
+ const beeMentioned=(responses||[]).some(response=>/abelha|vespa/i.test(String(response.question||''))&&yes(response.answer)||/alerg/i.test(String(response.question||''))&&/abelha|vespa/i.test(String(response.answer??'')));
+ if(yes(answer('alergia-abelha'))||beeMentioned)push('bee-allergy','warn','Alergia a picada de abelha/vespa — NÃO aplicar hialuronidase sem avaliação/teste');
+ // Vacina recente (já existia) + risco em preenchimento.
+ const vaccineDate=textOf('vacina-data');
+ if(yes(answer('vacina'))||vaccineDate){
+  const when=fmtDay(vaccineDate)?' em '+fmtDay(vaccineDate):'';
+  push('recent-vaccine','warn','Vacina recente'+when+' — o botox pode não pegar bem; preenchimento: risco de reação inflamatória tardia');
  }
+ // Gestação / amamentação / plano de engravidar (+ finasterida).
+ const pregnant=yes(answer('gestante'))||has('Gravidez');
+ const breastfeeding=yes(answer('amamentando'))||has('Amamentando');
+ const planning=yes(answer('planeja-engravidar'));
+ const finasteride=yes(answer('finasterida'))||/finasterida|dutasterida/.test(meds);
+ if(pregnant)push('pregnancy','warn','Gestante — adiar procedimentos eletivos (injetáveis, peeling, microagulhamento, PEIM, capilar com ativos)');
+ if(breastfeeding)push('breastfeeding','warn','Amamentando — adiar injetáveis e capilar com ativos');
+ if(finasteride&&(pregnant||planning))push('finasteride-pregnancy','contra','Finasterida/dutasterida — proibido na gestação e para quem planeja engravidar');
+ else if(planning)push('planning-pregnancy','warn','Planeja engravidar — atenção a ativos capilares (finasterida/dutasterida)');
+ // Toxina: neuromuscular (⛔) e aminoglicosídeo/relaxante.
+ if(yes(answer('doenca-neuromuscular'))||/miastenia|lambert|esclerose lateral|\bela\b/.test(allText))push('neuromuscular','contra','Doença neuromuscular — toxina botulínica contraindicada');
+ if(yes(answer('aminoglicosideo'))||/gentamicina|amicacina|tobramicina|estreptomicina|neomicina|relaxante muscular/.test(meds))push('aminoglycoside','warn','Aminoglicosídeo/relaxante muscular em uso — potencializa a toxina');
+ // Alergias: anestésico e componente do produto.
+ if(yes(answer('alergia-anestesico'))||has('Alergia a anestésico')||/lidoca[ií]na|anest[eé]sico/.test(textOf('alergias-medicamentos').toLowerCase()))push('anesthetic-allergy','warn','Alergia a anestésico — conferir a composição do produto antes de aplicar');
+ if(textOf('alergia-componente'))push('component-allergy','contra','Alergia a componente de produto estético ('+textOf('alergia-componente')+') — não aplicar o produto relacionado');
+ // Infecção ativa / herpes.
+ if(yes(answer('infeccao-area'))||yes(answer('herpes-crise-hoje')))push('active-infection','warn','Infecção/inflamação ativa na área — adiar injetáveis, microagulhamento, peeling e capilar até resolver');
+ if(yes(answer('herpes-crises'))||has('Herpes'))push('herpes-history','warn','Herpes labial recorrente — considerar profilaxia antiviral antes de lábio, microagulhamento ou peeling perioral');
+ // Autoimune em atividade / imunossupressão / câncer em tratamento.
+ if(yes(answer('autoimune-atividade'))||has('Doença autoimune'))push('autoimmune','warn','Doença autoimune — adiar/avaliar com médico antes de bioestimulador, preenchimento, skinbooster, microagulhamento ou capilar');
+ if(yes(answer('cancer-tratamento')))push('immunosuppression','warn','Imunossupressão/quimio/câncer em tratamento — avaliar antes de injetável, microagulhamento ou peeling');
+ // Anticoagulante / coagulação.
+ const anticoagulantName=textOf('anticoagulante-qual');
+ if(yes(answer('anticoagulante'))||has('Uso de anticoagulante')||/marevan|varfarina|xarelto|rivaroxabana|eliquis|apixabana|pradaxa|dabigatrana|clopidogrel|aas|aspirina/.test(meds))push('anticoagulant','warn','Anticoagulante/antiagregante em uso'+(anticoagulantName?' ('+anticoagulantName+')':'')+' — risco de hematoma; nunca suspender por conta');
+ if(yes(answer('coagulacao')))push('coagulopathy','warn','Distúrbio de coagulação — avaliar antes de injetáveis, microagulhamento ou PEIM');
+ // PMMA/silicone prévio (⛔ sobrepor).
+ if(yes(answer('pmma-silicone')))push('permanent-filler','contra','Preenchedor permanente prévio'+(textOf('pmma-onde')?' em '+textOf('pmma-onde'):'')+' — não sobrepor preenchimento/bioestimulador na mesma área');
+ // Dentário invasivo recente (<2 semanas).
+ const dentalDays=daysSince(textOf('dentario-data'));
+ if(yes(answer('dentario-recente'))&&(dentalDays===null||dentalDays<14))push('recent-dental','warn','Procedimento dentário invasivo recente'+(fmtDay(textOf('dentario-data'))?' em '+fmtDay(textOf('dentario-data')):'')+' — aguardar 2 semanas para preenchimento/bioestimulador (risco de nódulo tardio)');
+ // Queloide.
+ if(yes(answer('queloides')))push('keloid','warn','Tendência a queloide/cicatriz hipertrófica — cautela com bioestimulador, microagulhamento, peeling e capilar');
+ // Roacutan em uso ou término <6 meses.
+ const roacutanDays=daysSince(textOf('roacutan-parou'));
+ if(yes(answer('roacutan'))||has('Uso de Roacutan (isotretinoína)')){
+  if(roacutanDays===null||roacutanDays<180)push('isotretinoin','warn','Roacutan em uso ou término há menos de 6 meses'+(fmtDay(textOf('roacutan-parou'))?' (parou em '+fmtDay(textOf('roacutan-parou'))+')':'')+' — aguardar 6 meses para microagulhamento/peeling');
+ }
+ // Diabetes descompensado.
+ if(yes(answer('diabetes-descompensado')))push('diabetes','warn','Diabetes descompensado — avaliar cicatrização e PEIM (glicose)');
+ // PEIM: trombose (⛔) e varizes.
+ if(yes(answer('trombose')))push('thrombosis','contra','Histórico de trombose/embolia/trombofilia — PEIM só com liberação vascular');
+ if(yes(answer('varizes')))push('varicose','warn','Varizes calibrosas/insuficiência venosa — avaliação vascular antes do PEIM');
+ // Lipo de papada: disfagia/tireoide.
+ if(yes(answer('disfagia-tireoide')))push('dysphagia-thyroid','warn','Disfagia ou problema de tireoide — cautela na lipo enzimática de papada');
+ // Cirurgia programada <6 meses.
+ if(yes(answer('cirurgia-programada')))push('planned-surgery','warn','Cirurgia plástica facial programada em menos de 6 meses — evitar bioestimulador antes');
+ // Pele bronzeada / melasma ativo.
+ if(yes(answer('pele-bronzeada')))push('sunburn-melasma','warn','Pele bronzeada/queimadura recente ou melasma ativo — risco de mancha; adiar peeling/microagulhamento');
  return clinical;
 }
 function anamnesisAlertsFromResponses(responses=[]){
@@ -1012,7 +1072,7 @@ ${primeirosDias}${extra?'\n\n'+extra:''}
 ${DOC_CUIDADOS_RODAPE}`;
 const DEFAULT_DOCUMENT_TEMPLATES=[
  // ── Anamneses e avaliações ──────────────────────────────────────────
- {id:'tpl-anamnesis-geral',version:3,name:'Ficha de anamnese (geral)',category:'anamnesis',description:'Avaliação inicial da paciente, para qualquer procedimento. Preenchida pela paciente e conferida na avaliação.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Ficha de anamnese — {{name}}
+ {id:'tpl-anamnesis-geral',version:4,name:'Ficha de anamnese (geral)',category:'anamnesis',description:'Avaliação inicial da paciente, para qualquer procedimento. Preenchida pela paciente e conferida na avaliação.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Ficha de anamnese — {{name}}
 
 Preencha todas as informações abaixo com atenção. Suas respostas são fundamentais para garantir a segurança e a eficácia do tratamento. Os dados pessoais (nome, data de nascimento, CPF, contato e endereço) são os do cadastro da paciente no sistema da clínica.
 
@@ -1054,6 +1114,36 @@ Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
   {id:'protetor-solar',text:'Usa protetor solar diariamente?',type:'yes-no',required:false},
   {id:'vacina',text:'Tomou vacina recentemente?',type:'yes-no',required:false},
   {id:'vacina-data',text:'Data da vacina',type:'date',required:false,dependsOn:{questionId:'vacina',value:'Sim'}},
+  {id:'alergia-abelha-reacao',text:'A reação à picada de abelha/vespa foi forte (falta de ar, inchaço, hospital)?',type:'yes-no',required:false,dependsOn:{questionId:'alergia-abelha',value:'Sim'}},
+  {id:'alergia-anestesico',text:'Tem alergia a anestésico (lidocaína)?',type:'yes-no',required:false},
+  {id:'alergia-componente',text:'Alergia a algum produto estético já aplicado — qual?',type:'open',required:false},
+  {id:'doenca-neuromuscular',text:'Tem doença neuromuscular (miastenia, ELA, Lambert-Eaton)?',type:'yes-no',required:false},
+  {id:'aminoglicosideo',text:'Usa antibiótico aminoglicosídeo ou relaxante muscular?',type:'yes-no',required:false},
+  {id:'anticoagulante',text:'Usa anticoagulante ou antiagregante (AAS, Marevan, Xarelto, Eliquis)?',type:'yes-no',required:false},
+  {id:'anticoagulante-qual',text:'Qual anticoagulante/antiagregante usa?',type:'open',required:false,dependsOn:{questionId:'anticoagulante',value:'Sim'}},
+  {id:'coagulacao',text:'Tem distúrbio de coagulação?',type:'yes-no',required:false},
+  {id:'roacutan',text:'Usa ou usou Roacutan (isotretinoína)?',type:'yes-no',required:false},
+  {id:'roacutan-parou',text:'Quando parou o Roacutan? (deixe vazio se ainda usa)',type:'date',required:false,dependsOn:{questionId:'roacutan',value:'Sim'}},
+  {id:'pmma-silicone',text:'Já aplicou PMMA, silicone ou produto permanente?',type:'yes-no',required:false},
+  {id:'pmma-onde',text:'Onde aplicou o produto permanente?',type:'open',required:false,dependsOn:{questionId:'pmma-silicone',value:'Sim'}},
+  {id:'herpes-crises',text:'Tem crises de herpes labial?',type:'yes-no',required:false},
+  {id:'herpes-crise-hoje',text:'Está em crise de herpes hoje?',type:'yes-no',required:false,dependsOn:{questionId:'herpes-crises',value:'Sim'}},
+  {id:'infeccao-area',text:'Tem infecção ou inflamação ativa na área (acne inflamada, ferida, foliculite)?',type:'yes-no',required:false},
+  {id:'dentario-recente',text:'Fez procedimento dentário invasivo nas últimas 2 semanas ou tem infecção dentária?',type:'yes-no',required:false},
+  {id:'dentario-data',text:'Data do procedimento dentário',type:'date',required:false,dependsOn:{questionId:'dentario-recente',value:'Sim'}},
+  {id:'trombose',text:'Já teve trombose, embolia ou trombofilia?',type:'yes-no',required:false},
+  {id:'varizes',text:'Tem varizes calibrosas sem avaliação vascular?',type:'yes-no',required:false},
+  {id:'disfagia-tireoide',text:'Tem dificuldade para engolir ou problema de tireoide?',type:'yes-no',required:false},
+  {id:'cancer-tratamento',text:'Está em tratamento de câncer, quimioterapia ou usa imunossupressor?',type:'yes-no',required:false},
+  {id:'autoimune-atividade',text:'Tem doença autoimune em atividade?',type:'yes-no',required:false},
+  {id:'cirurgia-programada',text:'Tem cirurgia plástica facial programada nos próximos 6 meses?',type:'yes-no',required:false},
+  {id:'gestante',text:'Está gestante?',type:'yes-no',required:false},
+  {id:'amamentando',text:'Está amamentando?',type:'yes-no',required:false},
+  {id:'planeja-engravidar',text:'Planeja engravidar?',type:'yes-no',required:false},
+  {id:'finasterida',text:'Usa finasterida, dutasterida ou minoxidil (capilar)?',type:'yes-no',required:false},
+  {id:'pele-bronzeada',text:'Pele bronzeada, queimadura solar recente ou melasma ativo?',type:'yes-no',required:false},
+  {id:'diabetes-descompensado',text:'Diabetes descompensado?',type:'yes-no',required:false},
+  {id:'vacina-qual',text:'Qual vacina tomou?',type:'open',required:false,dependsOn:{questionId:'vacina',value:'Sim'}},
   {id:'observacoes',text:'Observações',type:'open',required:false},
  ],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
  {id:'tpl-anamnesis-capilar',version:2,name:'Ficha de tricologia (capilar)',category:'anamnesis',description:'Avaliação capilar: história da queda, hábitos, exame físico, tricoscopia e conclusão.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Ficha de tricologia — {{name}}

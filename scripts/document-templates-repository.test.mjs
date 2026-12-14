@@ -45,7 +45,7 @@ test('read devolve os 28 modelos padrão harmonizados, com as 4 anamneses/avalia
  const templates=await readDocumentTemplates(db);
  assert.equal(templates.length,28);
  assert.deepEqual(templates.filter(row=>row.category==='anamnesis').map(row=>row.name),['Avaliação corporal','Avaliação da pele','Ficha de anamnese (geral)','Ficha de tricologia (capilar)']);
- assert.equal(templates.find(row=>row.id==='tpl-anamnesis-geral').questions.length,33);
+ assert.equal(templates.find(row=>row.id==='tpl-anamnesis-geral').questions.length,63);
  assert.equal(templates.find(row=>row.id==='tpl-anamnesis-capilar').questions.length,38);
  assert.equal(templates.find(row=>row.id==='tpl-anamnesis-corporal').questions.length,30);
  assert.ok(templates.every(row=>row.standard));
@@ -65,7 +65,8 @@ test('read devolve os 28 modelos padrão harmonizados, com as 4 anamneses/avalia
  const botoxReturn='O retorno do botox deve ser realizado entre 15 e 30 dias após a aplicação; após 30 dias, o retorno não será realizado.';
  for(const id of ['tpl-consent-botox','tpl-post-guidance-botox','tpl-contract'])assert.ok(templates.find(row=>row.id===id).body.includes(botoxReturn),id);
  const geral=templates.find(row=>row.id==='tpl-anamnesis-geral');
- assert.ok(!geral.questions.some(q=>['gestante','amamentando'].includes(q.id)));
+ // Geane aprovou separar gestante de amamentando (14/12/2026).
+ assert.ok(geral.questions.some(q=>q.id==='gestante')&&geral.questions.some(q=>q.id==='amamentando'));
  assert.ok(geral.questions.find(q=>q.id==='condicoes-saude').options.includes('Gravidez'));
  assert.ok(geral.questions.find(q=>q.id==='condicoes-saude').options.includes('Amamentando'));
  assert.deepEqual(templates.find(row=>row.id==='tpl-anamnesis-pele').questions.find(q=>q.id==='fototipo').options,['1','2','3','4','5','6']);
@@ -107,7 +108,7 @@ test('editar um modelo padrão cria uma versão nova e a leitura passa a usar a 
  assert.equal(templates.length,28);
  const row=templates.find(item=>item.id==='tpl-anamnesis-geral');
  assert.equal(row.version,1);
- assert.equal(row.questions.length,34);
+ assert.equal(row.questions.length,base.questions.length+1);
  assert.equal(row.standard,true);
 });
 

@@ -79,8 +79,9 @@ test('anamnese em cartões com bolinhas, progresso e alertas clínicos salvos',a
  assert.deepEqual([...answer('condicoes-saude')],['Herpes','Asma']);
  assert.equal(answer('vacina-data'),'2026-12-10');
  assert.deepEqual([...body.data.alerts.clinical].map(alert=>alert.label),[
-  'Alergia a picada de abelha — não aplicar hialuronidase',
-  'Vacina recente em 10/12/2026 — o botox pode não pegar bem',
+  'Alergia a picada de abelha/vespa — NÃO aplicar hialuronidase sem avaliação/teste',
+  'Vacina recente em 10/12/2026 — o botox pode não pegar bem; preenchimento: risco de reação inflamatória tardia',
+  'Herpes labial recorrente — considerar profilaxia antiviral antes de lábio, microagulhamento ou peeling perioral',
  ]);
 });
 
@@ -92,7 +93,7 @@ test('alertas derivados também de respostas antigas, sem bloquear',async t=>{
  ])].map(alert=>alert.kind),['bee-allergy']);
  assert.deepEqual([...D.clinicalAlertsFromResponses([
   {questionId:'vacina',question:'Tomou vacina recentemente?',answer:'Sim'},
- ])].map(alert=>alert.label),['Vacina recente — o botox pode não pegar bem']);
+ ])].map(alert=>alert.label),['Vacina recente — o botox pode não pegar bem; preenchimento: risco de reação inflamatória tardia']);
  assert.deepEqual([...D.clinicalAlertsFromResponses([
   {questionId:'alergia-abelha',question:'Tem alergia a picada de abelha?',answer:'Não'},
   {questionId:'vacina',question:'Tomou vacina recentemente?',answer:'Não'},

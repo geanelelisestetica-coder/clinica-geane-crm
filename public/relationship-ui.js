@@ -799,7 +799,16 @@ globalThis.GeaneRelationshipUI={install(B){
   // Anamnese estruturada da aba Documentos: as respostas alimentam os
   // mesmos alertas; a fusão evita duplicar itens já nas observações.
   const structured=chart?.anamnesisAlerts?.()||{},merge=(a,b)=>[...new Set([...(a||[]),...(b||[])])];
-  return {updatedOn:structured.updatedOn||out.updatedOn,allergies:merge(out.allergies,structured.allergies),medications:merge(out.medications,structured.medications),incidents:merge(out.incidents,structured.incidents),conditions:merge(out.conditions,structured.conditions),clinical:structured.clinical||[]};
+  // Alertas temporários da sessão ("algo mudou?"): linhas
+  // "Alerta temporário até DD/MM/AAAA: texto" valem até a data.
+  const temporary=[];
+  for(const match of notes.matchAll(/Alerta temporário até (\d{2})\/(\d{2})\/(\d{4}): ([^\n]+)/g)){
+   const until=match[3]+'-'+match[2]+'-'+match[1];
+   if(until>=today())temporary.push({kind:'temporary-'+until+'-'+match[4].slice(0,24),severity:'warn',label:match[4].trim()+' (alerta temporário até '+match[1]+'/'+match[2]+'/'+match[3]+')'});
+  }
+  const clinical=[...(structured.clinical||[])];
+  for(const alert of temporary)if(!clinical.some(row=>row.label===alert.label))clinical.push(alert);
+  return {updatedOn:structured.updatedOn||out.updatedOn,allergies:merge(out.allergies,structured.allergies),medications:merge(out.medications,structured.medications),incidents:merge(out.incidents,structured.incidents),conditions:merge(out.conditions,structured.conditions),clinical};
  }
  function overviewData(){
   const data=chart?.overviewData?.()||{},overview=data.patientOverview||{},club=data.botoxClub||null;
@@ -900,10 +909,10 @@ globalThis.GeaneRelationshipUI={install(B){
   <div class="ficha-overview-top">
    <section class="ficha-card ficha-clinical"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('file')}</span><h3>Resumo clínico</h3></header><p>${esc(clinicalText)}</p></section>
    <section class="ficha-card ficha-alerts"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('warning')}</span><h3>Alertas da anamnese</h3><span class="ficha-seal">${B.icon('file')}Informações filtradas da anamnese</span></header>
-    ${(alerts.clinical||[]).map(alert=>`<p class="doc-clinical-alert" role="alert">⚠ ${esc(alert.label)}</p>`).join('')}
+    ${(alerts.clinical||[]).map(alert=>`<p class="doc-clinical-alert${alert.severity==='contra'?' doc-clinical-alert-contra':''}" role="alert">${alert.severity==='contra'?'⛔':'⚠'} ${esc(alert.label)}</p>`).join('')}
     <div class="ficha-alert-grid">${alertColumn('Alergias',alerts.allergies,'warning','Nenhuma alergia registrada')+alertColumn('Medicamentos em uso',alerts.medications,'leaf','Nenhum medicamento registrado')+alertColumn('Intercorrências',alerts.incidents,'clock','Nenhuma intercorrência')+alertColumn('Condições de atenção',alerts.conditions,'shield','Nenhuma condição registrada')}</div>
     <p class="ficha-alert-source">Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''}</p>
-    <p class="ficha-alert-note">As condições abaixo pedem atenção profissional. Nenhuma delas é, por si só, uma contraindicação absoluta.</p>
+    <p class="ficha-alert-note">Alertas ⛔ são contraindicações para o procedimento indicado; ⚠ pede cautela. Nada bloqueia o atendimento automaticamente — a decisão clínica é da profissional.</p>
    </section>
   </div>
   <div class="ficha-minis">${miniCards.map(card=>`<article class="ficha-mini"><span class="ficha-mini-icon" aria-hidden="true">${B.icon(card.icon)}</span><div><span>${esc(card.label)}</span><strong>${esc(card.value)}</strong><small>${esc(card.sub)}</small></div><button type="button" class="rel-link" data-rel-detail-tab="${card.tab}">${esc(card.link)}</button></article>`).join('')}</div>
@@ -1170,9 +1179,9 @@ globalThis.GeaneRelationshipUI={install(B){
    </section>
    <div class="ficha-pront-duo">
    <section class="ficha-card ficha-pront-alerts"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('warning')}</span><h3>Alertas clínicos</h3><span class="ficha-seal">${B.icon('file')}Informações filtradas da anamnese</span></header>
-    ${(alerts.clinical||[]).map(alert=>`<p class="doc-clinical-alert" role="alert">⚠ ${esc(alert.label)}</p>`).join('')}
+    ${(alerts.clinical||[]).map(alert=>`<p class="doc-clinical-alert${alert.severity==='contra'?' doc-clinical-alert-contra':''}" role="alert">${alert.severity==='contra'?'⛔':'⚠'} ${esc(alert.label)}</p>`).join('')}
     <p>${alertSummary?esc(alertSummary):'Nenhum alerta registrado na anamnese.'}</p>
-    <p class="ficha-alert-source">Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''} · Nenhuma condição é, por si só, uma contraindicação absoluta.</p>
+    <p class="ficha-alert-source">Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''} · ⛔ contraindicação do procedimento indicado; ⚠ cautela. Nada bloqueia o atendimento automaticamente.</p>
     <button type="button" class="rel-link" data-rel-detail-tab="documentos">Ver anamnese em Documentos</button>
    </section>
    ${(()=>{const cycle=preAttendanceCycle();const anamnesis=cycle?.anamnesis;const consents=cycle?.consents||[];const needsTerm=consents.some(row=>row.needsTerm);const anamnesisNeeds=anamnesis&&['missing','unsigned','expired','expiring'].includes(anamnesis.state);const confirmedToday=last&&last.on===today();
@@ -1403,6 +1412,12 @@ globalThis.GeaneRelationshipUI={install(B){
    ${field('Alergia nova',`<textarea name="allergies" rows="2" maxlength="2000">${esc(join(alerts.allergies))}</textarea>`)}
    ${field('Procedimento em outro lugar / intercorrência',`<textarea name="incidents" rows="2" maxlength="2000">${esc(join(alerts.incidents))}</textarea>`)}
    ${field('Outras alterações',`<textarea name="other" rows="2" maxlength="2000" placeholder="Ex.: novo suplemento, cirurgia recente, outro procedimento."></textarea>`)}
+   <fieldset class="rel-field"><span>Alertas temporários desta sessão</span>
+    <label><input type="checkbox" name="temp-infeccao"> Infecção/ferida na área hoje — adiar injetáveis/micro/peeling</label>
+    <label><input type="checkbox" name="temp-vacina"> Vacina recente — botox pode durar menos; preenchimento: reação tardia</label>
+    <label><input type="checkbox" name="temp-dentario"> Dentário invasivo recente — aguardar 2 semanas p/ preenchimento</label>
+    <label><input type="checkbox" name="temp-medicamento"> Medicamento novo — conferir interação antes do procedimento</label>
+   </fieldset>
    <div class="rel-form-actions"><button class="btn primary">Salvar e atualizar anamnese</button></div></form>`)===false)return;
   const form=$('prontuario-pre-form');
   form.onsubmit=async event=>{
@@ -1410,7 +1425,9 @@ globalThis.GeaneRelationshipUI={install(B){
    if(saving)return;
    const f=new FormData(form),get=name=>String(f.get(name)||'').trim();
    const on=today(),time=nowTime();
-   const block=[`Atualização pré-atendimento em ${fmt(on)} às ${time}: algo mudou. Relatado por ${detail.patient.name}; registrado pela equipe.`,'Alergias: '+get('allergies'),'Medicamentos em uso: '+get('medications'),'Intercorrências anteriores: '+get('incidents'),'Condições de atenção: '+get('conditions'),get('pregnancy')?'Gravidez/amamentação: '+get('pregnancy'):'',get('other')?'Outras alterações: '+get('other'):''].filter(Boolean).join('\n');
+   const tempUntil=days=>{const date=new Date(on+'T12:00:00');date.setDate(date.getDate()+days);return fmt(date.toISOString().slice(0,10));};
+   const temporary=[f.get('temp-infeccao')?'Alerta temporário até '+tempUntil(14)+': Infecção/ferida na área — adiar injetáveis, microagulhamento e peeling até resolver':'',f.get('temp-vacina')?'Alerta temporário até '+tempUntil(30)+': Vacina recente — o botox pode não pegar bem; preenchimento: risco de reação inflamatória tardia':'',f.get('temp-dentario')?'Alerta temporário até '+tempUntil(14)+': Dentário invasivo recente — aguardar 2 semanas para preenchimento/bioestimulador':'',f.get('temp-medicamento')?'Alerta temporário até '+tempUntil(30)+': Medicamento novo — conferir interação antes do procedimento':''].filter(Boolean);
+   const block=[`Atualização pré-atendimento em ${fmt(on)} às ${time}: algo mudou. Relatado por ${detail.patient.name}; registrado pela equipe.`,'Alergias: '+get('allergies'),'Medicamentos em uso: '+get('medications'),'Intercorrências anteriores: '+get('incidents'),'Condições de atenção: '+get('conditions'),get('pregnancy')?'Gravidez/amamentação: '+get('pregnancy'):'',get('other')?'Outras alterações: '+get('other'):'',...temporary].filter(Boolean).join('\n');
    setWorking(true);$('rel-editor-error').textContent='';
    try{
     await appendToPatientNotes(block);
