@@ -37,7 +37,13 @@ globalThis.GeaneDashboardUI={install(B){
   {id:'aniversario',text:'Feliz aniversário! Que seu novo ano venha com muita saúde — e, se quiser, agendamos um cuidado para celebrar.'},
   {id:'manutencao',text:'Olá! Está na hora de agendar sua manutenção para manter o resultado. Tenho horários nesta e na próxima semana.'},
  ];
- const defaultPrefs=()=>({env:'gestao',theme:'luxury',homeView:'dashboard',hiddenCards:[],cardOrder:['funnel','review','procedures','spenders','origins','management','opportunities','charts','analytics'],favorites:[],drafts:DEFAULT_DRAFTS.map(d=>({...d}))});
+ // Início da contagem das métricas (Geane, 13/12/2026, 23:45): padrão
+ // 14/12/2026, editável na própria tela de Métricas e guardado nas
+ // preferências do painel, como as demais configurações desta tela.
+ // É recorte de exibição: nada do histórico é apagado ou alterado.
+ const DEFAULT_COUNTING_FROM='2026-12-14';
+ const countingFromOf=()=>/^\d{4}-\d{2}-\d{2}$/.test(prefs.metricsCountingFrom||'')?prefs.metricsCountingFrom:DEFAULT_COUNTING_FROM;
+ const defaultPrefs=()=>({env:'gestao',theme:'luxury',homeView:'dashboard',metricsCountingFrom:DEFAULT_COUNTING_FROM,hiddenCards:[],cardOrder:['funnel','review','procedures','spenders','origins','management','opportunities','charts','analytics'],favorites:[],drafts:DEFAULT_DRAFTS.map(d=>({...d}))});
  let prefs=defaultPrefs();
  try{const saved=JSON.parse(localStorage.getItem(prefsKey())||'null');if(saved&&typeof saved==='object')prefs={...defaultPrefs(),...saved,drafts:Array.isArray(saved.drafts)&&saved.drafts.length?saved.drafts:defaultPrefs().drafts};}catch{}
  const savePrefs=()=>{try{localStorage.setItem(prefsKey(),JSON.stringify(prefs));}catch{}};
@@ -157,7 +163,7 @@ globalThis.GeaneDashboardUI={install(B){
    const cardMove=event.target.closest('[data-card-move]');
    if(cardMove){const order=orderedCards(),index=order.indexOf(cardMove.dataset.card),swap=index+Number(cardMove.dataset.cardMove);if(index>=0&&swap>=0&&swap<order.length){[order[index],order[swap]]=[order[swap],order[index]];prefs.cardOrder=order;savePrefs();paintMetrics();}return;}
    const askBtn=event.target.closest('[data-analytics-ask]');
-   if(askBtn){const question=($('analytics-question')?.value||'').trim();if(!question){B.toast?.('Escreva a pergunta sobre os dados.');return;}analyticsLoading=true;paintMetrics();B.api('analytics-ask',{question,from:metricsFilters.from||undefined,to:metricsFilters.to||undefined}).then(value=>{analyticsAnswer=value;}).catch(error=>{analyticsAnswer={ok:false,error:error.message||'Não foi possível perguntar aos dados.'};}).finally(()=>{analyticsLoading=false;if(active&&screen==='metrics')paintMetrics();});return;}
+   if(askBtn){const question=($('analytics-question')?.value||'').trim();if(!question){B.toast?.('Escreva a pergunta sobre os dados.');return;}analyticsLoading=true;paintMetrics();B.api('analytics-ask',{question,from:(metricsFilters.from&&metricsFilters.from>countingFromOf()?metricsFilters.from:countingFromOf()),to:metricsFilters.to||undefined}).then(value=>{analyticsAnswer=value;}).catch(error=>{analyticsAnswer={ok:false,error:error.message||'Não foi possível perguntar aos dados.'};}).finally(()=>{analyticsLoading=false;if(active&&screen==='metrics')paintMetrics();});return;}
    const relAction=event.target.closest('[data-rel-message],[data-rel-answer],[data-rel-sent],[data-rel-edit-task],[data-rel-later],[data-rel-note-task],[data-rel-plan-task],[data-rel-cancel-task],[data-rel-schedule-task],[data-rel-patient]');
    if(relAction){
     if(B.relationshipReady?.()){void B.relationshipAction?.(event);}
@@ -263,6 +269,7 @@ globalThis.GeaneDashboardUI={install(B){
   // ---- Frente C: filtros livres, personalização e rascunhos ----
   if(event.target.id==='metrics-from'||event.target.id==='metrics-to'){metricsFilters.from=$('metrics-from')?.value||'';metricsFilters.to=$('metrics-to')?.value||'';if(metricsFilters.from&&metricsFilters.to&&metricsFilters.from>metricsFilters.to){B.toast?.('A data inicial precisa ser anterior à data final.');return;}metricsPeriod='custom';drill=null;paintMetrics();$(event.target.id)?.focus();return;}
   if(event.target.id==='metrics-procedure'||event.target.id==='metrics-origin'||event.target.id==='metrics-payment'){metricsFilters.procedure=$('metrics-procedure')?.value||'';metricsFilters.origin=$('metrics-origin')?.value||'';metricsFilters.paymentMethod=$('metrics-payment')?.value||'';drill=null;paintMetrics();return;}
+  if(event.target.id==='metrics-counting-from'){const value=event.target.value;if(!/^\d{4}-\d{2}-\d{2}$/.test(value)){B.toast?.('Escolha a data de início da contagem. Para contar tudo, escolha uma data antiga.');paintMetrics();return;}prefs.metricsCountingFrom=value;savePrefs();drill=null;paintMetrics();const saved=$('metrics-counting-saved');if(saved)saved.textContent='Salvo \u2713 '+new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date());globalThis.GeaneSavedIndicator?.show?.('metrics-counting-from',{});$('metrics-counting-from')?.focus();return;}
   if(event.target.id==='prefs-home-view'){prefs.homeView=event.target.value;savePrefs();B.toast?.('Página inicial salva.');return;}
   if(event.target.dataset.cardToggle!==undefined){const id=event.target.dataset.cardToggle;prefs.hiddenCards=event.target.checked?prefs.hiddenCards.filter(c=>c!==id):[...new Set([...prefs.hiddenCards,id])];savePrefs();paintMetrics();return;}
   if(event.target.dataset.draftText){const draft=prefs.drafts.find(d=>d.id===event.target.dataset.draftText);if(draft){draft.text=event.target.value;savePrefs();}return;}
@@ -992,11 +999,14 @@ function paintMetrics(){
   // anterior, sempre com o mês escrito nos títulos.
   const monthBounds=key=>{const [y,m]=key.split('-').map(Number);return {from:key+'-01',to:new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)};};
   const monthsAgoStart=n=>{const [y,m]=current.split('-').map(Number);return new Date(Date.UTC(y,m-n,1)).toISOString().slice(0,10);};
-  const bounds=metricsPeriod==='3m'?{from:monthsAgoStart(3),to:today}
+  const countingFrom=countingFromOf();
+  const rawBounds=metricsPeriod==='3m'?{from:monthsAgoStart(3),to:today}
    :metricsPeriod==='6m'?{from:monthsAgoStart(6),to:today}
    :metricsPeriod==='year'?{from:today.slice(0,4)+'-01-01',to:today}
    :metricsPeriod==='custom'?{from:metricsFilters.from||null,to:metricsFilters.to||null}
    :monthBounds(selected);
+  // Período efetivo nunca começa antes do início da contagem.
+  const bounds={from:!rawBounds.from||rawBounds.from<countingFrom?countingFrom:rawBounds.from,to:rawBounds.to};
   const fullDay=value=>new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'America/Sao_Paulo'}).format(new Date(value+'T12:00:00Z'));
   const periodPhrase=metricsPeriod==='3m'?'nos últimos 3 meses'
    :metricsPeriod==='6m'?'nos últimos 6 meses'
@@ -1004,7 +1014,7 @@ function paintMetrics(){
    :metricsPeriod==='custom'?('de '+(bounds.from?fullDay(bounds.from):'o início')+' a '+(bounds.to?fullDay(bounds.to):'hoje'))
    :'em '+monthName(selected);
   const inBounds=value=>{const d=String(value||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)&&(!bounds.from||d>=bounds.from)&&(!bounds.to||d<=bounds.to);};
-  const data=M.buildClinicMetrics({patients:clinical.patients||[],commercialRows:finance?.commercialRows||[],receipts:finance?.receipts||[],tasks:clinical.tasks||[],cadences:clinical.cadences||[],procedureCatalog:clinical.procedure_catalog||[],month:metricsPeriod==='month'?selected:null,today,from:bounds.from,to:bounds.to,procedure:metricsFilters.procedure||null,origin:metricsFilters.origin||null,paymentMethod:metricsFilters.paymentMethod||null});
+  const data=M.buildClinicMetrics({patients:clinical.patients||[],commercialRows:finance?.commercialRows||[],receipts:finance?.receipts||[],tasks:clinical.tasks||[],cadences:clinical.cadences||[],procedureCatalog:clinical.procedure_catalog||[],month:metricsPeriod==='month'?selected:null,today,from:bounds.from,to:bounds.to,countingFrom,procedure:metricsFilters.procedure||null,origin:metricsFilters.origin||null,paymentMethod:metricsFilters.paymentMethod||null});
   lastMetricsData=data;
   const months=[...new Set([current,...data.months])].sort().reverse();
   const metric=(label,value,hint)=>`<article class="day-metric"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(hint)}</small></article>`;
@@ -1030,13 +1040,15 @@ function paintMetrics(){
    ${metric('A receber',finance?money(receivableOpen):'—','em aberto hoje — não é do período')}
   </section>`;
   const month=data.month;
-  const review=month?`<section class="day-panel" aria-label="Revisão do mês"><header><h2>Revisão de ${esc(month.label)}</h2><span>Comparado com ${esc(month.previous.label)}</span></header><div class="day-metrics metrics-review">
-   ${metric('Primeiras consultas',String(month.firstConsultations),compareText(month.firstConsultations,month.previous.firstConsultations,value=>String(value)))}
-   ${metric('Fecharam',String(month.closed),compareText(month.closed,month.previous.closed,value=>String(value)))}
-   ${metric('Retornos',String(month.returned),compareText(month.returned,month.previous.returned,value=>String(value)))}
-   ${metric('Atendimentos no mês',String(month.attendedInMonth),compareText(month.attendedInMonth,month.previous.attendedInMonth,value=>String(value)))}
-   ${metric('Procedimentos no mês',String(month.proceduresInMonth),compareText(month.proceduresInMonth,month.previous.proceduresInMonth,value=>String(value)))}
-   ${metric('Vendas no mês',money(month.salesInMonth),compareText(month.salesInMonth,month.previous.salesInMonth,value=>money(value)))}
+  const prevBeforeCounting=Boolean(month&&month.previous.key<countingFrom.slice(0,7));
+  const reviewHint=(current,previous,format)=>prevBeforeCounting?'mês anterior fora da contagem':compareText(current,previous,format);
+  const review=month?`<section class="day-panel" aria-label="Revisão do mês"><header><h2>Revisão de ${esc(month.label)}</h2><span>${prevBeforeCounting?'Contando a partir de '+esc(fullDay(countingFrom))+' — o mês anterior não entra':'Comparado com '+esc(month.previous.label)}</span></header><div class="day-metrics metrics-review">
+   ${metric('Primeiras consultas',String(month.firstConsultations),reviewHint(month.firstConsultations,month.previous.firstConsultations,value=>String(value)))}
+   ${metric('Fecharam',String(month.closed),reviewHint(month.closed,month.previous.closed,value=>String(value)))}
+   ${metric('Retornos',String(month.returned),reviewHint(month.returned,month.previous.returned,value=>String(value)))}
+   ${metric('Atendimentos no mês',String(month.attendedInMonth),reviewHint(month.attendedInMonth,month.previous.attendedInMonth,value=>String(value)))}
+   ${metric('Procedimentos no mês',String(month.proceduresInMonth),reviewHint(month.proceduresInMonth,month.previous.proceduresInMonth,value=>String(value)))}
+   ${metric('Vendas no mês',money(month.salesInMonth),reviewHint(month.salesInMonth,month.previous.salesInMonth,value=>money(value)))}
   </div><p>Coorte do mês: das primeiras consultas de ${esc(month.label)}, quantas já fecharam e quantas já voltaram. O fechamento conta vendas já registradas, mesmo que tenham acontecido depois do mês.</p></section>`:'';
   // ---- Gráficos estilo C: faturamento recebido no período, funil com
   // percentual sobre o topo e distribuições com percentual do grupo.
@@ -1049,7 +1061,7 @@ function paintMetrics(){
   const seriesBuckets=(()=>{
    if(metricsPeriod==='month'&&selected){
     const [y,m]=selected.split('-').map(Number);
-    return Array.from({length:6},(_,index)=>{const date=new Date(Date.UTC(y,m-6+index,1));const key=date.toISOString().slice(0,7);const row=data.monthlySeries.find(item=>item.month===key);return {label:monthShort(key),sub:'vendas '+money(row?.sales||0),received:row?.received||0,current:key===current};});
+    return Array.from({length:6},(_,index)=>{const date=new Date(Date.UTC(y,m-6+index,1));const key=date.toISOString().slice(0,7);const row=data.monthlySeries.find(item=>item.month===key);return {key,label:monthShort(key),sub:'vendas '+money(row?.sales||0),received:row?.received||0,current:key===current};}).filter(row=>row.key>=countingFrom.slice(0,7));
    }
    const from=bounds.from||bounds.to||today,to=bounds.to||bounds.from||today;
    const spanDays=Math.round((Date.parse(to+'T12:00:00Z')-Date.parse(from+'T12:00:00Z'))/86400000);
@@ -1065,16 +1077,16 @@ function paintMetrics(){
   const funnelChart=rankC(data.stages.map(stage=>({label:stage.label,sub:stage.basis+' · '+(stage.rate===null?'topo do funil':stage.rate>1?'mais que a etapa anterior':pctFmt(stage.rate)+' da etapa anterior'),value:String(stage.count),share:shareText(stage.count,funnelTop),width:barWidth(stage.count,funnelTop),drill:'stage:'+stage.id})),'Sem eventos do funil '+periodPhrase+'.');
   const distBars=(rows,labelOf,valueOf,note)=>{const total=rows.reduce((sum,row)=>sum+valueOf(row),0);const max=Math.max(0,...rows.map(valueOf));return rankC(rows.map(row=>({label:labelOf(row),value:String(valueOf(row)),share:shareText(valueOf(row),total),width:barWidth(valueOf(row),max)})),'Sem dados neste período.')+(rows.length?`<p class="eh-chart-note">${esc(note)}</p>`:'');};
   const charts=`<section class="day-panel" aria-label="Gráficos ${esc(periodPhrase)}"><header><h2>Gráficos · ${esc(periodPhrase)}</h2><span>valor e percentual em cada barra</span></header>
-   <h3>Faturamento recebido ${esc(metricsPeriod==='month'?'nos últimos 6 meses até '+monthName(selected):periodPhrase)}</h3>${seriesChart}
+   <h3>Faturamento recebido ${esc(metricsPeriod==='month'?'contando a partir de '+fullDay(countingFrom)+' até '+monthName(selected):periodPhrase)}</h3>${seriesChart}
    <h3>Funil em gráfico · ${esc(periodPhrase)}</h3>${funnelChart}
    <div class="day-layout metrics-lists"><section><h3>Procedimentos · ${esc(periodPhrase)}</h3>${distBars(data.topProcedures,row=>row.label,row=>row.count,'Quantidade de procedimentos realizados '+periodPhrase+'.')}</section>
    <section><h3>Origens · ${esc(periodPhrase)}</h3>${distBars(data.origins,row=>row.origin,row=>row.count,'Pacientes com movimento '+periodPhrase+', por origem do cadastro.')}</section></div>
    <h3>Formas de pagamento · ${esc(periodPhrase)}</h3>${distBars(data.distributions.paymentMethods,row=>row.label,row=>row.count,'Recebimentos '+periodPhrase+' por forma de pagamento (quantidade; valor no financeiro).')}</section>`;
   // ---- Frente C: gestão (retenção, churn, recorrência, valor executado, clubes, campanhas) ----
   const mgmt=data.management,execPct=mgmt.executedValue.ratio===null?null:Math.round(mgmt.executedValue.ratio*100);
-  const management=`<section class="day-panel" aria-label="Indicadores de gestão"><header><h2>Gestão · acumulado (vida toda)</h2><span>${esc(dictDef('retencao')||'Retenção, recorrência e valor executado')} — estes indicadores não mudam com o período acima</span></header><div class="day-metrics metrics-review">
+  const management=`<section class="day-panel" aria-label="Indicadores de gestão"><header><h2>Gestão · contando a partir de ${esc(fullDay(countingFrom))}</h2><span>${esc(dictDef('retencao')||'Retenção, recorrência e valor executado')} — não mudam com o período acima, mas respeitam o início da contagem</span></header><div class="day-metrics metrics-review">
    ${metric('Retenção',pctFmt(mgmt.retention.rate),mgmt.retention.returned+' de '+mgmt.retention.closed+' que fecharam voltaram')}
-   ${metric('Churn (perda)',pctFmt(mgmt.churn.rate),mgmt.churn.lost+' Perdidos de '+mgmt.churn.contacts+' contatos acumulados')}
+   ${metric('Churn (perda)',pctFmt(mgmt.churn.rate),mgmt.churn.lost+' Perdidos de '+mgmt.churn.contacts+' contatos contando a partir de '+fullDay(countingFrom))}
    ${metric('Recorrência',mgmt.recurrence.averagePerAttended===null?'—':mgmt.recurrence.averagePerAttended.toFixed(1)+' proc./paciente',mgmt.recurrence.repeaters+' de '+mgmt.recurrence.attended+' atendidas fizeram mais de um procedimento')}
    ${metric('Valor executado',money(mgmt.executedValue.executed),money(mgmt.executedValue.executed)+' de '+money(mgmt.executedValue.contracted)+' contratados')}
    ${metric('Clubes ativos',String(mgmt.clubs.active),mgmt.clubs.renewalSoon+' renovações pendentes (até 45 dias) · hoje')}
@@ -1082,7 +1094,7 @@ function paintMetrics(){
   </div>${execPct===null?'':'<p>Valor executado: <span class="goal-progress" role="img" aria-label="'+execPct+'% do contratado executado"><span data-bar-width="'+(Math.round(Math.min(100,execPct)/5)*5)+'"></span></span> '+execPct+'% do contratado já virou atendimento.</p>'}</section>`;
   // ---- Frente C: oportunidades — potencial, separado da receita ----
   const opp=data.opportunities;
-  const opportunities=`<section class="day-panel" aria-label="Oportunidades em aberto"><header><h2>Oportunidades em aberto · hoje</h2><span>${esc(money(opp.total))} em potencial · não é receita · não muda com o período</span></header><p>${esc(opp.note)}</p><div class="day-metrics metrics-review">
+  const opportunities=`<section class="day-panel" aria-label="Oportunidades em aberto"><header><h2>Oportunidades em aberto · hoje</h2><span>${esc(money(opp.total))} em potencial · não é receita · orçamentos e adiados contando a partir de ${esc(fullDay(countingFrom))}</span></header><p>${esc(opp.note)}</p><div class="day-metrics metrics-review">
    ${metric('Orçamentos em aberto',money(opp.openBudgets.reduce((s,r)=>s+r.open,0)),opp.openBudgets.length+' orçamentos')}
    ${metric('Procedimentos adiados',money(opp.postponed.reduce((s,r)=>s+r.amount,0)),opp.postponed.length+' adiados')}
    ${metric('Manutenções previstas',String(opp.upcomingMaintenance.length),'próximas manutenções')}
@@ -1139,7 +1151,8 @@ function paintMetrics(){
    <div class="eh-period-tabs">${[['month','Este mês'],['3m','Últimos 3 meses'],['6m','Últimos 6 meses'],['year','Este ano'],['custom','Personalizado']].map(([value,label])=>`<button type="button" data-metrics-period="${value}" aria-pressed="${metricsPeriod===value}">${label}</button>`).join('')}</div>
    ${metricsPeriod==='month'?`<label class="metrics-period">Mês <select id="routine-metrics-month" aria-label="Mês das métricas">${months.map(key=>`<option value="${esc(key)}" ${selected===key?'selected':''}>${esc(monthName(key))}</option>`).join('')}</select></label>`:''}
    ${metricsPeriod==='custom'?`<span class="eh-period-range"><label>De <input id="metrics-from" type="date" value="${esc(metricsFilters.from)}"></label><label>Até <input id="metrics-to" type="date" value="${esc(metricsFilters.to)}"></label></span>`:''}
-   <span class="eh-period-label">Mostrando ${esc(periodPhrase)}</span>
+   <span class="eh-period-label">Mostrando ${esc(periodPhrase)} · contando a partir de ${esc(fullDay(countingFrom))}</span>
+   <div class="eh-counting-from"><span><strong>Contando a partir de ${esc(fullDay(countingFrom))}</strong> — consultas, pacientes, procedimentos, retornos e conversões anteriores não entram nestes números. O histórico continua guardado nas fichas.</span><label>Início da contagem <input id="metrics-counting-from" type="date" value="${esc(countingFrom)}" aria-label="Data de início da contagem das métricas"></label><span id="metrics-counting-saved" class="eh-counting-saved" role="status"></span></div>
   </div>`;
   const filters=`<div class="metrics-filters" role="group" aria-label="Filtros das métricas">
    <label>Procedimento <select id="metrics-procedure"><option value="">Todos</option>${data.availableFilters.procedures.map(p=>`<option ${metricsFilters.procedure===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>
@@ -1147,7 +1160,7 @@ function paintMetrics(){
    <label>Forma de pagamento <select id="metrics-payment"><option value="">Todas</option>${data.availableFilters.paymentMethods.map(p=>`<option ${metricsFilters.paymentMethod===p?'selected':''}>${esc(p)}</option>`).join('')}</select></label>
    <button type="button" class="btn secondary" data-metrics-clear>Limpar filtros</button></div>
    <div class="metrics-favorites"><label>Favorito <input id="metrics-fav-name" type="text" maxlength="60" placeholder="Nome do filtro"></label><button type="button" class="btn secondary" data-fav-save>Salvar filtro atual</button>${prefs.favorites.map((fav,i)=>`<span class="fav-chip"><button type="button" data-fav-load="${i}">${esc(fav.name)}</button><button type="button" data-fav-delete="${i}" aria-label="Excluir favorito ${esc(fav.name)}">✕</button></span>`).join('')}</div>`;
-  host.innerHTML=`<header class="pearl-overview eh-metrics-head"><div><h1>Métricas</h1><p>Funil, procedimentos, pacientes e origens ${esc(periodPhrase)} — sem planilha.</p></div></header>
+  host.innerHTML=`<header class="pearl-overview eh-metrics-head"><div><h1>Métricas</h1><p>Funil, procedimentos, pacientes e origens ${esc(periodPhrase)}, contando a partir de ${esc(fullDay(countingFrom))} — sem planilha.</p></div></header>
   ${periodBar}
   ${kpis}
   ${personalize}

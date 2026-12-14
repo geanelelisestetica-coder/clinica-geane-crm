@@ -22,7 +22,14 @@
    recorrência, valor executado, clubes, campanhas), oportunidades em
    aberto (separadas da receita) e série mensal para os gráficos. As
    definições canônicas vivem em lib/indicator-dictionary.js; os cálculos
-   aqui usam as mesmas fórmulas sobre os mesmos payloads. */
+   aqui usam as mesmas fórmulas sobre os mesmos payloads.
+   Início da contagem (Geane, 13/12/2026, 23:45): countingFrom é o piso
+   de exibição de TODOS os números desta tela — funil, KPIs, rankings,
+   revisão do mês, gestão, gráficos e oportunidades. Nenhum evento
+   anterior à data entra, qualquer que seja o período escolhido (o
+   período efetivo nunca começa antes dela). É só recorte de exibição:
+   nenhum dado histórico é apagado ou alterado. Sem countingFrom, o
+   comportamento é o de antes (período ou vida toda). */
 globalThis.GeaneClinicMetrics=(()=>{
  'use strict';
  const fold=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -51,7 +58,9 @@ globalThis.GeaneClinicMetrics=(()=>{
   }
   return [...map.values()].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'pt-BR'));
  }
- function buildClinicMetrics({patients=[],commercialRows=[],procedureCatalog=[],month=null,today=null,from=null,to=null,procedure=null,origin=null,paymentMethod=null,receipts=[],tasks=[],cadences=[],memberships=[]}={}){
+ function buildClinicMetrics({patients=[],commercialRows=[],procedureCatalog=[],month=null,today=null,from=null,to=null,procedure=null,origin=null,paymentMethod=null,receipts=[],tasks=[],cadences=[],memberships=[],countingFrom=null}={}){
+  const countingFromDay=day(countingFrom);
+  const sinceCounting=value=>{const d=day(value);return Boolean(d&&(!countingFromDay||d>=countingFromDay));};
   const active=(Array.isArray(patients)?patients:[]).filter(patient=>!patient?.archived);
   const names=new Map(active.map(patient=>[personIdOf(patient),patient.name||'Paciente']));
   const rangeFrom=day(from),rangeTo=day(to);
@@ -113,7 +122,8 @@ globalThis.GeaneClinicMetrics=(()=>{
   // procedimentos (o funil é de pessoas, não de procedimentos).
   const facts=facts0.filter(fact=>!originWanted||fold(fact.patient.intake?.origin||'')===originWanted);
   const monthKeyEarly=typeof month==='string'&&/^\d{4}-\d{2}$/.test(month)?month:null;
-  const periodFrom=monthKeyEarly?monthKeyEarly+'-01':rangeFrom;
+  const periodFromRaw=monthKeyEarly?monthKeyEarly+'-01':rangeFrom;
+  const periodFrom=countingFromDay&&(!periodFromRaw||periodFromRaw<countingFromDay)?countingFromDay:periodFromRaw;
   const periodTo=monthKeyEarly?(()=>{const [y,m]=monthKeyEarly.split('-').map(Number);return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);})():rangeTo;
   const hasPeriod=Boolean(periodFrom||periodTo);
   const inPeriod=value=>{const d=day(value);if(!d)return false;if(periodFrom&&d<periodFrom)return false;if(periodTo&&d>periodTo)return false;return true;};
@@ -132,8 +142,8 @@ globalThis.GeaneClinicMetrics=(()=>{
   const stages=stageDefs.map(def=>{
    const members=[],undatedMembers=[];let accumulated=0;
    for(const fact of facts){
-    if(def.ever(fact))accumulated++;
     const on=def.eventOn(fact);
+    if(countingFromDay?sinceCounting(on):def.ever(fact))accumulated++;
     if(hasPeriod){
      if(on&&inPeriod(on))members.push(member(fact,on));
      else if(!on&&def.ever(fact))undatedMembers.push(member(fact));
@@ -145,7 +155,7 @@ globalThis.GeaneClinicMetrics=(()=>{
   stages.forEach((stage,index)=>{stage.rate=index===0?null:stages[index-1].count>0?stage.count/stages[index-1].count:null;});
   const funnel={contacted:stages[0].count,consulted:stages[1].count,firstConsulted:stages[2].count,closed:stages[3].count,returned:stages[4].count};
   const attendedPatients=facts.filter(fact=>fact.procedures.some(row=>!hasPeriod||inPeriod(row.on))).length;
-  const activePatients=facts.filter(fact=>fact.patient.category_id==='active').length;
+  const activePatients=facts.filter(fact=>fact.patient.category_id==='active'&&(!countingFromDay||[fact.registeredOn,fact.firstBookedOn,fact.firstEventOn,fact.closedOn,fact.returnOn].some(on=>sinceCounting(on))||fact.procedures.some(row=>sinceCounting(row.on))||fact.visits.some(row=>sinceCounting(row.on)))).length;
   const monthKey=typeof month==='string'&&/^\d{4}-\d{2}$/.test(month)?month:null;
   const monthsSet=new Set();
   for(const fact of facts){
@@ -155,27 +165,28 @@ globalThis.GeaneClinicMetrics=(()=>{
   for(const row of sales)monthsSet.add(monthOf(row.date));
   const currentMonth=monthOf(today);
   if(currentMonth)monthsSet.add(currentMonth);
-  const months=[...monthsSet].filter(Boolean).sort().reverse();
-  const monthFacts=key=>facts.filter(fact=>monthOf(fact.firstEventOn)===key);
+  const months=[...monthsSet].filter(Boolean).filter(key=>!countingFromDay||key>=countingFromDay.slice(0,7)).sort().reverse();
+  const monthFacts=key=>facts.filter(fact=>monthOf(fact.firstEventOn)===key&&sinceCounting(fact.firstEventOn));
   const monthNumbers=key=>{
    const cohort=monthFacts(key);
+   const closedInCohort=fact=>countingFromDay?sinceCounting(fact.closedOn):fact.closed;
    return {key,label:monthLabel(key),
     firstConsultations:cohort.length,
-    closed:cohort.filter(fact=>fact.closed).length,
-    returned:cohort.filter(fact=>fact.closed&&fact.returned).length,
-    attendedInMonth:facts.reduce((sum,fact)=>sum+fact.attendedVisits.filter(row=>monthOf(row.on)===key).length,0),
-    proceduresInMonth:facts.reduce((sum,fact)=>sum+fact.procedures.filter(row=>monthOf(row.on)===key).length,0),
-    salesInMonth:sales.filter(row=>monthOf(row.date)===key).reduce((sum,row)=>sum+moneyOf(row.sale),0)};
+    closed:cohort.filter(closedInCohort).length,
+    returned:cohort.filter(fact=>closedInCohort(fact)&&(countingFromDay?sinceCounting(fact.returnOn):fact.returned)).length,
+    attendedInMonth:facts.reduce((sum,fact)=>sum+fact.attendedVisits.filter(row=>monthOf(row.on)===key&&sinceCounting(row.on)).length,0),
+    proceduresInMonth:facts.reduce((sum,fact)=>sum+fact.procedures.filter(row=>monthOf(row.on)===key&&sinceCounting(row.on)).length,0),
+    salesInMonth:sales.filter(row=>monthOf(row.date)===key&&sinceCounting(row.date)).reduce((sum,row)=>sum+moneyOf(row.sale),0)};
   };
   const monthReview=monthKey?{...monthNumbers(monthKey),previous:monthNumbers(prevMonth(monthKey))}:null;
   const inMonth=monthKey;
   const proceduresAll=facts.flatMap(fact=>fact.procedures.map(row=>({...row,personId:fact.personId,patientName:fact.patient.name||'Paciente'})));
-  const proceduresForList0=inMonth?proceduresAll.filter(row=>monthOf(row.on)===monthKey):(rangeFrom||rangeTo)?proceduresAll.filter(row=>inRange(row.on)):proceduresAll;
+  const proceduresForList0=hasPeriod?proceduresAll.filter(row=>inPeriod(row.on)):proceduresAll;
   const proceduresForList=procedureWanted?proceduresForList0.filter(row=>fold(row.key||row.name)===procedureWanted):proceduresForList0;
   const procedureMembers=new Map();
   for(const row of proceduresForList){const key=fold(row.key||row.name),entry=procedureMembers.get(key)||[];if(row.personId&&!entry.some(m=>m.personId===row.personId))entry.push({personId:row.personId,name:row.patientName});procedureMembers.set(key,entry);}
   const topProcedures=groupCount(proceduresForList.map(row=>({label:row.key||row.name})),row=>fold(row.label)).slice(0,10).map(row=>({key:row.label,count:row.count,label:catalogLabel(procedureCatalog,row.label,row.label),members:procedureMembers.get(fold(row.label))||[]}));
-  const salesForList0=inMonth?sales.filter(row=>monthOf(row.date)===monthKey):(rangeFrom||rangeTo)?sales.filter(row=>inRange(row.date)):sales;
+  const salesForList0=hasPeriod?sales.filter(row=>inPeriod(row.date)):sales;
   const salesForList=salesForList0;
   const spenders=new Map();
   for(const row of salesForList){
@@ -189,7 +200,7 @@ globalThis.GeaneClinicMetrics=(()=>{
   // período (cadastro, agendamento, atendimento, fechamento ou
   // retorno) — a origem é do cadastro, então a base precisa ser dita
   // na tela. Sem período, todas as fichas ativas.
-  const originPatients=hasPeriod?facts.filter(fact=>[fact.registeredOn,fact.firstBookedOn,fact.firstEventOn,fact.closedOn,fact.returnOn].some(on=>on&&inPeriod(on))).map(fact=>fact.patient):active;
+  const originPatients=hasPeriod?facts.filter(fact=>[fact.registeredOn,fact.firstBookedOn,fact.firstEventOn,fact.closedOn,fact.returnOn].some(on=>on&&inPeriod(on))||fact.visits.some(row=>inPeriod(row.on))||fact.procedures.some(row=>inPeriod(row.on))).map(fact=>fact.patient):active;
   const originMembers=new Map(),cityMembers=new Map();
   for(const patient of originPatients){
    const o=String(patient.intake?.origin||'').trim()||'Não informada',c=String(patient.intake?.city||'').trim()||'Não informada',m={personId:personIdOf(patient),name:patient.name||'Paciente'};
@@ -199,30 +210,33 @@ globalThis.GeaneClinicMetrics=(()=>{
   const origins=groupCount(originPatients.map(patient=>({label:String(patient.intake?.origin||'').trim()||'Não informada'})),row=>fold(row.label)).map(row=>({origin:row.label,count:row.count,members:originMembers.get(fold(row.label))||[]}));
   const cities=groupCount(originPatients.map(patient=>({label:String(patient.intake?.city||'').trim()||'Não informada'})),row=>fold(row.label)).map(row=>({city:row.label,count:row.count,members:cityMembers.get(fold(row.label))||[]}));
   // Gestão (mesmas fórmulas de lib/indicator-dictionary.js).
-  const lostCount=active.filter(p=>p.category_id==='lost').length;
-  const closedFacts=facts.filter(fact=>fact.firstEventOn&&fact.closed),returnedFacts=closedFacts.filter(fact=>fact.returned);
-  const proceduresDone=facts.reduce((sum,fact)=>sum+fact.procedures.length,0);
-  const attendedFacts=facts.filter(fact=>fact.procedures.length);
-  const executedValue=facts.reduce((sum,fact)=>sum+fact.procedures.reduce((s,row)=>s+moneyOf(row.amount),0),0);
-  const salesTotal=sales.reduce((sum,row)=>sum+moneyOf(row.sale),0);
-  const sentTasks=(Array.isArray(tasks)?tasks:[]).filter(task=>task.status==='sent'&&(task.campaign===true||task.campaign_specific===true));
+  const registeredOf=p=>day(p.created_at||p.createdAt||p.registered_on||p.registeredOn||p.intake?.registeredOn);
+  const lostCount=active.filter(p=>p.category_id==='lost'&&(!countingFromDay||sinceCounting(registeredOf(p)))).length;
+  const contactsCount=countingFromDay?active.filter(p=>sinceCounting(registeredOf(p))).length:active.length;
+  const closedFacts=facts.filter(fact=>fact.firstEventOn&&fact.closed&&(!countingFromDay||(sinceCounting(fact.closedOn)&&sinceCounting(fact.firstEventOn)))),returnedFacts=closedFacts.filter(fact=>countingFromDay?sinceCounting(fact.returnOn):fact.returned);
+  const countedProcedures=fact=>countingFromDay?fact.procedures.filter(row=>sinceCounting(row.on)):fact.procedures;
+  const proceduresDone=facts.reduce((sum,fact)=>sum+countedProcedures(fact).length,0);
+  const attendedFacts=facts.filter(fact=>countedProcedures(fact).length);
+  const executedValue=facts.reduce((sum,fact)=>sum+countedProcedures(fact).reduce((s,row)=>s+moneyOf(row.amount),0),0);
+  const salesTotal=sales.filter(row=>!countingFromDay||sinceCounting(row.date)).reduce((sum,row)=>sum+moneyOf(row.sale),0);
+  const sentTasks=(Array.isArray(tasks)?tasks:[]).filter(task=>task.status==='sent'&&(task.campaign===true||task.campaign_specific===true)&&(!countingFromDay||sinceCounting(task.sent_on||task.sentOn||task.scheduled_on||task.created_at)));
   const respondedTasks=sentTasks.filter(task=>task.response_on||task.response||task.outcome);
   const clubList=Array.isArray(memberships)?memberships.filter(m=>!m.archived&&m.status!=='cancelled'):(active.flatMap(p=>p.club_memberships||[]).filter(m=>!m.archived&&m.status!=='cancelled'));
   const todayKey=day(today)||new Date().toISOString().slice(0,10);
   const renewalSoon=clubList.filter(m=>{const end=day(m.endOn||m.end_on);if(!end)return false;return (Date.parse(end+'T12:00:00Z')-Date.parse(todayKey+'T12:00:00Z'))/86400000<=45;}).length;
   const management={
    retention:{closed:closedFacts.length,returned:returnedFacts.length,rate:closedFacts.length>0?returnedFacts.length/closedFacts.length:null},
-   churn:{lost:lostCount,contacts:active.length,rate:active.length>0?lostCount/active.length:null},
-   recurrence:{attended:attendedFacts.length,proceduresDone,repeaters:attendedFacts.filter(fact=>fact.procedures.length>1).length,averagePerAttended:attendedFacts.length>0?proceduresDone/attendedFacts.length:null,repeatRate:attendedFacts.length>0?attendedFacts.filter(fact=>fact.procedures.length>1).length/attendedFacts.length:null},
+   churn:{lost:lostCount,contacts:contactsCount,rate:contactsCount>0?lostCount/contactsCount:null},
+   recurrence:{attended:attendedFacts.length,proceduresDone,repeaters:attendedFacts.filter(fact=>countedProcedures(fact).length>1).length,averagePerAttended:attendedFacts.length>0?proceduresDone/attendedFacts.length:null,repeatRate:attendedFacts.length>0?attendedFacts.filter(fact=>countedProcedures(fact).length>1).length/attendedFacts.length:null},
    executedValue:{executed:executedValue,contracted:salesTotal,ratio:salesTotal>0?executedValue/salesTotal:null},
    campaign:{sent:sentTasks.length,responded:respondedTasks.length,responseRate:sentTasks.length>0?respondedTasks.length/sentTasks.length:null,campaignCadences:(Array.isArray(cadences)?cadences:[]).filter(c=>c.payload?.campaign===true).length},
    clubs:{active:clubList.length,renewalSoon},
   };
   // Oportunidades em aberto — potencial, nunca receita (mesma definição
   // de lib/indicator-dictionary.js:buildOpportunities).
-  const openBudgets=sales0.filter(row=>moneyOf(row.quoted)>moneyOf(row.sale)).map(row=>({id:row.id,personId:row.personId||row.person_id||null,patient:row.patient||'Paciente',title:row.title||'Orçamento',quoted:moneyOf(row.quoted),sold:moneyOf(row.sale),open:moneyOf(row.quoted)-moneyOf(row.sale),date:row.date||null}));
-  const postponed=facts0.flatMap(fact=>fact.procedures.filter(row=>['postponed','adiado','adiada','reagendar'].includes(fold(row.status))).map(row=>({personId:fact.personId,patient:fact.patient.name||'Paciente',procedure:row.name||row.key||'Procedimento',on:row.on,amount:moneyOf(row.amount)})));
-  const upcomingMaintenance=(Array.isArray(tasks)?tasks:[]).filter(task=>task.status==='pending'&&(task.maintenance===true||task.step_key==='maintenance')).map(task=>({personId:task.person_id,patient:task.patient_name||'Paciente',on:task.scheduled_on||null,reason:task.reason||task.procedure_name||'Manutenção prevista'}));
+  const openBudgets=sales0.filter(row=>moneyOf(row.quoted)>moneyOf(row.sale)&&(!countingFromDay||sinceCounting(row.date))).map(row=>({id:row.id,personId:row.personId||row.person_id||null,patient:row.patient||'Paciente',title:row.title||'Orçamento',quoted:moneyOf(row.quoted),sold:moneyOf(row.sale),open:moneyOf(row.quoted)-moneyOf(row.sale),date:row.date||null}));
+  const postponed=facts0.flatMap(fact=>fact.procedures.filter(row=>['postponed','adiado','adiada','reagendar'].includes(fold(row.status))&&(!countingFromDay||sinceCounting(row.on))).map(row=>({personId:fact.personId,patient:fact.patient.name||'Paciente',procedure:row.name||row.key||'Procedimento',on:row.on,amount:moneyOf(row.amount)})));
+  const upcomingMaintenance=(Array.isArray(tasks)?tasks:[]).filter(task=>task.status==='pending'&&(task.maintenance===true||task.step_key==='maintenance')&&(!countingFromDay||!day(task.scheduled_on)||day(task.scheduled_on)>=countingFromDay)).map(task=>({personId:task.person_id,patient:task.patient_name||'Paciente',on:task.scheduled_on||null,reason:task.reason||task.procedure_name||'Manutenção prevista'}));
   const opportunities={openBudgets,postponed,upcomingMaintenance,total:openBudgets.reduce((sum,row)=>sum+row.open,0)+postponed.reduce((sum,row)=>sum+row.amount,0),note:'Oportunidade não é receita: orçamentos em aberto, procedimentos adiados e manutenções previstas não somam ao faturamento nem ao recebido.'};
   // Série mensal (vendas e recebido por mês) e distribuição por forma
   // de pagamento, para os gráficos. O recebido vem dos receipts do
@@ -233,14 +247,14 @@ globalThis.GeaneClinicMetrics=(()=>{
   // A série de 6 meses do gráfico precisa dos meses anteriores ao mês
   // escolhido, então ela ignora o recorte de mês e respeita só o
   // intervalo livre (semana/ano/personalizado).
-  for(const row of sales0)if(day(row.date)&&(inMonth||inRange(row.date)))bumpSeries(day(row.date).slice(0,7),'sales',row.sale);
-  for(const receipt of Array.isArray(receipts)?receipts:[])if(receipt.receivedOn&&day(receipt.receivedOn)&&(inMonth||inRange(receipt.receivedOn)))bumpSeries(day(receipt.receivedOn).slice(0,7),'received',receipt.net);
+  for(const row of sales0)if(day(row.date)&&sinceCounting(row.date)&&(inMonth||inRange(row.date)))bumpSeries(day(row.date).slice(0,7),'sales',row.sale);
+  for(const receipt of Array.isArray(receipts)?receipts:[])if(receipt.receivedOn&&day(receipt.receivedOn)&&sinceCounting(receipt.receivedOn)&&(inMonth||inRange(receipt.receivedOn)))bumpSeries(day(receipt.receivedOn).slice(0,7),'received',receipt.net);
   const monthlySeries=[...seriesMap.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-12);
   const paymentGroups=new Map();
   for(const receipt of Array.isArray(receipts)?receipts:[]){if(!inPeriod(receipt.receivedOn))continue;const label=String(receipt.paymentMethod||receipt.payment_method||'').trim()||'Não informado',entry=paymentGroups.get(label)||{label,count:0,total:0};entry.count++;entry.total+=moneyOf(receipt.net);paymentGroups.set(label,entry);}
   const distributions={paymentMethods:[...paymentGroups.values()].sort((a,b)=>b.total-a.total)};
   const availableFilters={procedures:[...new Set(proceduresAll.map(row=>catalogLabel(procedureCatalog,row.key||row.name,row.key||row.name)))].sort((a,b)=>a.localeCompare(b,'pt-BR')),origins:[...new Set(active.map(p=>String(p.intake?.origin||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')),paymentMethods:[...new Set((Array.isArray(receipts)?receipts:[]).map(receipt=>String(receipt.paymentMethod||receipt.payment_method||'').trim()||'Não informado'))].sort((a,b)=>a.localeCompare(b,'pt-BR'))};
-  return {totals:{contacts:funnel.contacted,attendedPatients,activePatients},period:{from:periodFrom,to:periodTo,hasPeriod},stages,topProcedures,topSpenders,origins,cities,months,month:monthReview,management,opportunities,monthlySeries,distributions,filters:{from:rangeFrom,to:rangeTo,procedure:procedureWanted?procedure:null,origin:originWanted?origin:null,paymentMethod:paymentWanted?paymentMethod:null},availableFilters};
+  return {totals:{contacts:funnel.contacted,attendedPatients,activePatients},period:{from:periodFrom,to:periodTo,hasPeriod,countingFrom:countingFromDay},stages,topProcedures,topSpenders,origins,cities,months,month:monthReview,management,opportunities,monthlySeries,distributions,filters:{from:rangeFrom,to:rangeTo,countingFrom:countingFromDay,procedure:procedureWanted?procedure:null,origin:originWanted?origin:null,paymentMethod:paymentWanted?paymentMethod:null},availableFilters};
  }
  return {buildClinicMetrics};
 })();

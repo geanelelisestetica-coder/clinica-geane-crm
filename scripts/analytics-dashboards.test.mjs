@@ -135,6 +135,8 @@ async function dashboardSetup(t){
  const dom=new JSDOM('<body><main class="main"><div id="banner"></div><section class="page-heading"><div><h1 id="page-title"></h1><p id="page-subtitle"></p></div></section><section id="records-section"></section></main><span id="breadcrumb"></span></body>',{runScripts:'outside-only',url:'https://clinica-geane.vercel.app/'});
  const w=dom.window,d=w.document;w.structuredClone=structuredClone;
  w.eval(metricsScript);w.eval(dashboardScript);
+ // Fixture antigo: início da contagem semeado (padrão da tela: 14/12/2026).
+ w.localStorage.setItem('geane-dashboard-prefs:geane',JSON.stringify({metricsCountingFrom:'2026-01-01'}));
  const clinical={today:'2026-11-10',patients:[
   patient('a',{intake:{origin:'Instagram',city:'Viçosa'},appointments:[appointment('2026-10-05')],procedures:[procedure('2026-10-05','botox',900),procedure('2026-11-02','peeling',300)]}),
   patient('b',{intake:{origin:'Indicação',city:'Viçosa'},appointments:[appointment('2026-11-08','scheduled')]}),

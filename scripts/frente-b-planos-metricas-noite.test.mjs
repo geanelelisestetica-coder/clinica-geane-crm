@@ -140,7 +140,7 @@ test('funil do mês conta cada etapa pela data do evento dela',t=>{
  const {metrics,close}=metricsSetup();t.after(close);
  const dez=plain(metrics.buildClinicMetrics({...funnelBase,month:'2026-12'}));
  assert.deepEqual(dez.stages.map(s=>s.count),[1,2,1,1,2]);
- assert.deepEqual(dez.period,{from:'2026-12-01',to:'2026-12-31',hasPeriod:true});
+ assert.deepEqual(dez.period,{from:'2026-12-01',to:'2026-12-31',hasPeriod:true,countingFrom:null});
  // Sem data confiável: fora do recorte, explicado em undated, com acumulado.
  assert.equal(dez.stages[0].undated,1); // p4 sem data de cadastro
  assert.equal(dez.stages[0].accumulated,5);
@@ -166,9 +166,12 @@ test('funil últimos 3 e 6 meses e acumulado batem com os eventos fictícios',t=
 });
 
 async function dashboardSetup(t){
- const dom=new JSDOM('<body><main class="main"><div id="banner"></div><section class="page-heading"><div><h1 id="page-title"></h1><p id="page-subtitle"></p></div></section><section id="records-section"></section></main><span id="breadcrumb"></span></body>',{runScripts:'outside-only'});
+ const dom=new JSDOM('<body><main class="main"><div id="banner"></div><section class="page-heading"><div><h1 id="page-title"></h1><p id="page-subtitle"></p></div></section><section id="records-section"></section></main><span id="breadcrumb"></span></body>',{runScripts:'outside-only',url:'https://clinica-geane.vercel.app/'});
  const w=dom.window,d=w.document;w.structuredClone=structuredClone;
  w.eval(metricsScript);w.eval(dashboardScript);
+ // Fixture antigo: início da contagem semeado antes dos eventos fictícios
+ // (o padrão da tela é 14/12/2026 — ver metricas-inicio-contagem.test).
+ w.localStorage.setItem('geane-dashboard-prefs:default',JSON.stringify({metricsCountingFrom:'2026-01-01'}));
  const clinical={today:'2026-12-13',patients:funnelPatients.map(p=>({person_id:p.id,category_id:'active',...p})),
   agenda:[],tasks:[],cadences:[],procedure_catalog:[{id:'botox',label:'Botox'}]};
  const finance={commercialRows:funnelRows,receipts:[],receivables:[],totals:{}};
@@ -196,7 +199,7 @@ test('tela de métricas: seletor claro, período escrito, números antes dos gr�
  assert.match(text(),/sem data confiável/);
  assert.deepEqual(funnelNumbers(d),['1','2','1','1','2']);
  // Gestão é acumulada e diz isso; não finge ser do período.
- assert.match(text(),/Gestão · acumulado \(vida toda\)/);
+ assert.match(text(),/Gestão · contando a partir de 01\/01\/2026/);
  // Números primeiro: funil antes da seção de gráficos no documento.
  const funnelSection=d.querySelector('[aria-label^="Funil completo"]');
  const chartsSection=d.querySelector('[aria-label^="Gráficos"]');

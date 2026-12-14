@@ -1016,6 +1016,10 @@ body:not(.luxury-dark) .eh-period-tabs button[aria-pressed="true"]{background:va
 body:not(.luxury-dark) .eh-period-range{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 body:not(.luxury-dark) .eh-period-range label,body:not(.luxury-dark) .eh-period .metrics-period{font-size:12px;font-weight:700;color:#8A7A68;display:flex;align-items:center;gap:6px}
 body:not(.luxury-dark) .eh-period-label{font-size:12.5px;font-weight:700;color:#A07C3F}
+body:not(.luxury-dark) .eh-counting-from{flex-basis:100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#F3EAD9;border:1px solid #E2D2BC;border-radius:12px;padding:9px 13px;font-size:12.5px;font-weight:600;color:#51463C;line-height:1.45}
+body:not(.luxury-dark) .eh-counting-from label{font-size:12px;font-weight:700;color:#8A7A68;display:flex;align-items:center;gap:6px;margin-left:auto}
+body:not(.luxury-dark) .eh-counting-from input[type="date"]{font-family:'Montserrat',sans-serif;font-size:12.5px;font-weight:700;color:#51463C;background:#FFFDF9;border:1.5px solid #E2D2BC;border-radius:9px;padding:6px 9px;min-height:34px}
+body:not(.luxury-dark) .eh-counting-saved{font-size:12.5px;font-weight:800;color:#7A5C1E;min-width:0}
 body:not(.luxury-dark) .eh-metrics-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:13px}
 body:not(.luxury-dark) .eh-metrics-kpis .day-metric{display:block;text-align:left;background:#FFFDF9;border:1px solid #E9DDD1;border-radius:14px;box-shadow:0 3px 12px rgba(81,70,60,.06);padding:12px 15px;min-width:0}
 body:not(.luxury-dark) .eh-metrics-kpis .day-metric>span{display:block;font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#A07C3F;line-height:1.4}
@@ -1106,6 +1110,10 @@ body.luxury-dark .eh-period-tabs button{font-family:'Montserrat',sans-serif;font
 body.luxury-dark .eh-period-tabs button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#2A2320}
 body.luxury-dark .eh-period-range{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 body.luxury-dark .eh-period-label{font-size:12.5px;font-weight:700;color:var(--gold)}
+body.luxury-dark .eh-counting-from{flex-basis:100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:rgba(212,175,114,.1);border:1px solid rgba(212,175,114,.35);border-radius:12px;padding:9px 13px;font-size:12.5px;font-weight:600;line-height:1.45}
+body.luxury-dark .eh-counting-from label{font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px;margin-left:auto}
+body.luxury-dark .eh-counting-from input[type="date"]{font-family:'Montserrat',sans-serif;font-size:12.5px;font-weight:700;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.2);border-radius:9px;padding:6px 9px;min-height:34px;color:inherit}
+body.luxury-dark .eh-counting-saved{font-size:12.5px;font-weight:800;color:var(--gold)}
 body.luxury-dark .eh-metrics-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:13px}
 body.luxury-dark .eh-rank{list-style:none;margin:10px 0 2px;padding:0;display:flex;flex-direction:column;gap:11px}
 body.luxury-dark .eh-rank-line{display:grid;grid-template-columns:minmax(128px,190px) minmax(56px,1fr) auto;align-items:center;gap:12px;width:100%;background:transparent;border:0;padding:0;text-align:left;font-family:'Montserrat',sans-serif;color:inherit}
