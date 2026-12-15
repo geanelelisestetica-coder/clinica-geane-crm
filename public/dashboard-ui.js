@@ -170,6 +170,8 @@ globalThis.GeaneDashboardUI={install(B){
     else{void B.ensureRelationship?.().then(()=>{void B.relationshipAction?.(event);if(active&&screen==='dashboard')paintDay();}).catch(()=>{B.toast?.('Não foi possível carregar os contatos agora.');});}
     return;
    }
+   const sentBtn=event.target.closest('[data-reminder-sent]');
+   if(sentBtn){void toggleReminderSent(sentBtn.dataset.reminderSent);return;}
    const person=event.target.closest('[data-day-patient]');
    if(person){closeSlotModal();window.dispatchEvent(new CustomEvent('geane:open-patient',{detail:{personId:person.dataset.dayPatient,tab:person.dataset.dayTab||'relationship',appointmentId:person.dataset.appointmentId}}));}
    if(event.target.closest('[data-day-refresh]')){if(screen==='dashboard')void loadFinance(true);void loadClinical(true);}
@@ -864,6 +866,34 @@ globalThis.GeaneDashboardUI={install(B){
   const found=(clinical?.procedure_catalog||[]).find(item=>[item.id,item.key,item.label,item.name].some(field=>field&&fold(field)===wanted));
   return found?.label||found?.name||name||key||'Procedimento';
  }
+ // Confirmação de agenda (Geane, 15/12/2026): modelo editável em
+ // Configurações → Mensagens e marcação "Mensagem enviada", os dois
+ // gravados no servidor (clinic-confirmation) para valer em todos os
+ // aparelhos. Enquanto a leitura não chega, vale o modelo padrão.
+ const DEFAULT_CONFIRM_TEMPLATE='Olá, {nome}! Confirmando seu atendimento de {data} às {hora} — {procedimento}. Pode confirmar por aqui?';
+ let confirmation={template:DEFAULT_CONFIRM_TEMPLATE,templateVersion:0,sent:{},sentVersion:0},confirmationLoading=null,confirmationSaving=false;
+ const renderConfirm=(name,on,time,title)=>confirmation.template.replaceAll('{nome}',firstNameOf(name)).replaceAll('{data}',shortDayLabel(on)).replaceAll('{hora}',time||'').replaceAll('{procedimento}',title||'atendimento').replace(/\s+/g,' ').trim();
+ function loadConfirmation(){
+  if(confirmationLoading)return confirmationLoading;
+  confirmationLoading=B.api('clinic-confirmation').then(value=>{if(value&&typeof value.template==='string')confirmation={template:value.template,templateVersion:value.templateVersion||0,sent:value.sent||{},sentVersion:value.sentVersion||0};paintDay();return value;}).catch(()=>null).finally(()=>{confirmationLoading=null;});
+  return confirmationLoading;
+ }
+ async function toggleReminderSent(key){
+  if(confirmationSaving)return;
+  const sent={...confirmation.sent};
+  if(sent[key])delete sent[key];else sent[key]=new Date().toISOString();
+  confirmationSaving=true;
+  try{
+   const result=await B.api('clinic-confirmation-sent-save',{version:confirmation.sentVersion,requestId:crypto.randomUUID(),data:{sent}});
+   confirmation={template:result.template||confirmation.template,templateVersion:result.templateVersion??confirmation.templateVersion,sent:result.sent||sent,sentVersion:result.sentVersion??confirmation.sentVersion+1};
+   paintDay();
+   section.querySelector(`[data-reminder-sent="${CSS.escape(key)}"]`)?.focus();
+   globalThis.GeaneSavedIndicator?.show?.('eh-reminders-panel',{});
+  }catch(error){
+   B.toast?.(error.message||'Não foi possível salvar a marcação.');
+   void loadConfirmation();
+  }finally{confirmationSaving=false;}
+ }
  function buildReminders(today){
   const biz=businessDayHelpers();
   const patients=(clinical?.patients||[]).filter(patient=>!patient.archived);
@@ -943,14 +973,16 @@ globalThis.GeaneDashboardUI={install(B){
    if(!name)continue;
    const when=row.on===today?'hoje':row.on===addDays(today,1)?'amanhã':`${weekdayLabel(row.on)} (${shortDayLabel(row.on)})`;
    const whenText=row.on===today||row.on===addDays(today,1)?`de ${when} (${shortDayLabel(row.on)})`:`de ${weekdayLabel(row.on)}, ${shortDayLabel(row.on)}`;
-   push(groups[2],{dedupe:(row.personId||name)+':'+row.on+':'+(row.time||''),personId:row.personId,name,
+   const sentKey='confirmacao:'+(row.personId||name)+':'+row.on+':'+(row.time||'');
+   push(groups[2],{dedupe:(row.personId||name)+':'+row.on+':'+(row.time||''),personId:row.personId,name,sentKey,sent:!!confirmation.sent[sentKey],
     reason:`Confirmar ${when}${row.time?' às '+row.time:''} · ${row.title||'Atendimento'}`,
-    href:whatsappHref(patient?.phone,`Olá, ${firstNameOf(name)}! Confirmando seu atendimento ${whenText}${row.time?' às '+row.time:''} — ${row.title||'atendimento'}. Pode confirmar por aqui?`)});
+    href:whatsappHref(patient?.phone,renderConfirm(name,row.on,row.time,row.title))});
   }
   for(const group of groups)group.items.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.reason.localeCompare(b.reason,'pt-BR'));
   return groups;
  }
  function paintDay(){
+  void loadConfirmation();
   const agendaHost=$('day-agenda-panel');
   if(!agendaHost)return;
   const today=dayKey();
@@ -964,8 +996,8 @@ globalThis.GeaneDashboardUI={install(B){
    if(!clinical)remindersHost.innerHTML=`<header class="eh-card-head"><div><p class="eh-sec-title">Lembretes de mensagens</p><h2>Consultando os lembretes…</h2></div></header>${agendaFeedback()}`;
    else{
     const groups=buildReminders(today);
-    const total=groups.reduce((sum,group)=>sum+group.items.length,0);
-    remindersHost.innerHTML=`<header class="eh-card-head"><div><p class="eh-sec-title">Lembretes de mensagens</p><h2>${total?plural(total,'mensagem para mandar hoje','mensagens para mandar hoje'):'Nenhuma mensagem para mandar hoje'}</h2></div></header><div class="eh-reminder-grid">${groups.map(group=>`<section class="eh-reminder-group" aria-label="${esc(group.label)}"><h3><span class="eh-reminder-dot" data-group="${group.id}"></span>${esc(group.label)}<span class="eh-reminder-count">${group.items.length}</span></h3>${group.items.length?group.items.map(item=>`<div class="eh-reminder-row"><div><strong>${esc(item.name)}</strong><span>${esc(item.reason)}</span></div>${item.href?`<a class="btn btn-wa" href="${esc(item.href)}" target="_blank" rel="noopener" aria-label="WhatsApp para ${esc(item.name)}">${icon('whatsapp')}WhatsApp</a>`:'<span class="eh-no-phone">Sem telefone</span>'}</div>`).join(''):'<p class="eh-reminder-empty">Nada neste grupo hoje.</p>'}</section>`).join('')}</div>`;
+    const total=groups.reduce((sum,group)=>sum+group.items.filter(item=>!item.sent).length,0);
+    remindersHost.innerHTML=`<header class="eh-card-head"><div><p class="eh-sec-title">Lembretes de mensagens</p><h2>${total?plural(total,'mensagem para mandar hoje','mensagens para mandar hoje'):'Nenhuma mensagem para mandar hoje'}</h2></div></header><div class="eh-reminder-grid">${groups.map(group=>`<section class="eh-reminder-group" aria-label="${esc(group.label)}"><h3><span class="eh-reminder-dot" data-group="${group.id}"></span>${esc(group.label)}<span class="eh-reminder-count">${group.items.length}</span></h3>${group.items.length?group.items.map(item=>`<div class="eh-reminder-row${item.sent?' eh-reminder-sent':''}"><div><strong>${esc(item.name)}</strong><span>${item.sent?'Mensagem enviada \u2713 · ':''}${esc(item.reason)}</span></div><div class="eh-reminder-actions">${item.href?`<a class="btn btn-wa" href="${esc(item.href)}" target="_blank" rel="noopener" aria-label="WhatsApp para ${esc(item.name)}">${icon('whatsapp')}WhatsApp</a>`:'<span class="eh-no-phone">Sem telefone</span>'}${item.sentKey?`<button type="button" class="btn secondary eh-sent-toggle" data-reminder-sent="${esc(item.sentKey)}">${item.sent?'Desmarcar':'Mensagem enviada'}</button>`:''}</div></div>`).join(''):'<p class="eh-reminder-empty">Nada neste grupo hoje.</p>'}</section>`).join('')}</div>`;
    }
   }
   const totalHost=$('eh-day-total');

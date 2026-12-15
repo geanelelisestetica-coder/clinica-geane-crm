@@ -14,7 +14,8 @@ globalThis.GeaneSettingsUI={install(B){
  function askConfirm(message,okLabel='Confirmar'){return new Promise(resolve=>{let settled=false;const previous=document.activeElement;const finish=value=>{if(settled)return;settled=true;confirmBox.removeEventListener('close',onClose);if(confirmBox.open)confirmBox.close();if(previous?.focus)previous.focus({preventScroll:true});resolve(value);};const onClose=()=>finish(false);confirmBox.addEventListener('close',onClose);confirmBox.innerHTML=`<p id="confirm-dialog-message">${esc(message)}</p><div class="confirm-dialog-actions"><button type="button" class="btn secondary" data-confirm-cancel>Voltar</button><button type="button" class="btn primary" data-confirm-ok>${esc(okLabel)}</button></div>`;confirmBox.querySelector('[data-confirm-ok]').addEventListener('click',()=>finish(true));confirmBox.querySelector('[data-confirm-cancel]').addEventListener('click',()=>finish(false));if(!confirmBox.open)confirmBox.showModal();confirmBox.querySelector('[data-confirm-ok]').focus();});}
  async function refresh(){if(loading)return loading;if(saving||pending())return;catalogError='';loading=B.api('clinic-settings').then(value=>{if(!pending()){state=value;catalogError='';stale=false;if(active&&tab==='catalog')paint();}return value;}).catch(error=>{catalogError=error.message;if(!state&&active&&tab==='catalog'&&!pending())paint();else notice(error.message,true);}).finally(()=>{loading=null;});return loading;}
  async function refreshPayments(){if(paymentLoading)return paymentLoading;if(paymentDirty||saving)return;paymentError='';paymentLoading=B.api('payment-settings').then(value=>{if(!paymentDirty){paymentState=value;paymentError='';if(active&&tab!=='catalog')paintPayments();}return value;}).catch(error=>{paymentError=error.message;if(!paymentState&&active&&tab!=='catalog'&&!pending())paintPayments();else notice(error.message,true);}).finally(()=>{paymentLoading=null;});return paymentLoading;}
- function paint(){if(!active)return;host.innerHTML=`<header class="settings-heading"><div><h1>Configurações da clínica</h1><p>Cadastros compartilhados para as próximas contratações. O histórico mantém os valores registrados.</p></div>${tab==='catalog'&&B.canWrite?.()!==false?'<button type="button" class="btn primary" data-settings-new>Novo item do catálogo</button>':tab==='documents'&&B.canWrite?.()!==false?'<button type="button" class="btn primary" data-settings-template-new>Novo modelo</button>':''}</header><div class="routine-settings-navigation"><nav class="settings-tabs" aria-label="Configurações"><button type="button" data-settings-tab="catalog" class="${tab==='catalog'?'active':''}">Catálogo</button><button type="button" data-settings-tab="payments" class="${tab==='payments'?'active':''}">Formas de pagamento</button><button type="button" data-settings-tab="simulator" class="${tab==='simulator'?'active':''}">Simulador</button><button type="button" data-settings-tab="agenda" class="${tab==='agenda'?'active':''}">Agenda</button><button type="button" data-settings-tab="documents" class="${tab==='documents'?'active':''}">Documentos</button></nav><details class="routine-settings-tools"><summary>Ferramentas administrativas</summary><div><button type="button" class="btn secondary" data-view="relationship-settings">Regras de acompanhamento</button>${B.state?.().session?.permissions?.manage?'<button type="button" class="btn secondary" data-view="backup">Cópias de segurança</button>':''}</div></details></div><p id="clinic-settings-notice" class="settings-notice" role="status"></p><div id="clinic-settings-content"></div>`;
+ function paint(){if(!active)return;host.innerHTML=`<header class="settings-heading"><div><h1>Configurações da clínica</h1><p>Cadastros compartilhados para as próximas contratações. O histórico mantém os valores registrados.</p></div>${tab==='catalog'&&B.canWrite?.()!==false?'<button type="button" class="btn primary" data-settings-new>Novo item do catálogo</button>':tab==='documents'&&B.canWrite?.()!==false?'<button type="button" class="btn primary" data-settings-template-new>Novo modelo</button>':''}</header><div class="routine-settings-navigation"><nav class="settings-tabs" aria-label="Configurações"><button type="button" data-settings-tab="catalog" class="${tab==='catalog'?'active':''}">Catálogo</button><button type="button" data-settings-tab="payments" class="${tab==='payments'?'active':''}">Formas de pagamento</button><button type="button" data-settings-tab="simulator" class="${tab==='simulator'?'active':''}">Simulador</button><button type="button" data-settings-tab="agenda" class="${tab==='agenda'?'active':''}">Agenda</button><button type="button" data-settings-tab="documents" class="${tab==='documents'?'active':''}">Documentos</button><button type="button" data-settings-tab="messages" class="${tab==='messages'?'active':''}">Mensagens</button></nav><details class="routine-settings-tools"><summary>Ferramentas administrativas</summary><div><button type="button" class="btn secondary" data-view="relationship-settings">Regras de acompanhamento</button>${B.state?.().session?.permissions?.manage?'<button type="button" class="btn secondary" data-view="backup">Cópias de segurança</button>':''}</div></details></div><p id="clinic-settings-notice" class="settings-notice" role="status"></p><div id="clinic-settings-content"></div>`;
+  if(tab==='messages'){paintMessages();return;}
   if(tab==='agenda'){paintAgendaSettings();return;}
   if(tab==='documents'){paintDocuments();return;}
   if(tab!=='catalog'){paintPayments();return;}const content=$('clinic-settings-content');if(!state){content.innerHTML=catalogError?loadError(catalogError,'catalog'):'<p class="settings-empty">Carregando catálogo…</p>';return;}const rows=state.items||[],filtered=rows.filter(item=>(showInactive||item.active!==false)&&(!type||item.type===type)&&(!query||item.name.toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR'))));
@@ -159,6 +160,46 @@ globalThis.GeaneSettingsUI={install(B){
     $('settings-template-error').textContent=error.message;
     if(error.status===409||/mudou|outra janela/.test(error.message)){const reload=document.createElement('button');reload.type='button';reload.className='settings-link';reload.dataset.settingsTemplateRebase='';reload.textContent='Conferir versão atual mantendo o rascunho';$('settings-template-error').append(reload);}
    }finally{saving=false;form.querySelector('button[type=submit]').disabled=false;}
+  };
+ }
+
+ // Mensagens (Geane, 15/12/2026): modelo da confirmação de agenda,
+ // gravado no servidor para valer em todos os aparelhos.
+ let messagesState=null,messagesLoading=null;
+ function paintMessages(){
+  const target=$('clinic-settings-content');if(!target)return;
+  const DEFAULT='Olá, {nome}! Confirmando seu atendimento de {data} às {hora} — {procedimento}. Pode confirmar por aqui?';
+  if(!messagesState){
+   target.innerHTML='<p class="settings-empty">Carregando o modelo da mensagem…</p>';
+   if(!messagesLoading)messagesLoading=B.api('clinic-confirmation').then(value=>{messagesState={template:value.template||DEFAULT,version:value.templateVersion||0};if(active&&tab==='messages')paintMessages();}).catch(error=>{target.innerHTML='<p class="settings-error" role="alert">'+esc(error.message||'Não foi possível carregar o modelo.')+'</p>';}).finally(()=>{messagesLoading=null;});
+   return;
+  }
+  target.innerHTML=`<form id="settings-messages-form"><div class="settings-form-body">
+   <p class="settings-notice">Modelo da mensagem de confirmação de agenda, usada no botão WhatsApp dos lembretes da tela inicial. Variáveis: <strong>{nome}</strong>, <strong>{data}</strong>, <strong>{hora}</strong> e <strong>{procedimento}</strong>. Vale para todos os aparelhos.</p>
+   ${field('Mensagem de confirmação',`<textarea name="template" rows="4" maxlength="600" required>${esc(messagesState.template)}</textarea>`)}
+   <p class="settings-notice">Exemplo: <span id="settings-messages-preview"></span></p>
+   <p id="settings-messages-error" class="settings-error" role="alert"></p>
+   <p id="settings-messages-saved" role="status"></p>
+  </div><footer><button type="submit" class="btn primary">Salvar modelo</button> <button type="button" class="btn secondary" data-settings-messages-default>Voltar ao padrão</button></footer></form>`;
+  const form=$('settings-messages-form'),area=form.elements.template,preview=$('settings-messages-preview');
+  const render=()=>{preview.textContent=area.value.replaceAll('{nome}','Maria').replaceAll('{data}','16/12').replaceAll('{hora}','14:00').replaceAll('{procedimento}','Botox');};
+  area.addEventListener('input',render);render();
+  form.querySelector('[data-settings-messages-default]').addEventListener('click',()=>{area.value=DEFAULT;render();area.focus();});
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   const value=area.value.trim();if(!value)return;
+   const submit=form.querySelector('button[type=submit]');submit.disabled=true;
+   try{
+    const result=await B.api('clinic-confirmation-template-save',{version:messagesState.version,requestId:uuid(),data:{template:value}});
+    messagesState={template:result.template||value,version:result.templateVersion??messagesState.version+1};
+    const saved=$('settings-messages-saved');
+    if(saved)saved.textContent='Salvo \u2713 '+new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}).format(new Date());
+    globalThis.GeaneSavedIndicator?.show?.('settings-messages-form',{});
+    notice('Modelo de confirmação salvo.');
+   }catch(error){
+    const host=$('settings-messages-error');if(host)host.textContent=error.message||'Não foi possível salvar o modelo.';
+    if(error.status===409){messagesState=null;}
+   }finally{submit.disabled=false;}
   };
  }
  function paintAgendaSettings(){

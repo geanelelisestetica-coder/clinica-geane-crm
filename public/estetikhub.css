@@ -1795,3 +1795,9 @@ body.dense-workspace[data-screen]:not(.luxury-dark) .relationship-section .rel-s
 body:not(.luxury-dark){--danger:#B3402E;--danger-bg:#FBEAE6}
 body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-danger,body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-blocked,body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-notice.error,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-notice.error{color:#B3402E}
 body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-blocked,body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-notice.error,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-notice.error{background:#FBEAE6}
+
+/* Item 1 (15/12/2026): botão Mensagem enviada nos lembretes */
+.eh-reminder-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.eh-sent-toggle{padding:7px 11px;font-size:12px;border-radius:9px;min-height:32px}
+.eh-reminder-sent strong,.eh-reminder-sent span{opacity:.55;text-decoration:line-through}
+.eh-reminder-sent .eh-sent-toggle{opacity:1;text-decoration:none}
