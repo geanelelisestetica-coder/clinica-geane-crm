@@ -1257,7 +1257,7 @@ globalThis.GeaneRelationshipUI={install(B){
    const next=Array.from({length:total||Math.max(group.done+1,1)},(_,i)=>i+1).find(n=>!group.sessions.some(row=>row.number===n&&row.status==='completed'));
    if(next==null)continue;
    const proc=group.procedures.find(row=>row.status!=='cancelled'&&row.consumed<(row.sessionCount||group.total||1));
-   items.push({key:'protocol:'+group.id,type:'protocol',category:'protocolos',title:group.name,sub:'Sessão '+next+(total?' de '+total:''),groupId:group.id,sessionNumber:next,procedureId:proc?.id||group.procedures[0]?.id});
+   items.push({key:'protocol:'+group.id,type:'protocol',category:'protocolos',title:group.name,sub:'Sessão '+next+(total?' de '+total:'')+' · baixa 1 sessão'+(total?' · ficam '+(total-next):''),groupId:group.id,sessionNumber:next,total,done:group.done,procedureId:proc?.id||group.procedures[0]?.id});
   }
   if(data.club){
    const cycles=data.cycles||[],nextBooked=cycles.find(cycle=>cycle.status==='booked'&&!cycle.attended);
@@ -1281,7 +1281,7 @@ globalThis.GeaneRelationshipUI={install(B){
     const pending=item.quantity==null?null:Math.max(0,item.quantity-item.used);
     if(pending==null||pending<=0)continue;
     const openBalance=(Number(control.balance)>0||Number(control.ledgerBalance)>0)&&!control.paidInFullByCard;
-    items.push({key:'contract:'+control.targetId+':'+item.id,type:'contract',category:'contratos',title:control.items.length>1?item.name:control.title,sub:'Saldo contratado: '+(item.contractedQuantity>1&&item.unit==='mL'?item.contractedQuantity+' mL em '+pending+(pending===1?' atendimento':' atendimentos'):pending+' '+(pending===1?'sessão':'sessões'))+(openBalance?' · Saldo em aberto — registra com aviso':''),targetType:control.targetType,targetId:control.targetId,itemId:item.id,procedureKey:item.procedureKey||'other',contractedQuantity:item.contractedQuantity,unit:item.unit,control});
+    items.push({key:'contract:'+control.targetId+':'+item.id,type:'contract',category:'contratos',title:control.items.length>1?item.name:control.title,sub:'Saldo contratado: '+(item.contractedQuantity>1&&item.unit==='mL'?item.contractedQuantity+' mL em '+pending+(pending===1?' atendimento':' atendimentos'):pending+' '+(pending===1?'sessão':'sessões'))+(openBalance?' · Saldo em aberto — registra com aviso':''),targetType:control.targetType,targetId:control.targetId,itemId:item.id,procedureKey:item.procedureKey||'other',contractedQuantity:item.contractedQuantity,unit:item.unit,pending,control});
    }
   }
   return items;
@@ -1305,32 +1305,11 @@ globalThis.GeaneRelationshipUI={install(B){
    return;
   }
   const items=contractedPickerItems();
-  const byCategory=category=>items.filter(item=>item.category===category);
-  const itemRow=item=>{
-   if(item.disabled||item.disabledReason)return `<label class="ficha-pront-pick ficha-pront-pick-disabled"><input type="checkbox" disabled><span><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small>${item.disabledReason?`<small>${esc(item.disabledReason)}</small>`:''}</span></label>`;
-   const qty=item.type==='quantity'?`<label class="ficha-pront-qty"><span>Quantidade a executar</span><input type="number" name="qty-${esc(item.key)}" min="0.01" max="${esc(item.max)}" step="0.01" value="${esc(item.max)}"> ${esc(item.unit)}</label>`:'';
-   return `<label class="ficha-pront-pick"><input type="checkbox" name="item" value="${esc(item.key)}" ${preselect&&(preselect===item.key||fold(preselect)===fold(item.title))?'checked':''}><span><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${qty}</label>`;
-  };
-  const categoryBlock=(label,rows,empty)=>`<section class="ficha-pront-pick-group"><h4>${label}</h4>${rows.length?rows.map(itemRow).join(''):`<p class="rel-muted">${empty}</p>`}</section>`;
-  if(modal('Novo registro clínico',`<form id="prontuario-picker-form"><p><strong>O que será realizado hoje?</strong></p><p class="rel-muted">Tratamentos contratados disponíveis. Só aparece o que ainda tem saldo para executar — o planejado não aparece como contratado.</p>
-   ${categoryBlock('Protocolos e pacotes',byCategory('protocolos'),'Nenhum protocolo com sessão disponível.')}
-   ${categoryBlock('Pacotes contratados',byCategory('contratos'),'Nenhum pacote contratado com saldo.')}
-   ${categoryBlock('Planos de recorrência',byCategory('recorrencia'),'Nenhum plano de recorrência com aplicação disponível.')}
-   ${categoryBlock('Procedimentos contratados por quantidade',byCategory('quantidade'),'Nenhum procedimento por quantidade com saldo.')}
-   ${categoryBlock('Procedimentos avulsos','', 'Nenhum procedimento avulso contratado com saldo.')}
-   <section class="ficha-pront-pick-group"><h4>Outro registro clínico</h4><div class="ficha-pront-other">${[['avulso','Procedimento avulso'],['retorno','Retorno'],['avaliacao','Avaliação'],['observacao','Observação clínica'],['intercorrencia','Intercorrência']].map(([value,label])=>`<label><input type="radio" name="otherType" value="${value}"> ${label}</label>`).join('')}</div></section>
-   <p class="rel-muted">É possível selecionar mais de um procedimento no mesmo atendimento e informar uma quantidade inferior ao saldo disponível.</p>
-   <div class="rel-form-actions"><button class="btn primary">Iniciar registro clínico</button></div></form>`,{compact:'sheet'})===false)return;
-  $('prontuario-picker-form').onsubmit=event=>{
-   event.preventDefault();
-   const f=new FormData(event.currentTarget);
-   const selected=f.getAll('item').map(key=>items.find(item=>item.key===key)).filter(Boolean).map(item=>item.type==='quantity'?{...item,qty:Number(f.get('qty-'+item.key))||item.max}:{...item});
-   const otherType=f.get('otherType')||'';
-   if(!selected.length&&!otherType){$('rel-editor-error').textContent='Selecione um tratamento contratado ou um tipo de registro.';return;}
-   clinicalSelection={items:selected,otherType};
-   modalDirty=false; // a escolha do picker é o dado que segue para o formulário, não algo a descartar
-   clinicalRecordFormModal();
-  };
+  // Opção B (Geane, 16/12/2026): tela única compacta — escolher o que
+  // fez, quantidade com unidade, produto/lote e salvar, tudo na mesma
+  // folha por cima. Sem etapa separada de seleção.
+  clinicalSelection=null;modalDirty=false;
+  clinicalRecordFormModal(null,{pickerItems:items,preselect});
  }
  function collectProducts(form){
   return [...form.querySelectorAll('[data-prontuario-product]')].map(row=>{
@@ -1341,38 +1320,79 @@ globalThis.GeaneRelationshipUI={install(B){
  function productRowHtml(){
   return `<div class="ficha-pront-product" data-prontuario-product><div class="chart-form-grid">${field('Produto','<input name="productName" maxlength="240" placeholder="Ex.: Ácido hialurônico">')}${field('Fabricante','<input name="productMaker" maxlength="240">')}${field('Lote','<input name="productLot" maxlength="240">')}${field('Validade',`<input type="date" name="productValidity">`)}${field('Quantidade utilizada','<input name="productQty" maxlength="120" placeholder="Ex.: 1 mL">')}</div></div>`;
  }
- function clinicalRecordFormModal(draft){
+ function clinicalRecordFormModal(draft,options={}){
+  const pickerItems=options.pickerItems||null;
   const selection=clinicalSelection||{items:[],otherType:''};
   const values=draft?.values||{};
   const firstTitle=selection.items[0]?.title||({avulso:'Procedimento avulso',retorno:'Retorno',avaliacao:'Avaliação',observacao:'Observação clínica',intercorrencia:'Intercorrência'}[selection.otherType]||'Registro clínico');
   const alerts=parseAnamnesisAlerts();
   const alertText=[alerts.allergies[0]?('alergia a '+alerts.allergies[0]):'',alerts.medications[0]?('uso de '+alerts.medications[0]):'',alerts.conditions[0]||''].filter(Boolean).join(' · ');
-  const unit=selection.items.find(item=>item.type==='quantity'||item.unit==='mL')?.unit||'';
+  const unit=selection.items.find(item=>item.unit)?.unit||pickerItems?.find(item=>item.unit)?.unit||'';
   const val=name=>esc(values[name]||'');
   if(modal('Registro clínico — '+firstTitle,`<form id="prontuario-record-form">
    <p class="ficha-alert-note"><strong>Alertas da anamnese:</strong> ${alertText?esc(alertText):'nenhum alerta registrado.'} Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''}.</p>
+   ${pickerItems?`<section class="ficha-pront-single-pick"><h4>O que foi feito hoje? <small>Marque o contratado — a baixa aparece embaixo, antes de salvar.</small></h4><div class="ficha-pront-single-items">${pickerItems.length?pickerItems.map(item=>item.disabled||item.disabledReason?`<label class="ficha-pront-pick ficha-pront-pick-disabled"><input type="checkbox" disabled><span><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small>${item.disabledReason?`<small>${esc(item.disabledReason)}</small>`:''}</span></label>`:`<label class="ficha-pront-pick"><input type="checkbox" name="item" value="${esc(item.key)}" ${options.preselect&&(options.preselect===item.key||fold(options.preselect)===fold(item.title))?'checked':''}><span><strong>${esc(item.title)}</strong><small>${esc(item.sub)}</small></span>${item.type==='quantity'?`<label class="ficha-pront-qty"><span>Quantidade a executar</span><input type="number" name="qty-${esc(item.key)}" min="0.01" max="${esc(item.max)}" step="0.01" value="${esc(item.max)}"> ${esc(item.unit)}</label>`:''}</label>`).join(''):'<p class="rel-muted">Nenhum contratado com saldo. Use “Outro registro” abaixo.</p>'}</div><div class="ficha-pront-other">${[['avulso','Procedimento avulso'],['retorno','Retorno'],['avaliacao','Avaliação'],['observacao','Observação clínica'],['intercorrencia','Intercorrência']].map(([value,label])=>`<label><input type="radio" name="otherType" value="${value}"> ${label}</label>`).join('')}</div></section>`:''}
    <div class="chart-form-grid">${field('Data *',dateInput('performedOn',values.performedOn||today(),'required max="'+today()+'"'))}${field('Horário',`<input type="time" name="performedTime" value="${val('performedTime')}">`)}${field('Executor / profissional responsável *','<input name="professional" required maxlength="200" value="'+(values.professional||'Dra. Geane Lelis')+'">')}${field('Procedimento realizado *','<input name="procedureName" required maxlength="240" value="'+esc(values.procedureName||firstTitle)+'">')}${field('Região tratada','<input name="region" maxlength="240" value="'+val('region')+'" placeholder="Ex.: Terço superior da face">')}${field('Quantidade executada'+(unit?' ('+esc(unit)+')':''),`<input name="qtyExecuted" type="number" min="0.01" step="0.01" value="${esc(values.qtyExecuted||selection.items.find(item=>item.unit==='mL')?.contractedQuantity||'')}">`)}</div>
+   <section><h4>Produto e lote</h4><div id="prontuario-products">${productRowHtml()}</div><button type="button" class="btn secondary" data-prontuario-add-product>Adicionar produto</button></section>
+   <div class="chart-form-grid">${field('Retorno previsto',dateInput('returnOn',values.returnOn||''))}${field('Orientações entregues (pós-procedimento)',`<textarea name="postCare" rows="1" maxlength="5000">${val('postCare')}</textarea>`)}</div>
+   <details class="ficha-pront-more"><summary>Mais detalhes (opcional): técnica, intercorrências, evolução, fotos</summary>
    ${field('Descrição da técnica',`<textarea name="technique" rows="2" maxlength="5000">${val('technique')}</textarea>`)}
-   <section><h4>Produtos utilizados</h4><div id="prontuario-products">${productRowHtml()}</div><button type="button" class="btn secondary" data-prontuario-add-product>Adicionar produto</button><p class="rel-muted">Vários produtos e lotes podem ser registrados no mesmo atendimento.</p></section>
    ${field('Intercorrências',`<textarea name="incidents" rows="2" maxlength="5000" placeholder="O que aconteceu de diferente durante o atendimento, se houve.">${val('incidents')}</textarea>`)}
    ${field('Condutas adotadas',`<textarea name="conduct" rows="2" maxlength="5000">${val('conduct')}</textarea>`)}
-   ${field('Orientações entregues (pós-procedimento)',`<textarea name="postCare" rows="2" maxlength="5000">${val('postCare')}</textarea>`)}
    ${field('Evolução clínica',`<textarea name="evolution" rows="2" maxlength="5000" placeholder="Como a paciente evoluiu neste atendimento.">${val('evolution')}</textarea>`)}
-   <div class="chart-form-grid">${field('Retorno previsto',dateInput('returnOn',values.returnOn||''))}${field('Fotografias e anexos (opcional)','<input type="file" name="photos" multiple accept="image/*,.pdf">')}</div>
-   <p class="rel-muted">As fotografias ficam armazenadas internamente e não aparecem na tela principal do prontuário. Na prévia, o arquivo não é enviado — só o nome é registrado. O registro clínico não gera venda ou cobrança.</p>
-   <div class="rel-form-actions"><button type="button" class="btn secondary" data-prontuario-back-picker>Voltar</button><button type="button" class="btn secondary" data-prontuario-save-draft>Salvar rascunho</button><button class="btn primary">Salvar registro clínico</button></div></form>`,{compact:'sheet'})===false)return;
+   ${field('Fotografias e anexos (opcional)','<input type="file" name="photos" multiple accept="image/*,.pdf">')}
+   <p class="rel-muted">As fotografias ficam armazenadas internamente. O registro clínico não gera venda ou cobrança.</p></details>
+   <div class="ficha-pront-deduction" data-prontuario-deduction aria-live="polite"></div>
+   <div class="ficha-pront-duplicate" data-prontuario-duplicate role="alert" hidden></div>
+   <div class="rel-form-actions">${pickerItems?'':'<button type="button" class="btn secondary" data-prontuario-back-picker>Voltar</button>'}<button type="button" class="btn secondary" data-prontuario-save-draft>Salvar rascunho</button><button class="btn primary">Salvar registro clínico</button></div></form>`,{compact:'sheet'})===false)return;
   const form=$('prontuario-record-form');
+  const formRequestId=crypto.randomUUID(); // mesmo id em retry: servidor não duplica
+  const currentSelection=()=>{
+   if(!pickerItems)return selection;
+   const f=new FormData(form);
+   const items=f.getAll('item').map(key=>pickerItems.find(item=>item.key===key)).filter(Boolean).map(item=>item.type==='quantity'?{...item,qty:Number(f.get('qty-'+item.key))||item.max}:{...item});
+   return {items,otherType:f.get('otherType')||''};
+  };
+  const deductionText=(item,f)=>{
+   const qty=Number(f.get('qtyExecuted'))||0;
+   if(item.type==='protocol')return item.title+': baixa 1 sessão (sessão '+item.sessionNumber+(item.total?' de '+item.total:'')+')'+(item.total?' · ficam '+(item.total-item.sessionNumber)+' sessões':'')+'. Não vira '+(qty||1)+' sessões.';
+   if(item.type==='quantity'){const used=Number(item.qty)||qty||item.max;return item.title+': baixa '+fmtUnit(used,item.unit)+' de '+fmtUnit(item.max,item.unit)+' contratados · saldo fica '+fmtUnit(Math.max(0,item.max-used),item.unit)+' · 1 atendimento.';}
+   if(item.type==='contract'){const amount=item.unit&&qty?fmtUnit(qty,item.unit)+' em ':'';return item.title+': baixa '+amount+'1 atendimento'+(item.pending?' · ficam '+(item.pending-1)+' de '+item.pending+' atendimentos/sessões':'')+'. Quantidade não vira sessão.';}
+   if(item.type==='club')return item.title+': baixa 1 aplicação do clube.';
+   return item.title+': baixa 1 atendimento.';
+  };
+  const duplicateOf=(sel,f)=>{
+   const on=f.get('performedOn')||today();
+   const titles=sel.items.map(item=>item.title).concat(sel.otherType?[f.get('procedureName')]:[]);
+   return (prontuarioData().history||[]).find(row=>row.on===on&&titles.some(title=>{const a=fold(title).replace(/\s*—.*$/,'').trim(),b=fold(row.title).replace(/\s*—.*$/,'').trim();return a&&b&&(a===b||(a.length>=8&&b.includes(a))||(b.length>=8&&a.includes(b)));}));
+  };
+  const paintDeduction=()=>{
+   const f=new FormData(form),sel=currentSelection(),box=form.querySelector('[data-prontuario-deduction]'),dupBox=form.querySelector('[data-prontuario-duplicate]');
+   if(box)box.innerHTML='<strong>Antes de salvar — o que baixa do contratado:</strong>'+(sel.items.length?'<ul>'+sel.items.map(item=>'<li>'+esc(deductionText(item,f))+'</li>').join('')+'</ul>':sel.otherType?'<p>Outro registro: não baixa nada do contratado.</p>':'<p>Marque o que foi feito acima para ver a baixa.</p>');
+   const qtyInput=form.querySelector('[name="qtyExecuted"]'),qtyLabel=qtyInput?.closest('.rel-field')?.querySelector('span'),selUnit=sel.items.find(item=>item.unit)?.unit||'';
+   if(qtyLabel)qtyLabel.textContent='Quantidade executada'+(selUnit?' ('+selUnit+')':'')+(selUnit==='mL'?' — volume, não sessões':selUnit==='U'?' — unidades, não sessões':'');
+   const nameInput=form.querySelector('[name="procedureName"]');
+   if(nameInput&&sel.items[0]&&(!nameInput.value||nameInput.value==='Registro clínico'||pickerItems.some(item=>item.title===nameInput.value)))nameInput.value=sel.items[0].title;
+   const dup=duplicateOf(sel,f);
+   if(dupBox){dupBox.hidden=!dup;if(dup)dupBox.textContent='Atenção: já existe “'+dup.title+'” em '+fmt(dup.on)+' nesta ficha. Conferir para não duplicar o atendimento.';}
+   return dup;
+  };
+  form.addEventListener('input',paintDeduction);form.addEventListener('change',paintDeduction);paintDeduction();
   form.querySelector('[data-prontuario-add-product]').addEventListener('click',()=>{form.querySelector('#prontuario-products').insertAdjacentHTML('beforeend',productRowHtml());});
-  form.querySelector('[data-prontuario-back-picker]').addEventListener('click',()=>newClinicalRecordModal());
+  form.querySelector('[data-prontuario-back-picker]')?.addEventListener('click',()=>newClinicalRecordModal());
   form.querySelector('[data-prontuario-save-draft]').addEventListener('click',()=>{
    const f=new FormData(form);
-   clinicalDrafts.push({id:crypto.randomUUID(),patientId:detail.patient.id,createdOn:today(),title:f.get('procedureName')||'Registro clínico',values:Object.fromEntries(f.entries()),selection:clinicalSelection});
+   clinicalDrafts.push({id:crypto.randomUUID(),patientId:detail.patient.id,createdOn:today(),title:f.get('procedureName')||'Registro clínico',values:Object.fromEntries(f.entries()),selection:currentSelection()});
    modalDirty=false;editor.close();paintDetail();notice('Rascunho salvo. Nenhum saldo foi consumido.');
   });
   form.onsubmit=async event=>{
    event.preventDefault();
    if(saving)return;
    const f=new FormData(form);
+   const selection=currentSelection();
+   if(!selection.items.length&&!selection.otherType){$('rel-editor-error').textContent='Marque o que foi feito hoje ou um tipo de outro registro.';return;}
+   const dup=duplicateOf(selection,f);
+   if(dup&&!(await askConfirm('Já existe “'+dup.title+'” em '+fmt(dup.on)+' nesta ficha. Salvar outro registro mesmo assim?','Salvar mesmo assim')))return;
    const performedOn=f.get('performedOn'),performedTime=f.get('performedTime')||'';
    const products=collectProducts(form);
    const photoNames=[...form.elements.photos.files].map(file=>file.name).join('; ');
@@ -1388,10 +1408,10 @@ globalThis.GeaneRelationshipUI={install(B){
    try{
     for(const item of selection.items){
      if(item.type==='protocol'){
-      await B.api('patient-chart-save',{personId:p.id,requestId:crypto.randomUUID(),kind:'combo-session',version:0,data:{groupId:item.groupId,sessionNumber:item.sessionNumber,performedOn,performedTime,status:'completed',notes,items:[{procedureId:item.procedureId,quantity:1,procedureName:f.get('procedureName'),product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),executor:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',applicationUnits:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):null,notes:f.get('evolution')||''}]}});
+      await B.api('patient-chart-save',{personId:p.id,requestId:formRequestId+':'+item.key,kind:'combo-session',version:0,data:{groupId:item.groupId,sessionNumber:item.sessionNumber,performedOn,performedTime,status:'completed',notes,items:[{procedureId:item.procedureId,quantity:1,procedureName:f.get('procedureName'),product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),executor:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',applicationUnits:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):null,notes:f.get('evolution')||''}]}});
      }else if(item.type==='quantity'){
       const qty=Number(item.qty)||Number(f.get('qtyExecuted'))||0;
-      await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),procedureKey:item.procedureKey,performedOn,maintenanceOn:f.get('returnOn')||null,amount:null,notes,chartData:{name:item.name,quantity:item.contracted,volumeMl:qty>0?qty:undefined,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),professional:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',returnOn:f.get('returnOn')||null,performedTime}});
+      await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:formRequestId+':'+item.key,procedureKey:item.procedureKey,performedOn,maintenanceOn:f.get('returnOn')||null,amount:null,notes,chartData:{name:item.name,quantity:item.contracted,volumeMl:qty>0?qty:undefined,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),professional:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',returnOn:f.get('returnOn')||null,performedTime}});
      }else if(item.type==='contract'){
       // Sessão de pacote contratado: com saldo devedor aparece só o aviso
       // e o registro segue (Geane, 12/12/2026) — nunca bloqueia.
@@ -1399,12 +1419,12 @@ globalThis.GeaneRelationshipUI={install(B){
       const openBalance=(Number(control.balance)>0||Number(control.ledgerBalance)>0)&&!control.paidInFullByCard;
       const due=Math.max(Number(control.balance||0),0);
       if(openBalance&&!(await askConfirm('Essa paciente tem um saldo em aberto'+(due>0?' de '+money(due):'')+'. Registrar a sessão mesmo assim?','Registrar mesmo assim')))return;
-      await B.api('patient-chart-contract-session',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),targetType:control.targetType,targetId:control.targetId,itemId:item.itemId,controlVersion:control.controlVersion,targetVersion:control.targetVersion,mode:'record',performedOn,notes:notes||('Sessão de '+f.get('procedureName')),procedureKey:['botox','filler','biostimulator','cleansing','peeling','microneedling','hair','other'].includes(item.procedureKey)?item.procedureKey:'other',volumeMl:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):null,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),executor:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',...(openBalance?{confirmOpenInstallment:true}:{})});
+      await B.api('patient-chart-contract-session',{personId:p.id,personVersion:p.profile_version,requestId:formRequestId+':'+item.key,targetType:control.targetType,targetId:control.targetId,itemId:item.itemId,controlVersion:control.controlVersion,targetVersion:control.targetVersion,mode:'record',performedOn,notes:notes||('Sessão de '+f.get('procedureName')),procedureKey:['botox','filler','biostimulator','cleansing','peeling','microneedling','hair','other'].includes(item.procedureKey)?item.procedureKey:'other',volumeMl:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):null,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),executor:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',...(openBalance?{confirmOpenInstallment:true}:{})});
      }
     }
     if(selection.otherType||!selection.items.length){
      const key=selection.otherType==='avulso'?'other':'other';
-     await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:crypto.randomUUID(),procedureKey:key,performedOn,maintenanceOn:f.get('returnOn')||null,amount:null,notes:'Tipo de registro: '+({avulso:'Procedimento avulso',retorno:'Retorno',avaliacao:'Avaliação',observacao:'Observação clínica',intercorrencia:'Intercorrência'}[selection.otherType]||'Registro clínico')+(notes?'\n'+notes:''),chartData:{name:f.get('procedureName'),quantity:1,volumeMl:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):undefined,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),professional:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',returnOn:f.get('returnOn')||null,performedTime}});
+     await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:formRequestId+':other',procedureKey:key,performedOn,maintenanceOn:f.get('returnOn')||null,amount:null,notes:'Tipo de registro: '+({avulso:'Procedimento avulso',retorno:'Retorno',avaliacao:'Avaliação',observacao:'Observação clínica',intercorrencia:'Intercorrência'}[selection.otherType]||'Registro clínico')+(notes?'\n'+notes:''),chartData:{name:f.get('procedureName'),quantity:1,volumeMl:f.get('qtyExecuted')?Number(f.get('qtyExecuted')):undefined,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),professional:f.get('professional')||'',guidanceDelivered:f.get('postCare')||'',returnOn:f.get('returnOn')||null,performedTime}});
     }
     if(draft)clinicalDrafts=clinicalDrafts.filter(row=>row.id!==draft.id);
     prontuarioSavedFlash={patientId:p.id,title:String(f.get('procedureName')||firstTitle),on:performedOn,time:performedTime};
