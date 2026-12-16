@@ -58,3 +58,25 @@ test('Próximas ações: largura mínima do texto, sem quebra letra por letra',(
  assert.match(css,/\.ficha-actions-list li strong\{flex:1 1 180px;min-width:180px;overflow-wrap:normal;word-break:normal\}/);
  assert.match(css,/\.ficha-actions-list li\{flex-wrap:wrap\}/);
 });
+
+test('Ingrid: vínculo genérico não vence variante 3x novos (sessões + total exato)',async()=>{
+ const {patientClubMemberships}=await import('../lib/relationship-engine.js');
+ const contract={id:'c-ingrid',kind:'contract',person_id:'p',data:{title:'Clube do Botox',status:'active',contractedOn:'2026-12-03',amount:2640,chartData:{catalogId:'club-botox-generico',protocol:{type:'annual-club',clubKind:'botox',startOn:'2026-12-03',endOn:'2027-12-03'}},terms:{type:'package',installments:12,items:[{id:'i1',name:'Sessão',quantity:3}]}}};
+ const link={id:'link',kind:'planning',person_id:'p',data:{mode:'contract-use',targetType:'contract',targetId:'c-ingrid',itemId:'i1',quantity:1,linked:true}};
+ const members=patientClubMemberships({},[contract,link],[],'2026-12-15');
+ assert.equal(members[0].sessionsDone,1);assert.equal(members[0].sessionsTotal,3);
+ assert.equal(members[0].total,2640);assert.equal(members[0].monthlyPrice,220);
+ assert.equal(members[0].catalogId,'club-botox-generico');
+ const ctx={console};ctx.globalThis=ctx;vm.createContext(ctx);
+ vm.runInContext(read('../public/relationship-lib.js'),ctx);
+ const catalog=[
+  {id:'club-botox-generico',data:{name:'Clube do Botox',classification:'plano-recorrencia',clubKind:'botox',sessions:null,price:null}},
+  {id:'club-botox-3x-renovacao',data:{name:'clube do botox 3x renovação',classification:'plano-recorrencia',clubKind:'botox',sessions:3,price:2520,monthlyPrice:210}},
+  {id:'club-botox-3x-novos',data:{name:'clube do botox 3x novos',classification:'plano-recorrencia',clubKind:'botox',sessions:3,price:2640,monthlyPrice:220}},
+ ];
+ const plans=ctx.GeaneRelationshipLib.recurrencePlans(catalog,[{id:'p',name:'Ingrid Fictícia',club_memberships:members}]);
+ const variants=Object.fromEntries(plans[0].variants.map(v=>[v.name,v.patients]));
+ assert.equal(variants['clube do botox 3x novos'],1);
+ assert.equal(variants['clube do botox 3x renovação'],0);
+ assert.equal(variants['Clube do Botox'],0);
+});

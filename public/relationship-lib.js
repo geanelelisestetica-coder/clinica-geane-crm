@@ -665,7 +665,11 @@ function recurrencePlans(catalog=[],patients=[]){
    const sessions=Number(d.sessions??d.sessionCount??d.sessoes);
    const catalogId=membership.catalogId??membership.catalog_id??(String(membership.id||'').startsWith('club:')?String(membership.id).slice(5):null);
    let score=0;
-   if(catalogId&&catalogId===item.id)score=Math.max(score,100);
+   // Vínculo genérico (variante sem sessões, ex. "Clube do Botox") não
+   // vence variante específica que casa sessões + total exato da
+   // contratação (caso Ingrid: 3 sessões, R$ 2.640 = 3x novos).
+   const specific=Number.isInteger(sessions)&&sessions>0;
+   if(catalogId&&catalogId===item.id)score=Math.max(score,specific?100:30);
    // Apelidos antigos: membership "skin"/"botox" x variante "club-skin".
    const memberKey=fold(catalogId||membership.id||'');
    if(memberKey&&fold(item.id).endsWith('-'+memberKey))score=Math.max(score,20);
@@ -680,7 +684,9 @@ function recurrencePlans(catalog=[],patients=[]){
    const labelSessions=/(\d+)\s*(?:aplicac|sess)/.exec(fold(membership.planLabel||''));
    if(labelSessions&&Number(labelSessions[1])===sessions)score=Math.max(score,40);
    const total=Number(d.price??d.totalPrice??d.valorTotal),memberTotal=Number(membership.total??membership.totalPrice??membership.price);
-   if(total>0&&memberTotal>0&&Math.abs(total-memberTotal)<0.01)score=Math.max(score,30);
+   if(total>0&&memberTotal>0&&Math.abs(total-memberTotal)<0.01)score=Math.max(score,specific&&membership.sessionsTotal===sessions?95:30);
+   const memberMonthly=Number(membership.monthlyPrice),variantMonthly=Number(d.monthlyPrice??d.valorMensal??d.monthly);
+   if(specific&&membership.sessionsTotal===sessions&&memberMonthly>0&&variantMonthly>0&&Math.abs(memberMonthly-variantMonthly)<0.01)score=Math.max(score,90);
    return score;
   };
   const assigned=new Map(); // paciente -> índice da variante (ou -1)
