@@ -20,5 +20,5 @@ assert.match(ui,/1\. Forma de pagamento/);
 assert.match(ui,/2\. Banco \/ operadora/);
 assert.match(ui,/bindPaymentTwoStep\(form,settings,'agreedPaymentMethod'\)/);
 assert.match(ui,/bindPaymentTwoStep\(negForm,paySettings,'paymentMethod'\)/);
-assert.match(ui,/bindPaymentOverlay/);
-assert.match(ui,/Ir para o pagamento/);
+assert.doesNotMatch(ui,/bindPaymentOverlay/);
+assert.doesNotMatch(ui,/Ir para o pagamento/);

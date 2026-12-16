@@ -12,4 +12,4 @@ test('registrar pagamento abre folha compacta por cima, sem mudar cálculo',()=>
  assert.match(rel,/options\.compact===true\?'Aviso rápido':'EstetikHub · Ficha da paciente'/);
 });
 
-test('pagamento uma tela só sem etapas repetidas',()=>{const fin=readFileSync(new URL('../public/finance-ui.js',import.meta.url),'utf8');const rec=readFileSync(new URL('../public/receipt-ui.js',import.meta.url),'utf8');assert.match(chart,/simple:true/);assert.match(fin,/simple:true/);assert.match(rec,/Banco \/ operadora/);assert(!chart.includes('>Ir para o pagamento</button>'));assert.match(chart,/bindPaymentOverlay\(form\)\{return;/);});
+test('pagamento uma tela só sem etapas repetidas',()=>{const fin=readFileSync(new URL('../public/finance-ui.js',import.meta.url),'utf8');const rec=readFileSync(new URL('../public/receipt-ui.js',import.meta.url),'utf8');assert.match(chart,/simple:true/);assert.match(fin,/simple:true/);assert.match(rec,/Banco \/ operadora/);assert(!chart.includes('>Ir para o pagamento</button>'));assert.doesNotMatch(chart,/bindPaymentOverlay/);});

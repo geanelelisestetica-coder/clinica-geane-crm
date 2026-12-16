@@ -30,11 +30,10 @@ test('repasse de taxas é preservado nos termos',()=>{
  assert.equal(terms.feePassThrough.baseAmount,1500);
 });
 
-test('overlay de pagamento fica dentro do form; documentos sem corrida; pad força abertura',()=>{
+test('sem tela de pagamento repetida; documentos sem corrida; pad força abertura',()=>{
  const ui=readFileSync(new URL('../public/patient-chart-ui.js',import.meta.url),'utf8');
- assert.match(ui,/slot\.append\(section\);\s+form\.append\(overlay\)/);
- assert.match(ui,/append\(side\);form\.append\(overlay\)/);
- assert.doesNotMatch(ui,/document\.body\.append\(overlay\)/);
+ assert.doesNotMatch(ui,/Ir para o pagamento|bindPaymentOverlay|bindNegotiatePaymentOverlay/);
+ assert.match(ui,/neg-actions neg-footer/);
  const docs=readFileSync(new URL('../public/patient-chart-documents-ui.js',import.meta.url),'utf8');
  assert.match(docs,/templatesPromise/);
  assert.match(docs,/\{force:true\}/);

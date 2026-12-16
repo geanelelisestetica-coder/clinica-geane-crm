@@ -19,9 +19,13 @@ assert.match(css,/\.neg-main>\.rel-field\{max-width:460px\}/);
 // Formulário e salvamento preservados
 assert.match(ui,/id="chart-planning-negotiate-form"/);
 assert.match(ui,/data-neg-total/); assert.match(ui,/name="paymentMethod" required/);
-// Só dois botões (decisão da Geane 15/12): Apresentar proposta e Salvar rascunho
+// Rodapé fixo (Geane 16/12): Apresentar, Salvar rascunho e Contratar
+assert.match(ui,/neg-actions neg-footer/);
 assert.match(ui,/value="presented">Apresentar proposta/);
 assert.match(ui,/value="draft">Salvar rascunho/);
+assert.match(ui,/value="contract">Contratar/);
+assert.match(css,/\.neg-footer\{position:sticky/);
+assert.doesNotMatch(ui,/Ir para o pagamento/);
 assert.doesNotMatch(ui,/Salvar como nova simulação/);
 console.log('negociar-proposta-overlay: ok');
 // Proposta apresentada: WhatsApp + Imprimir/PDF no cartão; cache sincronizado (causa do overlay embutido)
