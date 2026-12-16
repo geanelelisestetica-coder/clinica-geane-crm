@@ -135,29 +135,29 @@ async function dashboardSetup(t){
 }
 const funnelNumbers=d=>[...d.querySelectorAll('.metrics-funnel .day-metric strong')].map(node=>node.textContent);
 
-test('tela mostra contando a partir de 14/12/2026 por padrão e a data é editável com Salvo',async t=>{
+test('tela mostra contando a partir de 01/12/2026 por padrão e a data é editável com Salvo',async t=>{
  const x=await dashboardSetup(t),d=x.d;
  const text=()=>d.querySelector('#routine-metrics').textContent;
- assert.match(text(),/Contando a partir de 14\/12\/2026/);
- assert.equal(d.querySelector('#metrics-counting-from').value,'2026-12-14');
- assert.deepEqual(funnelNumbers(d),['3','2','1','2','2']);
- assert.match(text(),/Gestão · contando a partir de 14\/12\/2026/);
+ assert.match(text(),/Contando a partir de 01\/12\/2026/);
+ assert.equal(d.querySelector('#metrics-counting-from').value,'2026-12-01');
+ assert.deepEqual(funnelNumbers(d),['4','3','2','3','3']);
+ assert.match(text(),/Gestão · contando a partir de 01\/12\/2026/);
  assert.doesNotMatch(text(),/vida toda/);
  // Períodos maiores continuam dentro do recorte.
  d.querySelector('[data-metrics-period="year"]').click();await x.settle();
- assert.deepEqual(funnelNumbers(d),['3','2','1','2','2']);
+ assert.deepEqual(funnelNumbers(d),['4','3','2','3','3']);
  d.querySelector('[data-metrics-period="custom"]').click();await x.settle();
  const from=d.querySelector('#metrics-from');from.value='2026-01-01';
  from.dispatchEvent(new x.w.Event('change',{bubbles:true}));await x.settle();
- assert.deepEqual(funnelNumbers(d),['3','2','1','2','2']);
- assert.match(text(),/contando a partir de 14\/12\/2026/);
+ assert.deepEqual(funnelNumbers(d),['4','3','2','3','3']);
+ assert.match(text(),/contando a partir de 01\/12\/2026/);
  // Editar a data: salva, mostra Salvo ✓ e os números acompanham.
  const input=d.querySelector('#metrics-counting-from');
- input.value='2026-12-01';
+ input.value='2026-12-14';
  input.dispatchEvent(new x.w.Event('change',{bubbles:true}));await x.settle();
- assert.match(text(),/Contando a partir de 01\/12\/2026/);
+ assert.match(text(),/Contando a partir de 14\/12\/2026/);
  assert.match(d.querySelector('#metrics-counting-saved').textContent,/Salvo ✓/);
- assert.ok(funnelNumbers(d).map(Number)[0]>3);
+ assert.ok(funnelNumbers(d).map(Number)[0]<4);
  const saved=JSON.parse(x.w.localStorage.getItem('geane-dashboard-prefs:default'));
- assert.equal(saved.metricsCountingFrom,'2026-12-01');
+ assert.equal(saved.metricsCountingFrom,'2026-12-14');
 });

@@ -37,15 +37,16 @@ globalThis.GeaneDashboardUI={install(B){
   {id:'aniversario',text:'Feliz aniversário! Que seu novo ano venha com muita saúde — e, se quiser, agendamos um cuidado para celebrar.'},
   {id:'manutencao',text:'Olá! Está na hora de agendar sua manutenção para manter o resultado. Tenho horários nesta e na próxima semana.'},
  ];
- // Início da contagem das métricas (Geane, 13/12/2026, 23:45): padrão
- // 14/12/2026, editável na própria tela de Métricas e guardado nas
- // preferências do painel, como as demais configurações desta tela.
+ // Início da contagem das métricas (Geane, 16/12/2026): padrão
+ // 01/12/2026 (antes era 14/12/2026), editável na própria tela de
+ // Métricas e guardado nas preferências do painel. Quem tinha o
+ // padrão antigo salvo migra uma vez para 01/12/2026.
  // É recorte de exibição: nada do histórico é apagado ou alterado.
- const DEFAULT_COUNTING_FROM='2026-12-14';
+ const DEFAULT_COUNTING_FROM='2026-12-01';
  const countingFromOf=()=>/^\d{4}-\d{2}-\d{2}$/.test(prefs.metricsCountingFrom||'')?prefs.metricsCountingFrom:DEFAULT_COUNTING_FROM;
  const defaultPrefs=()=>({env:'gestao',theme:'luxury',homeView:'dashboard',metricsCountingFrom:DEFAULT_COUNTING_FROM,hiddenCards:[],cardOrder:['funnel','review','procedures','spenders','origins','management','opportunities','charts','analytics'],favorites:[],drafts:DEFAULT_DRAFTS.map(d=>({...d}))});
  let prefs=defaultPrefs();
- try{const saved=JSON.parse(localStorage.getItem(prefsKey())||'null');if(saved&&typeof saved==='object')prefs={...defaultPrefs(),...saved,drafts:Array.isArray(saved.drafts)&&saved.drafts.length?saved.drafts:defaultPrefs().drafts};}catch{}
+ try{const saved=JSON.parse(localStorage.getItem(prefsKey())||'null');if(saved&&typeof saved==='object'){prefs={...defaultPrefs(),...saved,drafts:Array.isArray(saved.drafts)&&saved.drafts.length?saved.drafts:defaultPrefs().drafts};if(prefs.metricsCountingFrom==='2026-12-14'&&!prefs.metricsCountingMigrated20261201){prefs.metricsCountingFrom=DEFAULT_COUNTING_FROM;prefs.metricsCountingMigrated20261201=true;try{localStorage.setItem(prefsKey(),JSON.stringify(prefs));}catch{}}}}catch{}
  const savePrefs=()=>{try{localStorage.setItem(prefsKey(),JSON.stringify(prefs));}catch{}};
  let metricsFilters={from:'',to:'',procedure:'',origin:'',paymentMethod:''},metricsPeriod='month',drill=null,dictionary=null,dictionaryLoading=null,analyticsAnswer=null,analyticsLoading=false,analyticsDraft='',homeRedirected=false,lastMetricsData=null;
  const METRIC_CARDS=[['funnel','Funil completo'],['review','Revisão do mês'],['charts','Gráficos'],['management','Gestão'],['opportunities','Oportunidades'],['procedures','Procedimentos mais feitos'],['spenders','Quem gastou mais'],['origins','Origens e cidades'],['analytics','Pergunte aos dados']];
