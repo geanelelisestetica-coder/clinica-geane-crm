@@ -1159,7 +1159,7 @@ globalThis.GeanePatientChartUI={install(B){
   <aside class="neg-side">
   <div class="neg-side-grid">${field('Orçamento da paciente (R$)',number('patientBudget',proposal?.data.patientBudget??''))}${field('Desconto',`<select name="discountType">${options([['percent','Percentual (%)'],['amount','Valor (R$)']],proposal?.data.discountType||'percent')}</select>`)}${field('Desconto aplicado',number('discountValue',proposal?.data.discountValue??0))}</div>
   <h4 class="neg-side-title">Pagamento</h4>
-  <div class="neg-side-grid">${field('Forma de pagamento *',`<select name="paymentMethod" required><option value="">Escolha</option>${['Pix','Link de pagamento (Asaas)','InfinitePay','Sicoob','Dinheiro','Transferência','Boleto','Cartão de débito','Cartão de crédito','Cartão recorrente','Múltiplo'].map(method=>`<option value="${method}" ${proposal?.data.paymentMethod===method?'selected':''}>${method}</option>`).join('')}</select>`)}${field('Entrada (R$)',number('downPayment',proposal?.data.downPayment??0))}${field('Parcelas',input('installments',proposal?.data.installments??1,'number','min="1" max="120" step="1" required'))}</div>
+  <div class="neg-side-grid">${field('Forma de pagamento *',`<select name="paymentMethod" required><option value="">Escolha</option>${['Pix','Link de pagamento (Asaas)','Link InfinitePay','InfinitePay','Sicoob','Dinheiro','Transferência','Boleto','Cartão de débito','Cartão de crédito','Cartão recorrente','Múltiplo'].map(method=>`<option value="${method}" ${proposal?.data.paymentMethod===method?'selected':''}>${method}</option>`).join('')}</select>`)}${field('Entrada (R$)',number('downPayment',proposal?.data.downPayment??0))}${field('Parcelas',input('installments',proposal?.data.installments??1,'number','min="1" max="120" step="1" required'))}</div>
   <div class="chart-proposal-summary neg-summary" aria-live="polite"><span>Subtotal <strong data-neg-subtotal>—</strong></span><span>Desconto <strong data-neg-discount>—</strong></span><span>Créditos <strong data-neg-credits>—</strong></span><span>Entrada <strong data-neg-down>—</strong></span><span class="chart-proposal-final">Total <strong data-neg-total>—</strong></span><span>Parcela <strong data-neg-installment>—</strong></span></div>
   <p class="form-error" role="alert" data-planning-form-error></p>
   <div class="rel-form-actions neg-actions"><button type="submit" class="btn primary" name="submitMode" value="presented">Apresentar proposta</button><button type="submit" class="btn secondary" name="submitMode" value="draft">Salvar rascunho</button></div>
@@ -1834,13 +1834,14 @@ function financeStatementEditor(){
  }
  function contractPaymentMethods(settings){
   // Formas completas sempre visíveis na contratação (pedido da Geane,
-  // 16/12/2026): link é sempre Asaas; InfinitePay e Sicoob aparecem
+  // 16/12/2026): Link Asaas e Link InfinitePay (recebe no outro dia)
+  // são opções distintas; InfinitePay e Sicoob aparecem
   // mesmo se a opção cadastrada estiver inativa/sem taxa. Métodos
   // cadastrados ativos vêm primeiro, com as taxas deles.
   const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const configured=(settings?.methods||[]).filter(method=>method.active).map(method=>[method.id,method.name]);
   const names=configured.map(([,name])=>fold(name));
-  const canonical=[['Pix',names.some(name=>name.startsWith('pix'))],['Link de pagamento (Asaas)',names.some(name=>name.includes('link'))],['InfinitePay',names.some(name=>name.includes('infinite'))],['Sicoob',names.some(name=>name.includes('sicoob'))],['Dinheiro',names.some(name=>name.startsWith('dinheiro'))],['Transferência',names.some(name=>name.startsWith('transferencia'))],['Boleto',names.some(name=>name.startsWith('boleto'))],['Cartão de débito',names.some(name=>name.includes('debito'))],['Cartão de crédito',names.some(name=>name.includes('credito'))],['Cartão recorrente',names.some(name=>name.includes('recorrente'))],['Outro',names.some(name=>name==='outro')]];
+  const canonical=[['Pix',names.some(name=>name.startsWith('pix'))],['Link de pagamento (Asaas)',names.some(name=>name.includes('link')&&!name.includes('infinite'))],['Link InfinitePay',names.some(name=>name.includes('link')&&name.includes('infinite'))],['InfinitePay',names.some(name=>name.includes('infinite')&&!name.includes('link'))],['Sicoob',names.some(name=>name.includes('sicoob'))],['Dinheiro',names.some(name=>name.startsWith('dinheiro'))],['Transferência',names.some(name=>name.startsWith('transferencia'))],['Boleto',names.some(name=>name.startsWith('boleto'))],['Cartão de débito',names.some(name=>name.includes('debito'))],['Cartão de crédito',names.some(name=>name.includes('credito'))],['Cartão recorrente',names.some(name=>name.includes('recorrente'))],['Outro',names.some(name=>name==='outro')]];
   return [...configured,...canonical.filter(([,present])=>!present).map(([name])=>[name,name])];
  }
  function applyPaymentMethod(select,paymentMethod){
