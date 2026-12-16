@@ -57,3 +57,20 @@ test('Duda: 4 mL é 1 atendimento, não 4 sessões',async()=>{
  const chart=readFileSync(new URL('../public/patient-chart-ui.js',import.meta.url),'utf8');
  assert.match(chart,/quantityUnit\?1:chartData\.quantity/);
 });
+
+test('4 mL executado não infla sessões; rascunho mantém repasse; documentos geram',async()=>{
+ const {buildContractControl}=await import('../lib/contract-control.js');
+ const contractId=randomUUID(),procedureId=randomUUID();
+ const agreement={id:contractId,kind:'contract',version:1,data:{title:'Preenchimento',amount:1500,contractedOn:'2026-12-15',procedureKey:'filler',chartData:{name:'Preenchimento',quantity:4,procedureKey:'filler'},terms:{type:'package',items:[{id:'primary',name:'Preenchimento',quantity:4}],release:'immediate',paymentMethod:'InfinitePay'}}};
+ const use={id:randomUUID(),kind:'planning',version:1,data:{mode:'contract-use',targetType:'contract',targetId:contractId,itemId:'primary',procedureId,quantity:4,linked:true}};
+ const [row]=buildContractControl({entries:[agreement,use],procedures:[{id:procedureId,status:'active',procedure_key:'filler',performed_on:'2026-12-15'}],today:'2026-12-16'}).contracts;
+ assert.equal(row.count,1);assert.equal(row.used,1);assert.equal(row.items[0].used,1);
+ assert.equal(row.uses[0].executedQuantity,4);assert.equal(row.uses[0].executedUnit,'mL');
+ const chart=readFileSync(new URL('../public/patient-chart-ui.js',import.meta.url),'utf8');
+ assert.match(chart,/feePassThroughHtml\(Boolean\(proposal\?\.data\.feePassThrough\)\)/);
+ assert.match(chart,/paymentTwoStepHtml\(proposal\?\.data\.paymentMethod/);
+ const docs=readFileSync(new URL('../public/patient-chart-documents-ui.js',import.meta.url),'utf8');
+ assert.match(docs,/imageDocMissing/);
+ assert.match(docs,/prepareConsentTerms\(\{forceRenew:true\}\)/);
+ assert.match(docs,/data-doc-cycle-open-wa/);
+});

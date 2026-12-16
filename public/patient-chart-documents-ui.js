@@ -226,9 +226,13 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    created++;}catch(error){failures.push('contrato: '+error.message);}
   }
   try{created+=await prepareConsentTerms();}catch(error){failures.push('TCLE: '+error.message);}
+  if(controls.length&&!documents().some(row=>row.data.category==='consent'&&!['cancelled','superseded','archived'].includes(row.data.status))){
+   try{created+=await prepareConsentTerms({forceRenew:true});}catch(error){failures.push('TCLE: '+error.message);}
+  }
   const imageStatus=D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()});
   const imageTemplate=templateOptions('image-authorization')[0];
-  if(imageTemplate&&!['active','refused','revoked','pending-signature'].includes(imageStatus.state)){
+  const imageDocMissing=!documents().some(row=>row.data.category==='image-authorization'&&!['cancelled','superseded','archived'].includes(row.data.status));
+  if(imageTemplate&&imageDocMissing&&!['active','refused','revoked'].includes(imageStatus.state)){
    const existing=latestAuthorization();
    const purposes=existing?.data?.purposes||{};
    const documentId=uuid();
