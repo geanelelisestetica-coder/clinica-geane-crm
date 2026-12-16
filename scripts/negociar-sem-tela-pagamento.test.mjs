@@ -25,3 +25,13 @@ test('confirmar salva, fecha e não trava após erro',()=>{
  // data da contratação pré-preenchida (campo obrigatório vazio travava o confirmar)
  assert.match(ui,/input\('contractedOn',today\(\),'date'/);
 });
+test('Contratar vem preenchido da negociação, editável, compacto por cima',()=>{
+ assert.match(ui,/paymentTwoStepHtml\(defaults\.paymentMethod\|\|source\?\.data\?\.paymentMethod/);
+ assert.match(ui,/paymentTwoStepHtml\(selection\?\.paymentMethod\|\|selection\?\.proposal\?\.data\?\.paymentMethod/);
+ assert.match(ui,/feePassThroughHtml\(Boolean\(selection\?\.proposal\?\.data\?\.feePassThrough\)\)/);
+ assert.match(ui,/feePassThroughHtml\(Boolean\(typeof source!=='undefined'&&source\?\.data\?\.feePassThrough\)\)/);
+ assert.match(ui,/negCount=String\(source\?\.data\?\.installments/);
+ assert.match(ui,/negInstallments=String\(selection\?\.proposal\?\.data\?\.installments/);
+ assert.match(ui,/input\('contractedOn',today\(\),'date'/);
+ assert.match(ui,/Salvar contratação<\/button><\/div><\/form>`,\{compact:'sheet'\}\)/);
+});

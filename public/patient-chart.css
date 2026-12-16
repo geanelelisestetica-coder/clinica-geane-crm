@@ -766,3 +766,4 @@ body:not(.luxury-dark) .ficha-timeline-item.ficha-timeline-item-new{background:#
 .neg-footer{position:sticky;bottom:-16px;z-index:2;display:flex;gap:8px;flex-wrap:wrap;margin:14px -18px -16px;padding:12px 18px;background:var(--wash,#F9F6F2);border-top:1px solid var(--line,#E9DDD1)}
 .neg-footer .btn{flex:1 1 160px;width:auto;min-height:42px}
 @media(max-width:560px){.neg-sheet{max-height:calc(100dvh - 20px)}.neg-footer{bottom:-12px;margin:12px -12px -12px;padding:10px 12px}.neg-footer .btn{flex:1 1 30%;padding:6px 4px;font-size:12.5px}}
+.rel-editor-sheet .neg-footer{bottom:0;margin:14px 0 0;padding:12px 0 4px;background:var(--wash,#F9F6F2)}
