@@ -952,7 +952,8 @@ globalThis.GeaneRelationshipUI={install(B){
  const PRONTUARIO_TYPES=[['todos','Todos os tipos'],['procedimento','Procedimentos'],['sessao','Sessões de protocolo'],['avaliacao','Avaliações'],['retorno','Retornos'],['intercorrencia','Intercorrências']];
  const PRONTUARIO_PERIODS=[['todos','Todos os períodos'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['180','Últimos 180 dias']];
  const fmtMl=value=>Number(value).toLocaleString('pt-BR',{maximumFractionDigits:2})+' mL';
- const unitForKey=key=>key==='filler'?'mL':key==='botox'?'U':'sessões';
+ const unitForKey=(key,name='')=>key==='filler'?'mL':key==='botox'||/botox|terço superior|full face/i.test(name)?'U':'sessões';
+ const clampPercent=(done,total)=>total>0?Math.max(0,Math.min(100,Math.round(done/total*100))):0;
  const fmtUnit=(value,unit)=>unit==='mL'?fmtMl(value):Number(value).toLocaleString('pt-BR')+' '+unit;
  const regionOfName=name=>{const text=String(name||'').toLowerCase();if(/terço superior/.test(text))return 'Terço superior da face';if(/mandib/.test(text))return 'Mandíbula';if(/labial|lábio/.test(text))return 'Lábios';if(/olheira/.test(text))return 'Olheiras';return '';};
  const regionOf=(proc,meta)=>regionOfName((meta?.name||'')+' '+(proc?.procedure_name||''));
@@ -1040,7 +1041,7 @@ globalThis.GeaneRelationshipUI={install(B){
   const plannedByName=new Map();
   for(const plan of data.planning.filter(row=>row.mode==='procedure-plan'&&row.status!=='cancelled'))for(const item of plan.items||[]){
    const key=fold(item.name);
-   if(!plannedByName.has(key))plannedByName.set(key,{name:item.name,planned:0,unit:unitForKey(item.procedureKey),procedureKey:item.procedureKey});
+   if(!plannedByName.has(key))plannedByName.set(key,{name:item.name,planned:0,unit:unitForKey(item.procedureKey,item.name),procedureKey:item.procedureKey});
    plannedByName.get(key).planned+=Number(item.quantity||0);
   }
   const byName=new Map();
@@ -1049,7 +1050,7 @@ globalThis.GeaneRelationshipUI={install(B){
    const meta=metaOf(proc);
    if(meta.volumeMl==null)continue;
    const name=chart?.ready()?chart.procedureName(proc):proc.procedure_name,key=fold(name);
-   if(!byName.has(key))byName.set(key,{name,contracted:Number(meta.quantity||0),executed:0,unit:unitForKey(proc.procedure_key),procedureKey:proc.procedure_key,procedureId:proc.id,region:regionOf(proc,meta),product:meta.product||'',lot:meta.lot||'',firstOn:proc.performed_on});
+   if(!byName.has(key))byName.set(key,{name,contracted:Number(meta.quantity||0),executed:0,unit:unitForKey(proc.procedure_key,name),procedureKey:proc.procedure_key,procedureId:proc.id,region:regionOf(proc,meta),product:meta.product||'',lot:meta.lot||'',firstOn:proc.performed_on});
    const balance=byName.get(key);
    balance.executed+=Number(meta.volumeMl||0);
    if(proc.performed_on<balance.firstOn){balance.firstOn=proc.performed_on;balance.contracted=Number(meta.quantity||0);balance.procedureId=proc.id;}
@@ -1079,7 +1080,7 @@ globalThis.GeaneRelationshipUI={install(B){
    })});
   }
   for(const balance of balances){
-   cards.push({kind:'quantidade',icon:'target',title:balance.name,sub:'Contratado por quantidade'+(balance.region?' · '+balance.region:''),done:balance.executed,total:balance.contracted,unit:balance.unit,summary:balance.planned!=null?('Planejado: '+fmtUnit(balance.planned,balance.unit)+' · Contratado: '+fmtUnit(balance.contracted,balance.unit)+' · Executado: '+fmtUnit(balance.executed,balance.unit)+' · Saldo contratado: '+fmtUnit(balance.remaining,balance.unit)+(balance.plannedNotContracted?' · Planejado não contratado: '+fmtUnit(balance.plannedNotContracted,balance.unit):'')):('Contratado: '+fmtUnit(balance.contracted,balance.unit)+' · Executado: '+fmtUnit(balance.executed,balance.unit)+' · Saldo: '+fmtUnit(balance.remaining,balance.unit)),sessions:[],action:balance.remaining>0?{kind:'new-quantity',name:balance.name,label:'Registrar aplicação',key:'quantity:'+fold(balance.name)}:null});
+   cards.push({kind:'quantidade',icon:'target',title:balance.name,sub:'Contratado por quantidade'+(balance.region?' · '+balance.region:''),done:balance.executed,total:balance.contracted>=balance.executed?balance.contracted:null,unit:balance.unit,summary:balance.planned!=null?('Planejado: '+fmtUnit(balance.planned,balance.unit)+' · Contratado: '+fmtUnit(balance.contracted,balance.unit)+' · Executado: '+fmtUnit(balance.executed,balance.unit)+' · Saldo contratado: '+fmtUnit(balance.remaining,balance.unit)+(balance.plannedNotContracted?' · Planejado não contratado: '+fmtUnit(balance.plannedNotContracted,balance.unit):'')):('Contratado: '+fmtUnit(balance.contracted,balance.unit)+' · Executado: '+fmtUnit(balance.executed,balance.unit)+' · Saldo: '+fmtUnit(balance.remaining,balance.unit)),sessions:[],action:balance.remaining>0?{kind:'new-quantity',name:balance.name,label:'Registrar aplicação',key:'quantity:'+fold(balance.name)}:null});
   }
   // Contratos avulsos e pacotes (ex.: pacote capilar contratado pela
   // proposta): sem grupo de combo, sem volume em mL e sem clube, eles não
@@ -1160,10 +1161,10 @@ globalThis.GeaneRelationshipUI={install(B){
   // Linhas de sessão de um protocolo — usadas no cartão e no painel lateral.
   const protocolSessionRows=card=>(card.sessions||[]).map(session=>`<li><div><strong>${esc(session.label)}</strong><span>${session.date?esc(overviewShortDate(session.date)):esc(session.status)}</span></div>${session.action?session.action.kind==='procedure'?`<button type="button" class="rel-link" data-rel-procedure="${esc(session.action.id)}">${esc(session.action.label)}</button>`:session.action.kind==='appointment'?`<button type="button" class="rel-link" data-chart-appointment="${esc(session.action.id)}">${esc(session.action.label)}</button>`:session.action.kind==='session'?`<button type="button" class="rel-link" data-chart-session="${esc(session.action.id)}" data-group-id="${esc(session.action.groupId)}">${esc(session.action.label)}</button>`:`<button type="button" class="rel-link" data-chart-session="" data-group-id="${esc(session.action.groupId)}" data-session-number="${esc(session.action.number)}">${esc(session.action.label)}</button>`:''}</li>`).join('');
   const protocolCards=cards.map((card,index)=>{
-   const percent=card.total?Math.round(card.done/card.total*100):0;
+   const percent=clampPercent(card.done,card.total);
    const barWidth=Math.round(percent/5)*5; // CSP bloqueia style inline: a largura vem de data-bar-width, como nas barras de meta do Meu dia
    const sessionRows=protocolSessionRows(card);
-   return `<details class="ficha-pront-protocol${card===featured?' ficha-pront-protocol-featured':''}"><summary><span class="ficha-pront-protocol-icon" aria-hidden="true">${B.icon(card.icon)}</span><span class="ficha-pront-protocol-text"><strong>${esc(card.title)}</strong><small>${esc(card.sub)}</small></span><span class="ficha-pront-protocol-progress"><strong>${card.done} de ${card.total} ${esc(card.unit)} · ${percent}%</strong><span class="ficha-pront-bar"><span data-bar-width="${barWidth}"></span></span></span></summary><div class="ficha-pront-protocol-body">${card.summary?`<p class="rel-muted">${esc(card.summary)}</p>`:''}${sessionRows?`<ul class="ficha-pront-sessions">${sessionRows}</ul>`:''}${card.action?`<button type="button" class="btn secondary" data-prontuario-new data-prontuario-preselect="${esc(card.action.key||card.action.name||'')}">${esc(card.action.label)}</button>`:''}</div></details>`;
+   return `<details class="ficha-pront-protocol${card===featured?' ficha-pront-protocol-featured':''}"><summary><span class="ficha-pront-protocol-icon" aria-hidden="true">${B.icon(card.icon)}</span><span class="ficha-pront-protocol-text"><strong>${esc(card.title)}</strong><small>${esc(card.sub)}</small></span><span class="ficha-pront-protocol-progress"><strong>${card.total?card.done+' de '+card.total+' '+esc(card.unit)+' · '+percent+'%':card.done+' '+esc(card.unit)+' aplicadas'}</strong><span class="ficha-pront-bar"><span data-bar-width="${barWidth}"></span></span></span></summary><div class="ficha-pront-protocol-body">${card.summary?`<p class="rel-muted">${esc(card.summary)}</p>`:''}${sessionRows?`<ul class="ficha-pront-sessions">${sessionRows}</ul>`:''}${card.action?`<button type="button" class="btn secondary" data-prontuario-new data-prontuario-preselect="${esc(card.action.key||card.action.name||'')}">${esc(card.action.label)}</button>`:''}</div></details>`;
   }).join('')||'<p class="rel-muted">Nenhum protocolo ou contratação com saldo.</p>';
   const railNew=`<section class="ficha-card ficha-rail-new"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('file')}</span><h3>Novo Registro Clínico</h3></header>
    <p><strong>O que será realizado hoje?</strong></p>
@@ -1172,7 +1173,7 @@ globalThis.GeaneRelationshipUI={install(B){
    <button type="button" class="btn primary" data-rail-start-record>Iniciar registro clínico</button>
   </section>`;
   const railProtocol=featured?`<section class="ficha-card ficha-rail-protocol"><header><button type="button" class="rel-link ficha-rail-back" data-rail-protocol-back aria-label="Voltar aos protocolos">‹</button><span class="ficha-card-icon" aria-hidden="true">${B.icon(featured.icon)}</span><div><h3>${esc(featured.title)}</h3><p>${esc(featured.sub)}</p></div></header>
-   <p class="ficha-rail-progress"><strong>${featured.done} de ${featured.total} ${esc(featured.unit)} · ${featured.total?Math.round(featured.done/featured.total*100):0}%</strong><span class="ficha-pront-bar"><span data-bar-width="${Math.round((featured.total?featured.done/featured.total*100:0)/5)*5}"></span></span></p>
+   <p class="ficha-rail-progress"><strong>${featured.total?featured.done+' de '+featured.total+' '+esc(featured.unit)+' · '+clampPercent(featured.done,featured.total)+'%':featured.done+' '+esc(featured.unit)+' aplicadas'}</strong><span class="ficha-pront-bar"><span data-bar-width="${Math.round(clampPercent(featured.done,featured.total)/5)*5}"></span></span></p>
    ${featured.summary?`<p class="rel-muted">${esc(featured.summary)}</p>`:''}
    ${featured.sessions?.length?`<ul class="ficha-pront-sessions">${protocolSessionRows(featured)}</ul>`:''}
   </section>`:'';
