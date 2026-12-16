@@ -19,4 +19,8 @@ assert.match(css,/\.neg-main>\.rel-field\{max-width:460px\}/);
 // Formulário e salvamento preservados
 assert.match(ui,/id="chart-planning-negotiate-form"/);
 assert.match(ui,/data-neg-total/); assert.match(ui,/name="paymentMethod" required/);
+// Só dois botões (decisão da Geane 15/12): Apresentar proposta e Salvar rascunho
+assert.match(ui,/value="presented">Apresentar proposta/);
+assert.match(ui,/value="draft">Salvar rascunho/);
+assert.doesNotMatch(ui,/Salvar como nova simulação/);
 console.log('negociar-proposta-overlay: ok');
