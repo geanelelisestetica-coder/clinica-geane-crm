@@ -785,3 +785,20 @@ body:not(.luxury-dark) .ficha-timeline-item.ficha-timeline-item-new{background:#
 .fin-statement-actions{position:sticky;bottom:0;z-index:7;justify-content:flex-end;background:#FFFDF9}
 .fin-statement-actions .btn.primary{background:#1FA855;border-color:#1FA855;color:#fff}
 @media(max-width:760px){.fin-statement-totals{grid-template-columns:1fr}.fin-statement .fin-list li.fin-statement-row{grid-template-columns:1fr 1fr}.fin-statement-row>:first-child{grid-column:1/-1}}
+
+/* Cards do Financeiro: detalhe próprio compacto por cima (Geane, 16/12/2026) */
+.fin-detail-head{display:flex;justify-content:space-between;gap:16px;align-items:end;background:#F9F6F2;border:1px solid #E9DDD1;border-top:3px solid #D4AF72;border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.fin-detail-head span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#8F8883}
+.fin-detail-head strong{display:block;margin-top:4px;font-size:24px;color:#51463C;white-space:nowrap}
+.fin-detail-head p{margin:0;font-size:12.5px;color:#8F8883;text-align:right}
+.fin-detail-list{list-style:none;margin:0;padding:0}
+.fin-detail-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:11px 2px;border-bottom:1px solid #EFE7DB}
+.fin-detail-row strong{color:#51463C;font-size:14px}
+.fin-detail-row small{display:block;margin-top:2px;color:#8F8883;font-size:12px;line-height:1.45}
+.fin-detail-row>b{color:#51463C;font-size:15px;white-space:nowrap}
+.fin-detail-row .rel-link{grid-column:1/-1;justify-self:start;padding:0}
+.fin-detail-empty{padding:16px 2px;color:#8F8883;font-size:13px}
+.fin-detail-note{margin:12px 0 0;font-size:12.5px;color:#8F8883;line-height:1.5}
+@media(max-width:560px){.fin-detail-head{flex-direction:column;align-items:start}.fin-detail-head p{text-align:left}}
+.fin-history-details>summary{cursor:pointer;font-weight:700;color:var(--chart-brown,#51463c);padding:8px 2px}
+.fin-history-details .fin-history{margin:6px 0 2px;padding-left:20px;display:grid;gap:6px}
