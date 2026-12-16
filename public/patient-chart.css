@@ -767,3 +767,21 @@ body:not(.luxury-dark) .ficha-timeline-item.ficha-timeline-item-new{background:#
 .neg-footer .btn{flex:1 1 160px;width:auto;min-height:42px}
 @media(max-width:560px){.neg-sheet{max-height:calc(100dvh - 20px)}.neg-footer{bottom:-12px;margin:12px -12px -12px;padding:10px 12px}.neg-footer .btn{flex:1 1 30%;padding:6px 4px;font-size:12.5px}}
 .rel-editor-sheet .neg-footer{bottom:0;margin:14px 0 0;padding:12px 0 4px;background:var(--wash,#F9F6F2)}
+
+/* Extrato da paciente: folha compacta por cima, identidade quente/dourada. */
+.fin-statement-form{display:block!important;max-width:100%}
+.fin-statement-note{margin:0 0 10px;color:#8F8883;font-size:12px;line-height:1.5}
+.fin-statement-form .chart-form-grid{max-width:520px}
+.fin-statement{background:#FFFDF9;border:1px solid #E9DDD1;border-radius:16px;padding:18px;margin-top:12px;color:#51463C}
+.fin-statement h4{margin:0 0 4px;font-size:17px;color:#51463C}
+.fin-statement>p{margin:4px 0 10px;font-size:12px;color:#8F8883}
+.fin-statement-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fin-statement-totals>div{background:#F9F6F2;border:1px solid #E9DDD1;border-top:3px solid #D4AF72;border-radius:12px;padding:12px}
+.fin-statement-totals span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#8F8883}
+.fin-statement-totals strong{display:block;margin-top:4px;font-size:20px;color:#51463C;white-space:nowrap}
+.fin-statement h5{font-size:13px;margin:18px 0 4px;color:#51463C}
+.fin-statement .fin-list li.fin-statement-row{display:grid;grid-template-columns:minmax(180px,1.5fr) repeat(3,minmax(110px,1fr));gap:12px;align-items:center;padding:10px 2px;font-size:12.5px}
+.fin-statement-row b,.fin-statement-row strong{color:#51463C;white-space:nowrap}
+.fin-statement-actions{position:sticky;bottom:0;z-index:7;justify-content:flex-end;background:#FFFDF9}
+.fin-statement-actions .btn.primary{background:#1FA855;border-color:#1FA855;color:#fff}
+@media(max-width:760px){.fin-statement-totals{grid-template-columns:1fr}.fin-statement .fin-list li.fin-statement-row{grid-template-columns:1fr 1fr}.fin-statement-row>:first-child{grid-column:1/-1}}

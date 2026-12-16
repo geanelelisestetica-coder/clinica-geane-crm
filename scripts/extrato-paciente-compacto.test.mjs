@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+const js=readFileSync('public/patient-chart-ui.js','utf8'),css=readFileSync('public/patient-chart.css','utf8');
+test('extrato compacto por cima com totais e rodapé',()=>{assert.match(js,/chart-finance-statement-form" class="fin-statement-form"[\s\S]*?\{compact:'sheet'\}/);assert.match(js,/fin-statement-totals/);assert.match(js,/fin-statement-actions[\s\S]*Imprimir \/ PDF[\s\S]*Enviar por WhatsApp/);assert.match(css,/\.fin-statement-totals\{display:grid;grid-template-columns:repeat\(3/);assert.match(css,/\.fin-statement-actions\{position:sticky;bottom:0/);assert.match(css,/#D4AF72/);});
