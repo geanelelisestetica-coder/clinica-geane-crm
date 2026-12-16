@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const js=readFileSync(new URL('../public/relationship-ui.js',import.meta.url),'utf8');
+const css=readFileSync(new URL('../public/estetikhub.css',import.meta.url),'utf8');
+assert.match(js,/rel-editor-sheet/);
+assert.equal((js.match(/compact:'sheet'/g)||[]).length,2);
+assert.match(js,/Salvar registro clínico/);
+assert.match(css,/rel-editor-sheet\[open\]\{width:min\(920px/);
+assert.match(css,/rel-editor-sheet \.rel-form-actions\{position:sticky/);
+console.log('registro-clinico-compacto ok');
