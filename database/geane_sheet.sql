@@ -2367,7 +2367,7 @@ CREATE TABLE geane_sheet.patient_chart_entries (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT patient_chart_entries_data_check CHECK ((jsonb_typeof(data) = 'object'::text)),
     CONSTRAINT patient_chart_entries_data_check1 CHECK ((octet_length((data)::text) <= 3000000)),
-    CONSTRAINT patient_chart_entries_kind_check CHECK ((kind = ANY (ARRAY['identity'::text, 'appointment'::text, 'budget'::text, 'document'::text, 'planning'::text, 'procedure-detail'::text, 'combo-session'::text, 'contract'::text]))),
+    CONSTRAINT patient_chart_entries_kind_check CHECK ((kind = ANY (ARRAY['identity'::text, 'appointment'::text, 'budget'::text, 'document'::text, 'planning'::text, 'procedure-detail'::text, 'combo-session'::text, 'contract'::text, 'patient-document'::text, 'signature-session'::text, 'image-authorization'::text, 'fiscal-note'::text, 'payment-promise'::text, 'relationship-preferences'::text, 'relationship-tag'::text, 'relationship-loyalty'::text, 'relationship-referral'::text, 'relationship-survey'::text, 'relationship-automation'::text, 'relationship-cashback'::text, 'relationship-complaint'::text, 'relationship-interaction'::text, 'relationship-opportunity'::text]))),
     CONSTRAINT patient_chart_entries_version_check CHECK ((version > 0))
 );
 
