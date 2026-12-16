@@ -41,3 +41,19 @@ test('overlay de pagamento fica dentro do form; documentos sem corrida; pad for�
  const rel=readFileSync(new URL('../public/relationship-ui.js',import.meta.url),'utf8');
  assert.match(rel,/item\.contractedQuantity>1&&item\.unit==='mL'/);
 });
+
+test('Duda: 4 mL é 1 atendimento, não 4 sessões',async()=>{
+ const {buildContractControl}=await import('../lib/contract-control.js');
+ const contractId=randomUUID(),procedureId=randomUUID();
+ const agreement={id:contractId,kind:'contract',version:1,data:{title:'Preenchimento',amount:1500,contractedOn:'2026-12-15',procedureKey:'filler',procedureId,chartData:{name:'Preenchimento',quantity:4,sessionCount:null,procedureKey:'filler'},terms:{type:'package',items:[{id:'primary',name:'Preenchimento',quantity:4}],release:'immediate',paymentMethod:'InfinitePay'}}};
+ const [row]=buildContractControl({entries:[agreement],procedures:[{id:procedureId,status:'active',procedure_key:'filler',performed_on:'2026-12-15'}],today:'2026-12-16'}).contracts;
+ assert.equal(row.count,1);assert.equal(row.used,1);
+ assert.equal(row.items[0].quantity,1);
+ assert.equal(row.items[0].contractedQuantity,4);
+ assert.equal(row.items[0].unit,'mL');
+ const rel=readFileSync(new URL('../public/relationship-ui.js',import.meta.url),'utf8');
+ assert.match(rel,/preenchimento\|filler\|hialur/);
+ assert.match(rel,/balance\.contracted<balance\.executed/);
+ const chart=readFileSync(new URL('../public/patient-chart-ui.js',import.meta.url),'utf8');
+ assert.match(chart,/quantityUnit\?1:chartData\.quantity/);
+});

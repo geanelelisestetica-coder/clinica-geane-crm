@@ -961,7 +961,7 @@ globalThis.GeaneRelationshipUI={install(B){
  const PRONTUARIO_TYPES=[['todos','Todos os tipos'],['procedimento','Procedimentos'],['sessao','Sessões de protocolo'],['avaliacao','Avaliações'],['retorno','Retornos'],['intercorrencia','Intercorrências']];
  const PRONTUARIO_PERIODS=[['todos','Todos os períodos'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['180','Últimos 180 dias']];
  const fmtMl=value=>Number(value).toLocaleString('pt-BR',{maximumFractionDigits:2})+' mL';
- const unitForKey=(key,name='')=>key==='filler'?'mL':key==='botox'||/botox|terço superior|full face/i.test(name)?'U':'sessões';
+ const unitForKey=(key,name='')=>key==='filler'||/preenchimento|filler|hialur/i.test(name)?'mL':key==='botox'||/botox|toxina|terço superior|full face/i.test(name)?'U':'sessões';
  const clampPercent=(done,total)=>total>0?Math.max(0,Math.min(100,Math.round(done/total*100))):0;
  const fmtUnit=(value,unit)=>unit==='mL'?fmtMl(value):Number(value).toLocaleString('pt-BR')+' '+unit;
  const regionOfName=name=>{const text=String(name||'').toLowerCase();if(/terço superior/.test(text))return 'Terço superior da face';if(/mandib/.test(text))return 'Mandíbula';if(/labial|lábio/.test(text))return 'Lábios';if(/olheira/.test(text))return 'Olheiras';return '';};
@@ -1073,7 +1073,10 @@ globalThis.GeaneRelationshipUI={install(B){
   }
   const balances=[...byName.values()].map(balance=>{
    const planned=plannedByName.get(fold(balance.name));
-   return {...balance,planned:planned?.planned||null,plannedNotContracted:planned?Math.max(0,planned.planned-balance.contracted):null,remaining:Math.max(0,balance.contracted-balance.executed)};
+   // Registro antigo pode guardar quantity=1 (atendimento) com volume de
+   // 4 mL: o contratado é o planejado/contratado em mL, não 1 sessão.
+   const contracted=planned&&balance.contracted<balance.executed&&balance.executed<=planned.planned?planned.planned:balance.contracted;
+   return {...balance,contracted,planned:planned?.planned||null,plannedNotContracted:planned?Math.max(0,planned.planned-contracted):null,remaining:Math.max(0,contracted-balance.executed)};
   });
   return {data,groups,history,balances};
  }
@@ -1278,7 +1281,7 @@ globalThis.GeaneRelationshipUI={install(B){
     const pending=item.quantity==null?null:Math.max(0,item.quantity-item.used);
     if(pending==null||pending<=0)continue;
     const openBalance=(Number(control.balance)>0||Number(control.ledgerBalance)>0)&&!control.paidInFullByCard;
-    items.push({key:'contract:'+control.targetId+':'+item.id,type:'contract',category:'contratos',title:control.items.length>1?item.name:control.title,sub:'Saldo contratado: '+(item.contractedQuantity>1&&item.unit==='mL'?item.contractedQuantity+' mL em '+pending+' atendimento':pending+' '+(pending===1?'sessão':'sessões'))+(openBalance?' · Saldo em aberto — registra com aviso':''),targetType:control.targetType,targetId:control.targetId,itemId:item.id,procedureKey:item.procedureKey||'other',contractedQuantity:item.contractedQuantity,unit:item.unit,control});
+    items.push({key:'contract:'+control.targetId+':'+item.id,type:'contract',category:'contratos',title:control.items.length>1?item.name:control.title,sub:'Saldo contratado: '+(item.contractedQuantity>1&&item.unit==='mL'?item.contractedQuantity+' mL em '+pending+(pending===1?' atendimento':' atendimentos'):pending+' '+(pending===1?'sessão':'sessões'))+(openBalance?' · Saldo em aberto — registra com aviso':''),targetType:control.targetType,targetId:control.targetId,itemId:item.id,procedureKey:item.procedureKey||'other',contractedQuantity:item.contractedQuantity,unit:item.unit,control});
    }
   }
   return items;
