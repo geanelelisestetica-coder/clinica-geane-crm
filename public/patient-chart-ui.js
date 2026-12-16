@@ -827,7 +827,9 @@ globalThis.GeanePatientChartUI={install(B){
   form.addEventListener('input',sync);form.addEventListener('change',sync);sync();
   form.onsubmit=async event=>{
     event.preventDefault();
+    if(form.dataset.saving)return;
     if(!form.reportValidity())return;
+    form.dataset.saving='1';
     const error=form.querySelector('[data-planning-form-error]');error.textContent='';
     try{
       const submitMode=event.submitter?.value||'draft';
@@ -841,7 +843,7 @@ globalThis.GeanePatientChartUI={install(B){
       const savedId=result?.result?.id||row?.id;
       if(submitMode==='proposal'){planningView={mode:'negotiate',planId:savedId};B.setTab('planejamento');}
       else{planningView={mode:'landing',planId:savedId};B.setTab('planejamento');}
-    }catch(err){error.textContent=err.message;}
+    }catch(err){error.textContent=err.message;}finally{delete form.dataset.saving;}
   };
  }
  function bindNegotiateForm(form){
@@ -877,7 +879,9 @@ globalThis.GeanePatientChartUI={install(B){
   form.addEventListener('input',sync);form.addEventListener('change',sync);sync();
   form.onsubmit=async event=>{
     event.preventDefault();
+    if(form.dataset.saving)return;
     if(!form.reportValidity())return;
+    form.dataset.saving='1';
     const error=form.querySelector('[data-planning-form-error]');error.textContent='';
     try{
       const submitMode=event.submitter?.value||'draft';
@@ -943,7 +947,9 @@ globalThis.GeanePatientChartUI={install(B){
   sync();
   form.onsubmit=async event=>{
     event.preventDefault();
+    if(form.dataset.saving)return;
     if(!form.reportValidity())return;
+    form.dataset.saving='1';
     const error=form.querySelector('[data-planning-form-error]');error.textContent='';
     try{
       const groups=readGroups();
@@ -963,7 +969,9 @@ globalThis.GeanePatientChartUI={install(B){
   const proposal=entry(planningView.proposalId);if(!proposal)return;
   form.onsubmit=async event=>{
     event.preventDefault();
+    if(form.dataset.saving)return;
     if(!form.reportValidity())return;
+    form.dataset.saving='1';
     const error=form.querySelector('[data-planning-form-error]');error.textContent='';
     try{
       const f=new FormData(form);
