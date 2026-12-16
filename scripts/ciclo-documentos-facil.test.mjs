@@ -150,6 +150,20 @@ test('na ficha, o ciclo fácil gera contrato, TCLE e termo de imagem e envia no 
  assert.match(host.textContent,/Ciclo de documentos/);
  assert.match(host.textContent,/Enviar anamnese no WhatsApp/);
  assert.match(host.textContent,/Gerar documentos da contratação/);
+ // Regressão 16/12/2026: window.open depois das gravações pode ser
+ // bloqueado como pop-up. O envio precisa mostrar um link clicável.
+ ui.handleClick(host.querySelector('[data-doc-cycle-anamnesis-wa]'));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const anamnesisSession=entries.find(row=>row.kind==='signature-session'&&row.data.purpose==='anamnesis');
+ assert.ok(anamnesisSession,'sessão da anamnese criada');
+ assert.ok(entries.some(row=>row.kind==='patient-document'&&row.data.category==='anamnesis'&&row.data.status==='awaiting-fill'));
+ const anamnesisWa=editor.querySelector('[data-doc-cycle-open-wa]');
+ assert.ok(anamnesisWa,'botão Abrir WhatsApp visível depois de gerar o link');
+ assert.match(anamnesisWa.getAttribute('href'),/^https:\/\/wa\.me\/5531999990000\?text=/);
+ assert.match(decodeURIComponent(anamnesisWa.getAttribute('href')),/preencha sua anamnese/);
+ assert.match(decodeURIComponent(anamnesisWa.getAttribute('href')),/assinar\.html\?t=/);
+ assert.equal(opened.length,0,'não depende de window.open assíncrono');
  const created=await ui.generateCycleDocuments({quiet:true});
  assert.ok(created>=3,'gerou contrato, TCLE e termo de imagem: '+created);
  const categories=entries.filter(row=>row.kind==='patient-document').map(row=>row.data.category);
@@ -164,12 +178,13 @@ test('na ficha, o ciclo fácil gera contrato, TCLE e termo de imagem e envia no 
  ui.handleClick(host.querySelector('[data-doc-cycle-send-wa]'));
  await new Promise(resolve=>setTimeout(resolve,0));
  await new Promise(resolve=>setTimeout(resolve,0));
- const session=entries.find(row=>row.kind==='signature-session');
+ const session=entries.find(row=>row.kind==='signature-session'&&row.data.purpose==='documents');
  assert.ok(session,'sessão remota criada');
- assert.equal(session.data.purpose,'documents');
  assert.ok(session.data.remoteLink.token);
- assert.equal(opened.length,1);
- assert.match(opened[0],/^https:\/\/wa\.me\/5531999990000\?text=/);
- assert.match(decodeURIComponent(opened[0]),/assinar\.html\?t=/);
- assert.match(decodeURIComponent(opened[0]),/código para concluir é: \d{6}/);
+ assert.equal(opened.length,0,'não depende de window.open assíncrono');
+ const documentsWa=editor.querySelector('[data-doc-cycle-open-wa]');
+ assert.ok(documentsWa,'botão Abrir WhatsApp visível para os documentos');
+ assert.match(documentsWa.getAttribute('href'),/^https:\/\/wa\.me\/5531999990000\?text=/);
+ assert.match(decodeURIComponent(documentsWa.getAttribute('href')),/assinar\.html\?t=/);
+ assert.match(decodeURIComponent(documentsWa.getAttribute('href')),/código para concluir é: \d{6}/);
 });

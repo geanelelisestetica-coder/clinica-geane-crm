@@ -17,7 +17,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  const canWrite=()=>ctx.canWrite?.()!==false;
  let view={mode:'overview',category:'',status:'',query:''};
  let templates=null,templatesError='',templatesLoading=false,templatesPromise=null;
- let currentPad=null,currentSessionDocs=[];
+ let currentPad=null,currentSessionDocs=[],whatsappSending=false;
  // Identidade da clínica nos documentos (harmonizada em 13/12/2026 a
  // partir do contrato e do termo de uso de imagem da Geane).
  const CLINIC_DEFAULTS={name:'Geane Lelis Estética Avançada e Saúde LTDA',tradeName:'EstetikHub',cnpj:'59.430.636/0001-16',address:'Avenida Bernardes Filho, nº 155, Bairro Lourdes, CEP 36572-016 – Viçosa/MG',phone:'(31) 99312-6906',email:'geane.biomed@yahoo.com',clinicName:'Geane Lelis Estética Avançada e Saúde LTDA',clinicTradeName:'EstetikHub',clinicCnpj:'59.430.636/0001-16',clinicAddress:'Avenida Bernardes Filho, nº 155, Bairro Lourdes, CEP 36572-016 – Viçosa/MG',clinicPhone:'(31) 99312-6906',clinicEmail:'geane.biomed@yahoo.com',professionalName:'Dra. Geane Aparecida Simões Lelis',professionalRegistration:'CRBM 3ª região nº 13923'};
@@ -243,7 +243,12 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   return created;
  }
  async function sendWhatsAppSession(docs,purpose){
+  if(whatsappSending)return ctx.toast('Gerando o link, aguarde um instante.');
   if(!docs.length)return ctx.toast('Nenhum documento aguardando assinatura para enviar.');
+  whatsappSending=true;
+  try{return await sendWhatsAppSessionNow(docs,purpose);}finally{whatsappSending=false;}
+ }
+ async function sendWhatsAppSessionNow(docs,purpose){
   const phone=waPhone();
   const token=uuid(),code=String(Math.floor(100000+Math.random()*900000));
   const expires=new Date(today()+'T12:00:00');expires.setDate(expires.getDate()+7);
@@ -254,14 +259,25 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const message=purpose==='anamnesis'
    ?'Olá'+(firstName?', '+firstName:'')+'! Aqui é da clínica da Dra. Geane. Para adiantar seu atendimento, preencha sua anamnese neste link: '+link+'\nSeu código para concluir é: '+code+'\nQualquer dúvida, me chama por aqui.'
    :'Olá'+(firstName?', '+firstName:'')+'! Aqui é da clínica da Dra. Geane. Preparei seus documentos ('+docs.map(row=>row.data.title).join(', ')+') para você ler e assinar neste link: '+link+'\nSeu código para concluir é: '+code+'\nQualquer dúvida, me chama por aqui.';
-  if(phone)window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener');
-  else if(ctx.modal('Link para a paciente',`<p>Esta paciente está sem telefone válido na ficha. Copie a mensagem e envie pelo WhatsApp:</p>${field('Mensagem',textarea('waMessage',message,6))}<div class="rel-form-actions"><button type="button" class="btn primary" data-doc-cycle-copy>Copiar mensagem</button></div>`)!==false){
-   const copyButton=document.querySelector('[data-doc-cycle-copy]');
-   if(copyButton)copyButton.onclick=()=>{navigator.clipboard?.writeText(message);ctx.toast('Mensagem copiada.');};
-  }
   ctx.setTab('documentos');
+  // Não usar window.open depois das gravações assíncronas: o navegador
+  // pode bloquear como pop-up e a Geane fica sem saber que o link foi
+  // gerado. A janela abaixo deixa o próximo clique visível e direto.
+  const whatsappHref=phone?'https://wa.me/'+phone+'?text='+encodeURIComponent(message):'';
+  const intro=phone
+   ?'<p><strong>Link pronto.</strong> Toque em <strong>Abrir WhatsApp</strong> para enviar a mensagem já preenchida para a paciente.</p>'
+   :'<p>Esta paciente está sem telefone válido na ficha. Copie a mensagem e envie pelo WhatsApp:</p>';
+  if(ctx.modal(purpose==='anamnesis'?'Enviar anamnese no WhatsApp':'Enviar documentos no WhatsApp',`${intro}${field('Mensagem',textarea('waMessage',message,6))}<div class="rel-form-actions">${whatsappHref?`<a class="btn doc-wa-btn" data-doc-cycle-open-wa href="${esc(whatsappHref)}" target="_blank" rel="noopener">Abrir WhatsApp</a>`:''}<button type="button" class="btn secondary" data-doc-cycle-copy>Copiar mensagem</button></div>`)!==false){
+   const copyButton=document.querySelector('[data-doc-cycle-copy]');
+   if(copyButton)copyButton.onclick=async()=>{try{await navigator.clipboard.writeText(message);ctx.toast('Mensagem copiada.');}catch{const area=document.querySelector('[name="waMessage"]');area?.focus();area?.select();ctx.toast('Selecione e copie a mensagem.');}};
+  }
  }
  async function anamnesisWhatsApp(){
+  if(whatsappSending)return ctx.toast('Gerando o link, aguarde um instante.');
+  whatsappSending=true;
+  try{return await anamnesisWhatsAppNow();}finally{whatsappSending=false;}
+ }
+ async function anamnesisWhatsAppNow(){
   await loadTemplates();
   let anamnesis=latestAnamnesis();
   if(!anamnesis||anamnesis.data.status!=='awaiting-fill'){
@@ -273,7 +289,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    await ctx.saved('patient-chart-save',{personId:person().id,id,version:renewing||!anamnesis?0:anamnesis.version,kind:'patient-document',data,requestId:uuid()});
    anamnesis={id,data};
   }
-  await sendWhatsAppSession([anamnesis],'anamnesis');
+  await sendWhatsAppSessionNow([anamnesis],'anamnesis');
  }
  function conferModal(){
   const docs=cycleDocuments();
