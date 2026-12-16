@@ -66,8 +66,8 @@
   }
   for(const root of [...procedures.values()].map(proc=>proc.financeReceipt).concat(detail.financial?.items||[],finance?.revenue||[],(finance?.archivedItems||[]).filter(row=>row.kind==='revenue')))if(root?.id)put(rootCandidates,root);
   for(const root of rootCandidates.values()){
-   const d=root.data||{},linkedPerson=d.personId||root.integration?.personId,procedureId=d.crmProcedureId||d.chartProcedureId||receiptProcedure.get(root.id),ledgerId=d.installmentId||d.chartProtocolInstallmentId||d.chartContractInstallmentId;
-   if(!personId||linkedPerson===personId||!linkedPerson&&(contracts.has(d.chartContractId)||procedures.has(procedureId)||ledgers.has(ledgerId)||[...ledgers.values()].some(row=>row.data?.initialReceiptId===root.id))){if(d.paymentReversal)put(reversedRoots,root);else if(!root.archived)put(allRoots,root);}
+   const d=root.data||{},linkedPerson=d.personId||root.integration?.personId,procedureId=d.crmProcedureId||d.chartProcedureId||receiptProcedure.get(root.id),ledgerId=d.installmentId||d.chartProtocolInstallmentId||d.chartContractInstallmentId||d.cardSettlementLedgerId;
+   if(!personId||linkedPerson===personId||!linkedPerson&&(contracts.has(d.chartContractId)||procedures.has(procedureId)||ledgers.has(ledgerId)||ledgers.has(d.cardSettlementLedgerId)||ledgers.has(d.chartProtocolInstallmentId)||[...ledgers.values()].some(row=>row.data?.initialReceiptId===root.id))){if(d.paymentReversal)put(reversedRoots,root);else if(!root.archived)put(allRoots,root);}
   }
   const ledgerLinks=row=>{
    const d=row.data||{},context=d.context,source=contextEntries.get(context?.id),fromProcedure=id=>{const procedure=procedures.get(id);if(!procedure)return {};const meta=metadata.get(id),contract=contracts.get(meta?.data?.contractId);return contract&&contract.data?.procedureId===id?{contractId:contract.id}:{procedureId:id};};
@@ -102,15 +102,22 @@
    return {id:proc.id,sourceType:'procedure',procedureId:proc.id,installmentIds:[...ownedIds],name:meta.name||proc.procedure_name||proc.procedure_key||'Procedimento',performedOn:proc.performed_on||null,total:total===null?null:total/100,paid:paid===null?null:paid/100,cashReceived:cash,registeredNet:registeredNetFor(values),balance:revisedBalance??(total===null||paid===null?null:Math.max(0,total-paid)/100),paymentSource,groupId:meta.groupId||null,groupName:meta.groupName||'',paymentLabel:labelFor(values)};
   });
   for(const contract of contracts.values()){
-   const d=contract.data||{},linkedProcedure=[...procedures.values()].find(proc=>metadata.get(proc.id)?.data?.contractId===contract.id||proc.chartData?.contractId===contract.id),owned=[...ledgers.values()].filter(ledger=>ledgerContract(ledger)===contract.id),ledgerIds=new Set(owned.map(ledger=>ledger.id)),roots=[...allRoots.values()].filter(root=>root.data?.chartContractId===contract.id||ledgerIds.has(root.data?.installmentId)||ledgerIds.has(root.data?.chartContractInstallmentId)),progress=owned.map(ledger=>ledgerState.get(ledger.id)),ledgerPaid=combine(progress,'paid'),total=cents(d.amount);
-   const authorized=roots.filter(root=>root.data?.receiptPlan?.mode!=='recurring').map(root=>{const value=root.data||{},credit=value.paymentSnapshot?value.paymentSnapshot.type==='credit':/cartao|credito|credit/.test(fold(value.paymentMethod))&&!/debito/.test(fold(value.paymentMethod));return credit?cents(value.gross):confirmedCash(root,receipts).gross;});
-   const recurring=roots.filter(root=>root.data?.receiptPlan?.mode==='recurring').map(root=>recurringAuthorized(root.data));
+   const d=contract.data||{},linkedProcedure=[...procedures.values()].find(proc=>metadata.get(proc.id)?.data?.contractId===contract.id||proc.chartData?.contractId===contract.id),owned=[...ledgers.values()].filter(ledger=>ledgerContract(ledger)===contract.id),ledgerIds=new Set(owned.map(ledger=>ledger.id)),roots=[...allRoots.values()].filter(root=>root.data?.chartContractId===contract.id||ledgerIds.has(root.data?.installmentId)||ledgerIds.has(root.data?.chartContractInstallmentId)||ledgerIds.has(root.data?.cardSettlementLedgerId)||ledgerIds.has(root.data?.chartProtocolInstallmentId)),progress=owned.map(ledger=>ledgerState.get(ledger.id)),ledgerPaid=combine(progress,'paid'),total=cents(d.amount);
+   // Autorizado é só a compra no cartão aprovada pela operadora:
+   // receiptPlan monthly/advance com bruto maior que zero quita a
+   // dívida da paciente na hora, e o líquido vira repasse pendente.
+   // Forecast (previsão transferida ao parcelamento), duplicado e
+   // pagamento excluído não autorizam nada; as demais formas só
+   // contam pelo caixa confirmado.
+   const notAuthorized=root=>Boolean(root.data?.receiptForecastLedgerId||root.data?.duplicateOf||root.data?.paymentReversal);
+   const authorized=roots.filter(root=>root.data?.receiptPlan?.mode!=='recurring').map(root=>{const value=root.data||{};if(notAuthorized(root))return 0;const creditApproved=['monthly','advance'].includes(value.receiptPlan?.mode)&&numeric(value.gross)>0;return creditApproved?cents(value.gross):confirmedCash(root,receipts).gross;});
+   const recurring=roots.filter(root=>root.data?.receiptPlan?.mode==='recurring'&&!notAuthorized(root)).map(root=>recurringAuthorized(root.data));
    const received=authorized.some(value=>value===null)?null:authorized.reduce((sum,value)=>sum+value,0),recurringPaid=recurring.some(value=>value===null)?null:recurring.reduce((sum,value)=>sum+value,0);
    let paid=owned.length?ledgerPaid===null?received:Math.max(cents(ledgerPaid),received||0):received;
    if(paid!==null&&recurringPaid!==null)paid+=recurringPaid;
    if(!roots.length&&!owned.length){const corrected=[...reversedRoots.values()].some(root=>root.data?.chartContractId===contract.id);paid=total===0||corrected?0:null;}
    const revisedBalance=owned.some(row=>row.data?.collectionPlan?.ownerAdjusted)?combine(progress,'balance'):null;
-   const recurringBalance=roots.filter(root=>root.data?.receiptPlan?.mode==='recurring').reduce((sum,root)=>sum+(cents(root.data.gross)||0),0)-(recurringPaid||0);
+   const recurringBalance=roots.filter(root=>root.data?.receiptPlan?.mode==='recurring'&&!notAuthorized(root)).reduce((sum,root)=>sum+(cents(root.data.gross)||0),0)-(recurringPaid||0);
    const balance=revisedBalance===null?(total===null||paid===null?null:Math.max(0,total-paid)/100):revisedBalance+Math.max(0,recurringBalance)/100;
    const recordedRoots=roots.filter(root=>numeric(root.data?.gross)>0);
    rows.push({id:contract.id,sourceType:'contract',contractId:contract.id,procedureId:d.procedureId||linkedProcedure?.id||null,installmentIds:[...ledgerIds],name:d.title||d.chartData?.name||'Contratação',performedOn:d.performedOn||d.contractedOn||null,total:total===null?null:total/100,paid:paid===null?null:paid/100,balance,cashReceived:cashFor(roots),registeredNet:recordedRoots.length?registeredNetFor(recordedRoots):total===0?0:null,paymentSource:owned.length?'installment':paid===null?'unknown':'contract',groupId:d.chartData?.groupId||null,groupName:d.chartData?.groupName||'',paymentLabel:labelFor(recordedRoots)});

@@ -150,3 +150,33 @@ test('deleting a linked budget does not synthesize another quote from the surviv
  assert.deepEqual(financeCommercialRows([],{...context,deletedBudgetLinks:[tombstone]}),[]);
  assert.equal(financeCommercialRows([],{...context,deletedBudgetLinks:[{...tombstone,person_id:'wrong-patient'}]}).length,2);
 });
+
+test('card settlement without an operator calendar is recognized by the reciprocal monthly/advance link (regressão Ingrid)',()=>{
+ // Compra fictícia de 2640 no cartão, líquido 2533,34 da operadora,
+ // sem calendar gravado: vínculo recíproco root <-> ledger, mesma
+ // paciente e receiptPlan monthly/advance bastam para o ledger ser
+ // repasse da operadora, não dívida da paciente.
+ for(const mode of ['monthly','advance']){
+  const ledger={id:'card-ledger',kind:'installment',version:1,data:{personId,chartContractId:'contract',cardSettlementRootId:'card-root',patient:'Pessoa fictícia',description:'Clube fictício',saleDate:'2026-12-03',total:2640,downPayment:0,installments:12,paidCount:0,firstDueOn:'2027-01-03'}};
+  const purchase={id:'card-root',kind:'revenue',version:1,data:{personId,date:'2026-12-03',sale:0,gross:2640,net:2533.34,status:'A receber',paymentMethod:'Cartão de crédito',cardSettlementLedgerId:ledger.id,receiptPlan:{version:1,mode,installments:12,confirmations:{}}}};
+  const projected=projectFinancialItems([ledger,purchase],{patients:[patient]});
+  assert.equal(projected[0].cardSettlement?.id,'card-root',mode);
+  const state=buildFinanceState(projected,{},{today:'2026-12-16',year:2026,month:12});
+  assert.equal(state.installments[0].cardSettlement.receipts.length,mode==='monthly'?12:1,mode);
+  assert.equal(state.installments[0].balance,2640,mode);
+  assert.equal(state.installments[0].totalReceived,0,mode);
+  assert.equal(state.installmentTotals.balance,0,mode);
+ }
+ // Sem reciprocidade, de outra paciente, forecast ou modo que não é
+ // compra aprovada: não vira repasse.
+ const ledger={id:'card-ledger',kind:'installment',version:1,data:{personId,cardSettlementRootId:'card-root',total:2640,downPayment:0,installments:12,paidCount:0,firstDueOn:'2027-01-03'}};
+ const purchase={id:'card-root',kind:'revenue',version:1,data:{personId,date:'2026-12-03',sale:0,gross:2640,net:2533.34,status:'A receber',paymentMethod:'Cartão de crédito',cardSettlementLedgerId:ledger.id,receiptPlan:{version:1,mode:'monthly',installments:12,confirmations:{}}}};
+ const variants=[
+  [{...ledger,data:{...ledger.data,cardSettlementRootId:'outro-root'}},purchase],
+  [ledger,{...purchase,data:{...purchase.data,personId:'outra-paciente'}}],
+  [ledger,{...purchase,data:{...purchase.data,receiptForecastLedgerId:ledger.id}}],
+  [ledger,{...purchase,data:{...purchase.data,duplicateOf:'outro-root'}}],
+  [ledger,{...purchase,data:{...purchase.data,receiptPlan:{version:1,mode:'immediate',installments:1,confirmations:{}}}}],
+ ];
+ for(const items of variants)assert.equal(projectFinancialItems(items,{patients:[patient]})[0].cardSettlement,undefined);
+});

@@ -389,3 +389,57 @@ test('mudança de valor rejeita parcela inicial inválida, valor que não cabe n
  assert.throws(()=>validateFinanceData('installment',{...base,schedule:'monthly',installmentAmounts:Array(12).fill(150),installmentValueChanges:[{fromNumber:7,value:155}]}),/não combina/);
  assert.equal(validateFinanceData('installment',{...base,installmentValueChanges:[{fromNumber:7,value:155,on:'2026-07-01'}]}).total,1800);
 });
+
+test('reabrir a 12ª de parcelamento quitado com mudança de valor volta o saldo e o vencimento de dezembro (regressão Gisele)',()=>{
+ // Quitado 12/12 com plano de cobrança: 145 até a 6ª, 155 da 7ª,
+ // total 1800. Corrigir para 11 pagas reabre a 12ª: recebido 1645,
+ // saldo 155, 12ª de 155 vencendo 16/12 (calendário mensal a partir
+ // do firstDueOn 16/01), nunca 16/01 nem saldo zero.
+ const settledPlan={version:1,ownerAdjusted:true,baselineReceived:1800,paidCountAtPlanStart:12,allocationStart:0,entitlementPaymentStart:0,payments:[],entries:[],entitlementAmounts:[],entitlementPaidBaseline:12,entitlementPaidCount:12,originalTerms:{installments:12,paidCount:12,downPayment:0,firstDueOn:'2026-01-16',installmentValue:155,installmentNumberOffset:0}};
+ const settled={saleDate:'2026-01-16',total:1800,downPayment:0,installments:12,paidCount:12,firstDueOn:'2026-01-16',installmentValueChanges:[{fromNumber:7,value:155,on:'2026-07-01'}],collectionPlan:settledPlan};
+ assert.equal(calculateFinanceInstallment(settled,'2026-12-16').balance,0);
+ const reopened=adjustFinanceInstallment(settled,{...settled,paidCount:11},'2026-12-16');
+ const after=calculateFinanceInstallment(reopened,'2026-12-16');
+ assert.equal(after.paidCount,11);
+ assert.equal(after.totalReceived,1645);
+ assert.equal(after.balance,155);
+ assert.equal(after.nextAmount,155);
+ assert.equal(after.nextLabel,'12ª de 12');
+ assert.equal(after.nextDueOn,'2026-12-16');
+ assert.equal(after.entitlementPaidCount,11);
+ assert.deepEqual(reopened.collectionPlan.entries.map(entry=>[entry.number,entry.dueOn,entry.amount]),[[12,'2026-12-16',155]]);
+ assert.equal(reopened.collectionPlan.historicalPayments.reduce((sum,row)=>sum+row.amount,0),1645);
+ // Mesmo quitado, mas com as últimas parcelas como pagamentos
+ // individuais registrados: os pagamentos ficam, o recebido volta
+ // para 1645 e o histórico reconstruído soma o baseline.
+ const individualPlan={version:1,ownerAdjusted:true,baselineReceived:1490,paidCountAtPlanStart:11,allocationStart:1,entitlementPaymentStart:1,
+  payments:[{id:'pay-nov',receiptId:'rec-nov',amount:155,paidOn:'2026-11-16',allocations:[{entryId:'e11',amount:155}]},{id:'pay-dez',receiptId:'rec-dez',amount:155,paidOn:'2026-12-16',allocations:[{entryId:'e12',amount:155}]}],
+  entries:[{id:'e12',number:12,dueOn:'2026-12-16',amount:155}],
+  closedSchedules:[{allocationStart:0,allocationEnd:1,entries:[{id:'e11',number:11,dueOn:'2026-11-16',amount:155}]}],
+  entitlementAmounts:[155],entitlementPaidBaseline:11,entitlementPaidCount:12};
+ const individual={...settled,collectionPlan:individualPlan};
+ assert.equal(calculateFinanceInstallment(individual,'2026-12-16').balance,0);
+ const reopenedIndividual=adjustFinanceInstallment(individual,{...individual,paidCount:11},'2026-12-16');
+ const afterIndividual=calculateFinanceInstallment(reopenedIndividual,'2026-12-16');
+ assert.equal(afterIndividual.totalReceived,1645);
+ assert.equal(afterIndividual.balance,155);
+ assert.equal(afterIndividual.nextAmount,155);
+ assert.equal(afterIndividual.nextDueOn,'2026-12-16');
+ assert.equal(reopenedIndividual.collectionPlan.payments.length,2);
+ assert.equal(reopenedIndividual.collectionPlan.historicalPayments.reduce((sum,row)=>sum+row.amount,0),reopenedIndividual.collectionPlan.baselineReceived);
+});
+
+test('reabrir a 12ª de parcelamento quitado sem mudança de valor volta o saldo e o vencimento de dezembro (grupo 145)',()=>{
+ const settledPlan={version:1,ownerAdjusted:true,baselineReceived:1740,paidCountAtPlanStart:12,allocationStart:0,entitlementPaymentStart:0,payments:[],entries:[],entitlementAmounts:[],entitlementPaidBaseline:12,entitlementPaidCount:12,originalTerms:{installments:12,paidCount:12,downPayment:0,firstDueOn:'2026-01-16',installmentValue:145,installmentNumberOffset:0}};
+ const settled={saleDate:'2026-01-16',total:1740,downPayment:0,installments:12,paidCount:12,firstDueOn:'2026-01-16',collectionPlan:settledPlan};
+ assert.equal(calculateFinanceInstallment(settled,'2026-12-16').balance,0);
+ const reopened=adjustFinanceInstallment(settled,{...settled,paidCount:11},'2026-12-16');
+ const after=calculateFinanceInstallment(reopened,'2026-12-16');
+ assert.equal(after.paidCount,11);
+ assert.equal(after.totalReceived,1595);
+ assert.equal(after.balance,145);
+ assert.equal(after.nextAmount,145);
+ assert.equal(after.nextLabel,'12ª de 12');
+ assert.equal(after.nextDueOn,'2026-12-16');
+ assert.deepEqual(reopened.collectionPlan.entries.map(entry=>[entry.number,entry.dueOn,entry.amount]),[[12,'2026-12-16',145]]);
+});

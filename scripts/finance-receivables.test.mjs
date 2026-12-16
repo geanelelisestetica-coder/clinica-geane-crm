@@ -127,3 +127,33 @@ test('I4: Pix de parcela única é Pix à vista, mesmo vinculado a um parcelamen
  const paid=buildFinanceReceivables({revenue:[direct],installments:[{...single,data:{...single.data,collectionPlan:{payments:[{receiptId:direct.id,allocations:[]}],entries:[{id:'only',number:1}]}}}]});
  assert.equal(paid.find(row=>row.rootId===direct.id).modality,'Pix à vista');
 });
+
+test('Gestão: parcelamento quitado mostra Pago de total e placeholder mostra contratado e saldo (regressão Layza)',async t=>{
+ const dom=new JSDOM('<!doctype html><body><aside class="sidebar"><nav></nav></aside><div id="records-section"></div><h1 id="page-title"></h1><p id="page-subtitle"></p><span id="breadcrumb"></span></body>',{runScripts:'outside-only'}),w=dom.window,d=w.document;
+ t.after(()=>w.close());w.structuredClone=structuredClone;w.confirm=()=>true;
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+ w.eval(await readFile('public/receipt-ui.js','utf8'));w.eval(await readFile('public/finance-ui.js','utf8'));
+ const items=[
+  {id:'quitado',kind:'installment',version:1,data:{patient:'Pessoa fictícia',personId:'person',description:'Clube fictício',saleDate:'2026-01-16',total:1740,downPayment:0,installments:12,paidCount:12,firstDueOn:'2026-01-16'}},
+  {id:'ledger-900',kind:'installment',version:1,data:{patient:'Pessoa fictícia',personId:'person',chartContractId:'contract-900',description:'Contrato fictício',saleDate:'2026-11-01',total:900,downPayment:0,installments:3,paidCount:0,firstDueOn:'2026-12-01'}},
+  {id:'placeholder',kind:'revenue',version:1,data:{patient:'Pessoa fictícia',personId:'person',chartContractId:'contract-900',procedure:'Contrato fictício',date:'2026-11-01',quoted:900,sale:900,gross:0,net:0,status:'A receber',paymentMethod:'Outro',receiptPlan:{version:1,mode:'immediate',installments:1,confirmations:{}}}},
+ ];
+ const built=buildFinanceState(items,{year:2026,selectedMonth:11},{today,year:2026,month:11});
+ // A nota é só leitura: totais continuam os do placeholder bruto zero.
+ assert.equal(built.totals.sales,900);
+ assert.equal(built.installmentTotals.balance,900);
+ const ui=w.GeaneFinanceUI.install({esc:value=>String(value??''),icon:()=>'',toast:()=>{},api:async()=>({...structuredClone(built),receivables:buildFinanceReceivables(built)})});
+ ui.render('gestao');await ui.refresh();
+ const click=selector=>{const el=d.querySelector(selector);assert(el,selector);el.click();};
+ click('button[data-fin-tab="installment"]');
+ const settled=d.querySelector('[data-fin-row="quitado"]');
+ assert(settled);
+ assert.match(settled.textContent,/Saldo em aberto\s*R\$\s*0,00/);
+ assert.match(settled.textContent,/Pago: R\$\s*1\.740,00 de R\$\s*1\.740,00 · Quitado/);
+ assert.match(settled.textContent,/12 de 12 parcelas pagas/);
+ click('[data-fin-tab="panel"]');click('[data-fin-tab="revenue"]');
+ const placeholder=d.querySelector('[data-fin-row="placeholder"]');
+ assert(placeholder);
+ assert.match(placeholder.textContent,/Valor bruto\s*R\$\s*0,00/);
+ assert.match(placeholder.textContent,/Valor contratado: R\$\s*900,00 · Saldo do parcelamento: R\$\s*900,00/);
+});

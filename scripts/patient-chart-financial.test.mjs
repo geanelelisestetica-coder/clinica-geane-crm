@@ -135,3 +135,51 @@ test('a configured non-credit method cannot authorize a contract merely because 
  assert.equal(pending.paid,0);assert.equal(pending.balance,450);assert.equal(pending.cashReceived,0);
  const confirmed=build(detail([],[{...receipt,data:{...receipt.data,receiptPlan:{...receipt.data.receiptPlan,confirmations:{1:'2026-10-31'}}}}]),[agreement]);assert.equal(confirmed.paid,450);assert.equal(confirmed.balance,0);assert.equal(confirmed.cashReceived,450);
 });
+
+test('approved card purchase linked only by cardSettlementLedgerId pays the contract and registers the operator net (regressão Ingrid)',()=>{
+ // Fictício: contrato 2640, compra aprovada no cartão 2640, líquido
+ // 2533,34 da operadora, sem calendar e sem chartContractId na
+ // receita — o vínculo é cardSettlementLedgerId para o parcelamento
+ // do contrato. Paciente pagou 2640, saldo 0, operadora deve
+ // 2533,34 e o caixa continua 0 até o repasse confirmar.
+ for(const mode of ['monthly','advance']){
+  const agreement={id:'contract',person_id:'p',kind:'contract',version:1,data:{title:'Clube fictício',amount:2640,contractedOn:'2026-12-03',status:'active',chartData:{}}};
+  const ledger={id:'ledger',kind:'installment',version:1,data:{personId:'p',chartContractId:'contract',cardSettlementRootId:'card',total:2640,downPayment:0,installments:12,paidCount:0,firstDueOn:'2027-01-03'}};
+  const card={id:'card',kind:'revenue',version:1,data:{personId:'p',date:'2026-12-03',sale:0,gross:2640,net:2533.34,status:'A receber',paymentMethod:'Cartão de crédito',cardSettlementLedgerId:'ledger',receiptPlan:{version:1,mode,installments:12,confirmations:{}}}};
+  const result=build(detail([],[card]),[agreement],{installments:[ledger],revenue:[card]});
+  assert.equal(result.total,2640,mode);
+  assert.equal(result.paid,2640,mode);
+  assert.equal(result.balance,0,mode);
+  assert.equal(result.registeredNet,2533.34,mode);
+  assert.equal(result.cashReceived,0,mode);
+ }
+ // O mesmo vínculo pelo parcelamento do protocolo também autoriza.
+ const agreement={id:'contract',person_id:'p',kind:'contract',version:1,data:{title:'Clube fictício',amount:2640,contractedOn:'2026-12-03',status:'active',chartData:{}}};
+ const ledger={id:'ledger',kind:'installment',version:1,data:{personId:'p',chartContractId:'contract',total:2640,downPayment:0,installments:12,paidCount:0,firstDueOn:'2027-01-03'}};
+ const card={id:'card',kind:'revenue',version:1,data:{personId:'p',date:'2026-12-03',sale:0,gross:2640,net:2533.34,status:'A receber',paymentMethod:'Cartão de crédito',chartProtocolInstallmentId:'ledger',receiptPlan:{version:1,mode:'advance',installments:12,confirmations:{}}}};
+ const result=build(detail([],[card]),[agreement],{installments:[ledger],revenue:[card]});
+ assert.equal(result.paid,2640);
+ assert.equal(result.balance,0);
+ assert.equal(result.registeredNet,2533.34);
+});
+
+test('forecast, duplicate and zero-gross card roots never authorize the contract (regressão Ingrid)',()=>{
+ const agreement={id:'contract',person_id:'p',kind:'contract',version:1,data:{title:'Clube fictício',amount:2640,contractedOn:'2026-12-03',status:'active',chartData:{}}};
+ const ledger={id:'ledger',kind:'installment',version:1,data:{personId:'p',chartContractId:'contract',total:2640,downPayment:0,installments:12,paidCount:0,firstDueOn:'2027-01-03'}};
+ const base={personId:'p',chartContractId:'contract',date:'2026-12-03',sale:2640,gross:2640,net:2533.34,status:'A receber',paymentMethod:'Cartão de crédito',receiptPlan:{version:1,mode:'monthly',installments:12,confirmations:{}}};
+ // Forecast é previsão transferida ao parcelamento: não é compra
+ // aprovada, a paciente continua devendo os 2640.
+ const forecast={id:'forecast',kind:'revenue',version:1,data:{...base,receiptForecastLedgerId:'ledger'}};
+ const forecastResult=build(detail([],[forecast]),[agreement],{installments:[ledger],revenue:[forecast]});
+ assert.equal(forecastResult.paid,0);
+ assert.equal(forecastResult.balance,2640);
+ const duplicate={id:'duplicate',kind:'revenue',version:1,data:{...base,duplicateOf:'outra-receita'}};
+ const duplicateResult=build(detail([],[duplicate]),[agreement],{installments:[ledger],revenue:[duplicate]});
+ assert.equal(duplicateResult.paid,0);
+ assert.equal(duplicateResult.balance,2640);
+ // Placeholder de contratação (bruto zero) também não autoriza.
+ const placeholder={id:'placeholder',kind:'revenue',version:1,data:{...base,gross:0,net:0}};
+ const placeholderResult=build(detail([],[placeholder]),[agreement],{installments:[ledger],revenue:[placeholder]});
+ assert.equal(placeholderResult.paid,0);
+ assert.equal(placeholderResult.balance,2640);
+});
