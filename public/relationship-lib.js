@@ -619,14 +619,17 @@ function birthdaysForMonth(patients=[],year,month,todayIso){
 // classificado, as variantes nascem das próprias memberships para a
 // contagem continuar real. Nunca soma sessões a executar.
 function recurrencePlans(catalog=[],patients=[]){
- const membersByKind=new Map();
+ const membersByKind=new Map(),closedByKind=new Map();
  for(const patient of Array.isArray(patients)?patients:[]){
   if(!patient||patient.archived)continue;
   for(const m of patient.club_memberships||[]){
-   if(!m||m.archived||m.status==='cancelled'||m.status==='encerrado')continue;
+   if(!m||m.archived||m.status==='cancelled')continue;
    const kind=m.kind==='botox'||m.kind==='skin'?m.kind:'other';
-   if(!membersByKind.has(kind))membersByKind.set(kind,[]);
-   membersByKind.get(kind).push({patient,membership:m});
+   // Clube completo é encerrado (Geane, 15/12/2026): não conta como
+   // ativo, mas aparece em Planos com selo Encerrado.
+   const bucket=m.status==='encerrado'?closedByKind:membersByKind;
+   if(!bucket.has(kind))bucket.set(kind,[]);
+   bucket.get(kind).push({patient,membership:m});
   }
  }
  // Sem memberships (estado antigo), os selos club_botox/club_skin ainda contam.
@@ -641,7 +644,7 @@ function recurrencePlans(catalog=[],patients=[]){
   }
  }
  const catalogPlans=(Array.isArray(catalog)?catalog:[]).filter(isRecurrencePlanItem);
- const kinds=[...new Set([...catalogPlans.map(planKindOf),...membersByKind.keys()])]
+ const kinds=[...new Set([...catalogPlans.map(planKindOf),...membersByKind.keys(),...closedByKind.keys()])]
   .sort((a,b)=>({botox:0,skin:1,other:2}[a]-{botox:0,skin:1,other:2}[b]));
  return kinds.map(kind=>{
   const members=membersByKind.get(kind)||[];
@@ -716,7 +719,7 @@ function recurrencePlans(catalog=[],patients=[]){
    variants=[...byLabel.values()].map(({patientIds:ids,...variant})=>({...variant,patients:ids.size}));
   }
   const title=kind==='botox'?'Glow 365 · Clube do Botox':kind==='skin'?'Clube da Pele em Dia':(variants[0]?.name||members[0]?.membership?.name||'Plano de recorrência');
-  return {kind,title,patients:patientIds.size,members,variants,fromCatalog:items.length>0};
+  return {kind,title,patients:patientIds.size,members,closedMembers:closedByKind.get(kind)||[],variants,fromCatalog:items.length>0};
  });
 }
 

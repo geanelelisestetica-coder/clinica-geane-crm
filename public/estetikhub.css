@@ -1801,3 +1801,10 @@ body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-blocked,body.dense
 .eh-sent-toggle{padding:7px 11px;font-size:12px;border-radius:9px;min-height:32px}
 .eh-reminder-sent strong,.eh-reminder-sent span{opacity:.55;text-decoration:line-through}
 .eh-reminder-sent .eh-sent-toggle{opacity:1;text-decoration:none}
+/* Clube encerrado em Planos de Recorrência (15/12/2026) */
+.rel-club-closed-badge{display:inline-block;padding:2px 9px;border-radius:999px;background:#E9DDD1;color:#51463C;font-size:12px;font-weight:600;vertical-align:middle}
+.rel-club-card-closed{opacity:.82}
+/* Próximas ações: texto nunca quebra letra por letra (print Geane 15/12/2026) */
+body:not(.luxury-dark) .ficha-actions-list li{flex-wrap:wrap}
+body:not(.luxury-dark) .ficha-actions-list li strong{flex:1 1 180px;min-width:180px;overflow-wrap:normal;word-break:normal}
+body:not(.luxury-dark) .ficha-actions-list li span{white-space:normal;overflow-wrap:normal}

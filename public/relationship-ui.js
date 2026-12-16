@@ -461,6 +461,7 @@ globalThis.GeaneRelationshipUI={install(B){
    // (rel-club-open + grade no CSS, sem flex-wrap empurrando o botão
    // para baixo à esquerda nos cartões mais longos).
    const memberCards=[...plan.members].sort((a,b)=>a.patient.name.localeCompare(b.patient.name,'pt-BR')).map(({patient:p,membership:m})=>`<article class="rel-club-card"><div class="rel-club-card-main"><button type="button" class="rel-name" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">${esc(p.name)}</button>${clubCardLines(m,p)}</div><button type="button" class="btn secondary rel-club-open" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs" aria-label="Abrir ficha de ${esc(p.name)}">Abrir ficha</button></article>`).join('');
+   const closedCards=[...(plan.closedMembers||[])].sort((a,b)=>a.patient.name.localeCompare(b.patient.name,'pt-BR')).map(({patient:p,membership:m})=>`<article class="rel-club-card rel-club-card-closed"><div class="rel-club-card-main"><button type="button" class="rel-name" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">${esc(p.name)}</button> <span class="rel-club-closed-badge">Encerrado</span><p>${m.sessionsTotal?esc((m.sessionsDone??m.sessionsTotal)+' de '+m.sessionsTotal+' sessões realizadas · '):''}todas as sessões realizadas</p></div><button type="button" class="btn secondary rel-club-open" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs" aria-label="Abrir ficha de ${esc(p.name)}">Abrir ficha</button></article>`).join('');
    return `<section class="rel-detail-section rel-plan-section">
     <div class="rel-section-title"><h3>${esc(plan.title)}</h3></div>
     <div class="rel-plan-bigcount"><span class="rel-plan-bigcount-n">${plan.patients}</span><span class="rel-plan-bigcount-t">${plan.patients===1?'paciente faz parte':'pacientes fazem parte'}</span></div>
@@ -468,6 +469,7 @@ globalThis.GeaneRelationshipUI={install(B){
     ${plan.variants.length?`<div class="rel-plan-variants">${plan.variants.map(variantLine).join('')}</div>`:''}
     ${names.length?`<p class="rel-plan-names">Pacientes: ${esc(names.slice(0,5).join(', '))}${names.length>5?' e mais '+(names.length-5)+'.':'.'}</p>`:''}
     ${memberCards?`<details class="rel-plan-members"><summary>Ver as pacientes do plano (${plan.patients})</summary><div class="rel-club-list">${memberCards}</div></details>`:''}
+    ${closedCards?`<details class="rel-plan-members rel-plan-closed"><summary>Clubes encerrados (${plan.closedMembers.length})</summary><div class="rel-club-list">${closedCards}</div></details>`:''}
    </section>`;
   };
   host.innerHTML=`<div id="rel-notice" class="rel-notice hidden" role="status"></div>
@@ -845,8 +847,10 @@ globalThis.GeaneRelationshipUI={install(B){
    push(visit.on,'','procedimento','Procedimento realizado',visit.title+(proc?.amount!=null?' · '+money(proc.amount):'')+(visit.contractTitle?' · '+visit.contractTitle:''),'execucao');
   }
   const visitedIds=new Set(data.visits.map(row=>row.id));
+  const sameVisitTitle=(a,b)=>{const x=fold(a).trim(),y=fold(b).trim();return x&&y&&(x===y||(x.length>=8&&y.includes(x))||(y.length>=8&&x.includes(y)));};
   for(const appointment of data.appointments){
    if(appointment.procedureId&&visitedIds.has(appointment.procedureId))continue;
+   if(appointment.status==='completed'&&data.visits.some(visit=>visit.on===appointment.on&&sameVisitTitle(visit.title,appointment.title)))continue;
    if(!['scheduled','confirmed','completed'].includes(appointment.status))continue;
    push(appointment.on,appointment.time||'','agendamento',appointment.status==='completed'?'Atendimento realizado':'Agendamento',appointment.title,'execucao');
   }
@@ -1028,8 +1032,15 @@ globalThis.GeaneRelationshipUI={install(B){
    history.push({on:proc.performed_on,kind:'procedimento',title:chart?.ready()?chart.procedureName(proc):(proc.procedure_name||proc.procedure_key),region:regionOf(proc,meta),quantity:meta.volumeMl!=null?fmtMl(meta.volumeMl):'',status:'Realizado',procedureId:proc.id,notes:proc.notes||'',professional:meta.professional||''});
   }
   const linkedProcIds=new Set(history.map(item=>item.procedureId).filter(Boolean));
+  // Um atendimento, um registro (Ingrid, 15/12/2026): agendamento concluído
+  // sem procedureId que casa em data+título com o registro clínico é o
+  // mesmo atendimento — funde horário/vínculo e não duplica a linha.
+  // Nada é apagado; só a exibição deduplica.
+  const sameVisit=(a,b)=>{const x=fold(a).replace(/\s*—.*$/,'').trim(),y=fold(b).replace(/\s*—.*$/,'').trim();return x&&y&&(x===y||(x.length>=8&&y.includes(x))||(y.length>=8&&x.includes(y)));};
   for(const appt of data.appointments||[]){
-   if(appt.status!=='completed'||appt.procedureId&&linkedProcIds.has(appt.procedureId))continue;
+   if(appt.status!=='completed')continue;
+   const match=(appt.procedureId&&history.find(item=>item.procedureId===appt.procedureId))||history.find(item=>item.on===appt.on&&sameVisit(item.title,appt.title));
+   if(match){if(!match.time&&appt.time)match.time=appt.time;if(!match.appointmentId)match.appointmentId=appt.id;continue;}
    const kind=/avalia/i.test(appt.title)?'avaliacao':/retorno/i.test(appt.title)?'retorno':'agendamento';
    history.push({on:appt.on,time:appt.time||'',kind,title:appt.title,region:'',quantity:'',status:'Realizado',appointmentId:appt.id,notes:'',professional:''});
   }
