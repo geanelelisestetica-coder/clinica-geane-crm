@@ -1243,8 +1243,9 @@ globalThis.GeanePatientChartUI={install(B){
   }):[];
   const partial=comparison.some(row=>row.inProposal<row.planned);
   const clause=d.partialClause||PARTIAL_CLAUSE_DEFAULT;
-  return planningNav('proposals')+planningBack()+section('Revisão e confirmação da contratação',contractedItems.length?button('Gerenciar contratação',`data-chart-planning-view="manage" data-contract-id="${esc(contractedItems[0].contractId)}"`,true):'',
-  `${plan?`<p><strong>Planejamento:</strong> ${esc(plan.data.title)}</p>`:''}
+  return planningProposalsView()+`<div class="neg-overlay" role="dialog" aria-modal="true" aria-label="Contratar proposta"><div class="neg-sheet">
+  <header class="neg-head"><div><h3>Contratar proposta</h3><p>${esc(d.title||'')}${plan?' · Planejamento: '+esc(plan.data.title):''} · confira itens, valores e pagamento.</p></div><div class="chart-row-actions">${contractedItems.length?button('Gerenciar contratação',`data-chart-planning-view="manage" data-contract-id="${esc(contractedItems[0].contractId)}"`,true):''}${button('Fechar','data-chart-planning-view="proposals"')}</div></header>
+  ${''}
   <p class="rel-muted">Esta é a tela de aprovação da proposta: confira os itens, os valores e as condições abaixo. Ao confirmar, a proposta vira contratação — o status muda para “Contratada” e as sessões ficam disponíveis para registrar no Prontuário.</p>
   <div class="planning-table-wrap"><table class="planning-table"><thead><tr><th>Procedimento</th><th>Planejado</th><th>Nesta contratação</th><th>Valor unitário</th><th>Total</th></tr></thead><tbody>${items.map((item,index)=>`<tr><td><strong>${esc(item.name)}</strong>${item.contractId?' <span class="chart-status contracted">Contratado</span>':''}</td><td>${qtyText(plan?.data.items?.find(row=>row.id===item.planItemId)?.quantity??item.quantity,planItemUnit(item))}</td><td>${qtyText(item.quantity,planItemUnit(item))}</td><td>${money(item.unitPrice)}</td><td>${money(t.lines?.[index]?.total??chartLineAmount(Number(item.quantity),Number(item.unitPrice)))}</td></tr>`).join('')}</tbody></table></div>
   ${comparison.length?`<details class="chart-card-details" open><summary>Planejamento recomendado × contratação confirmada</summary><div>${comparison.map(row=>`<p>${esc(row.planItem.name)}: planejado ${qtyText(row.planned,planItemUnit(row.planItem))} · nesta contratação ${qtyText(row.inProposal,planItemUnit(row.planItem))}${row.inProposal<row.planned?' · <strong>parcial</strong>':''}</p>`).join('')}</div></details>`:''}
@@ -1258,7 +1259,7 @@ globalThis.GeanePatientChartUI={install(B){
    <p class="form-error" role="alert" data-planning-form-error></p>
    <div class="rel-form-actions"><button type="submit" class="btn primary">Confirmar contratação</button></div>
    <p class="rel-muted">Somente após a confirmação: registro comercial, lançamentos financeiros, saldo executável, documentos aplicáveis e atualização do planejamento e do CRM.</p></form>`
-  :`<p class="rel-notice">Todos os itens desta proposta já foram contratados. Acompanhe a execução e os saldos em Gerenciar contratação.</p>`}`);
+  :`<p class="rel-notice">Todos os itens desta proposta já foram contratados. Acompanhe a execução e os saldos em Gerenciar contratação.</p>`}</div></div>`;
  }
  function contractedItemValue(control,controlItem){
   for(const proposal of proposalRows()){

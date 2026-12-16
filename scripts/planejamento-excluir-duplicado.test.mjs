@@ -11,3 +11,4 @@ assert.equal(open.reduce((s,r)=>s+r.pendingItems.reduce((a,i)=>a+i.quantity*i.un
 assert.match(rel,/openByKey/);assert.match(rel,/row\.status!=='cancelled'/);
 assert.match(chart,/data-chart-delete-planning/);assert.match(chart,/Excluir o planejamento/);assert.match(chart,/patient-chart-archive/);
 console.log('planejamento-excluir-duplicado: ok');
+assert.match(chart,/aria-label="Contratar proposta"/);assert.match(chart,/chart-planning-review-form/);
