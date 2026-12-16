@@ -74,3 +74,19 @@ test('4 mL executado não infla sessões; rascunho mantém repasse; documentos g
  assert.match(docs,/prepareConsentTerms\(\{forceRenew:true\}\)/);
  assert.match(docs,/data-doc-cycle-open-wa/);
 });
+
+test('baixa parcial: 2 de 4 mL deixa saldo de 2 mL',async()=>{
+ const {buildContractControl}=await import('../lib/contract-control.js');
+ const contractId=randomUUID(),procedureId=randomUUID();
+ const agreement={id:contractId,kind:'contract',version:1,data:{title:'Preenchimento',amount:1500,contractedOn:'2026-12-15',procedureKey:'filler',chartData:{name:'Preenchimento',quantity:4,procedureKey:'filler'},terms:{type:'package',items:[{id:'primary',name:'Preenchimento',quantity:4}],release:'immediate',paymentMethod:'Pix'}}};
+ const use={id:randomUUID(),kind:'planning',version:1,data:{mode:'contract-use',targetType:'contract',targetId:contractId,itemId:'primary',procedureId,quantity:1,linked:true}};
+ const detail={id:randomUUID(),kind:'procedure-detail',version:1,data:{procedureId,name:'Preenchimento',quantity:1,volumeMl:2}};
+ const [row]=buildContractControl({entries:[agreement,use,detail],procedures:[{id:procedureId,status:'active',procedure_key:'filler',performed_on:'2026-12-16'}],today:'2026-12-16'}).contracts;
+ assert.equal(row.items[0].executedQuantity,2);
+ assert.equal(row.items[0].remainingQuantity,2);
+ const rel=readFileSync(new URL('../public/relationship-ui.js',import.meta.url),'utf8');
+ assert.match(rel,/pode executar tudo ou fracionar/);
+ assert.match(rel,/saldo fica/);
+ const chart=readFileSync(new URL('../public/../lib/patient-chart.js',import.meta.url),'utf8');
+ assert.match(chart,/partialBalance/);
+});
