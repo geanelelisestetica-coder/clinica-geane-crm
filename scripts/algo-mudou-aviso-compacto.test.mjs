@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const js=readFileSync(new URL('../public/relationship-ui.js',import.meta.url),'utf8');
+const css=readFileSync(new URL('../public/estetikhub.css',import.meta.url),'utf8');
+assert.match(js,/rel-editor-compact/);
+assert.match(js,/\{compact:true\}/);
+assert.match(js,/data-pre-gate-none>Nada mudou</);
+assert.match(js,/data-pre-gate-change>Sim, mudou</);
+assert.match(css,/rel-editor-compact\[open\]\{[^}]*width:min\(560px/);
+assert.match(css,/rel-editor-compact \.rel-form-actions\{position:static/);
+console.log('algo-mudou-aviso-compacto ok');
