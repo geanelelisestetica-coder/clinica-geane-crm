@@ -778,3 +778,13 @@ body.luxury-dark .grade-fab{box-shadow:0 10px 24px rgba(0,0,0,.5)}
 .pricing-supply-editor-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .pricing-supply-delete{margin:0 0 10px}
 @media(max-width:820px){.pricing-supply-panel-cost{text-align:left}}
+
+/* Autocomplete de insumos na precificação (16/12/2026) */
+.pricing-supply-name-wrap{position:relative;display:block;min-width:0}
+.pricing-supply-name-wrap>input{width:100%;box-sizing:border-box}
+.pricing-supply-suggestions{position:absolute;z-index:80;top:calc(100% + 4px);left:0;right:auto;min-width:min(320px,80vw);max-height:264px;overflow:auto;background:#FFFDF9;border:1px solid #D9C6AC;border-radius:12px;box-shadow:0 14px 34px rgba(81,70,60,.22);padding:4px}
+.pricing-supply-suggestions[hidden]{display:none}
+.pricing-supply-suggestions button{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:9px 10px;cursor:pointer;font:inherit;color:#51463C}
+.pricing-supply-suggestions button:hover,.pricing-supply-suggestions button:focus{background:#F3E8D7;outline:none}
+.pricing-supply-suggestions small{color:#8F8883;white-space:nowrap;font-weight:700}
+@media(max-width:820px){.pricing-supply-row .pricing-supply-name-wrap{grid-column:1/4}}

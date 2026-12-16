@@ -110,3 +110,47 @@ test('tela: editar pela embalagem, prévia do cálculo e apagar com confirmaçã
   assert.equal(catalog[1].insumos.length, 0);
   assert.match(section.querySelector('#pricing-notice').textContent, /apagado de 2 procedimentos/);
 });
+
+test('autocomplete: digitar canula puxa Cânula cadastrada e preenche unidade e custo', async t => {
+  const dom = new JSDOM('<!doctype html><body><div id="records-section"></div></body>', { runScripts: 'outside-only' });
+  t.after(() => dom.window.close());
+  const w = dom.window, d = w.document;
+  w.structuredClone = structuredClone;
+  w.eval(pricingLib.replace(/^export /gm, ''));
+  w.eval(pricingUi);
+  let catalog = [
+    { id: 'a', name: 'Proc A', type: 'procedure', procedureKey: 'other', price: 500, sessions: null, clubKind: null, active: true, version: 1, cadencia: null, minutes: 40, marginPercent: 30, otherCostsCents: 0,
+      insumos: [{ name: 'Cânula fictícia', quantity: 1, unit: 'Unidades', unitCostCents: 1390 }] },
+    { id: 'b', name: 'Argibenone fictício', type: 'procedure', procedureKey: 'other', price: 1100, sessions: null, clubKind: null, active: true, version: 1, cadencia: null, minutes: 60, marginPercent: 35, otherCostsCents: 0, insumos: [] },
+  ];
+  const state = () => ({ items: JSON.parse(JSON.stringify(catalog)), pricingBasis: w.GeanePricingLib.defaultPricingBasis(), pricingBasisVersion: 1 });
+  const ui = w.GeanePricingUI.install({
+    esc: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
+    toast: () => {},
+    api: async (action, body) => {
+      if (action === 'clinic-settings') return state();
+      const index = catalog.findIndex(row => row.id === body.id);
+      catalog[index] = { ...body.data, id: body.id, version: catalog[index].version + 1 };
+      return { state: state() };
+    },
+  });
+  ui.render('gestao');
+  await settle(); await settle();
+  const section = d.querySelector('#pricing-section');
+  section.querySelector('[data-pricing-open="b"]').click();
+  section.querySelector('[data-supply-add="b"]').click();
+  const name = section.querySelector('[data-field="supplyName"]');
+  name.value = 'canula';
+  name.dispatchEvent(new w.Event('input', { bubbles: true }));
+  const suggestion = section.querySelector('[data-supply-suggestion="0"]');
+  assert.ok(suggestion, 'sugestão aparece ao digitar sem acento');
+  assert.match(suggestion.textContent, /Cânula fictícia/);
+  assert.match(suggestion.textContent, /13,90 \/ Unidades/);
+  suggestion.click();
+  assert.equal(section.querySelector('[data-field="supplyName"]').value, 'Cânula fictícia');
+  assert.equal(section.querySelector('[data-field="supplyUnit"]').value, 'Unidades');
+  assert.equal(section.querySelector('[data-field="supplyCost"]').value, '13,9');
+  section.querySelector('[data-pricing-save="b"]').click();
+  await settle(); await settle(); await settle();
+  assert.equal(catalog[1].insumos.map(row => [row.name, row.unit, row.unitCostCents].join('|')).join(','), 'Cânula fictícia|Unidades|1390');
+});

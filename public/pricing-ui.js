@@ -22,7 +22,7 @@ globalThis.GeanePricingUI = { install(B) {
   let adoptedSnapshot = '';
   // Sub-abas (13/12/2026): abre só o que clicar, sem rolagem infinita.
   let subTab = 'procedimentos', savedPrices = new Map(), confirmAction = null, panelEntries = [];
-  let supplyEditKey = null, supplyDeleteKey = null;
+  let supplyEditKey = null, supplyDeleteKey = null, supplySuggestions = [];
   const L = () => globalThis.GeanePricingLib;
   const money = cents => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((cents ?? 0) / 100);
   const moneyText = cents => cents == null ? '' : (cents / 100).toFixed(2).replace('.', ',');
@@ -113,11 +113,81 @@ globalThis.GeanePricingUI = { install(B) {
     if (!lib) return 0;
     try { return lib.suppliesCostCents(draft.insumos || []); } catch { return 0; }
   }
+  /* Autocomplete de insumos (16/12/2026): digitar "canula" puxa o
+     insumo já cadastrado em outro procedimento (sem acento/caixa) e
+     selecionar preenche nome, unidade e custo unitário — sem redigitar
+     nem chutar custo. Vale no detalhe, no novo procedimento e no painel. */
+  const normalizeSupplySearch = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  function supplyCatalogEntries() {
+    const byKey = new Map();
+    for (const item of drafts.values()) for (const row of item.insumos || []) {
+      const name = String(row.name || '').trim();
+      if (!name) continue;
+      const entry = { name, unit: row.unit || 'un.', unitCostCents: Number(row.unitCostCents) || 0,
+        packagePriceCents: row.packagePriceCents ?? null, packageQuantity: row.packageQuantity ?? null, packageUnit: row.packageUnit || '' };
+      byKey.set([normalizeSupplySearch(name), normalizeSupplySearch(entry.unit), entry.unitCostCents, entry.packagePriceCents, entry.packageQuantity].join('|'), entry);
+    }
+    return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }
+  const supplyNameField = inputHtml => `<span class="pricing-supply-name-wrap">${inputHtml}<span class="pricing-supply-suggestions" data-supply-suggestions hidden role="listbox" aria-label="Insumos cadastrados"></span></span>`;
+  function hideSupplySuggestions(input) {
+    const box = input?.closest('.pricing-supply-name-wrap')?.querySelector('[data-supply-suggestions]');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+    input?.setAttribute('aria-expanded', 'false');
+  }
+  function showSupplySuggestions(input) {
+    const box = input.closest('.pricing-supply-name-wrap')?.querySelector('[data-supply-suggestions]');
+    if (!box) return;
+    const query = normalizeSupplySearch(input.value);
+    if (!query) { hideSupplySuggestions(input); return; }
+    supplySuggestions = supplyCatalogEntries()
+      .filter(entry => normalizeSupplySearch(entry.name).includes(query))
+      .filter(entry => !(normalizeSupplySearch(entry.name) === query && input.dataset.field === 'supplyName'
+        && drafts.get(input.dataset.item)?.insumos?.[Number(input.dataset.index)]?.unitCostCents === entry.unitCostCents))
+      .slice(0, 8);
+    if (!supplySuggestions.length) { hideSupplySuggestions(input); return; }
+    box.innerHTML = supplySuggestions.map((entry, index) => `<button type="button" role="option" data-supply-suggestion="${index}"><strong>${esc(entry.name)}</strong><small>${esc(money(entry.unitCostCents))} / ${esc(entry.unit || 'un.')}</small></button>`).join('');
+    box.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  }
+  function applySupplySuggestion(input, entry) {
+    if (!input || !entry) return;
+    input.value = entry.name;
+    const row = input.closest('.pricing-supply-row');
+    if (input.dataset.field === 'supplyName') {
+      const draft = drafts.get(input.dataset.item);
+      const supply = draft?.insumos?.[Number(input.dataset.index)];
+      if (supply) {
+        supply.name = entry.name; supply.unit = entry.unit; supply.unitCostCents = entry.unitCostCents;
+        if (entry.packagePriceCents != null && entry.packageQuantity != null) {
+          supply.packagePriceCents = entry.packagePriceCents; supply.packageQuantity = entry.packageQuantity; supply.packageUnit = entry.packageUnit;
+        } else { delete supply.packagePriceCents; delete supply.packageQuantity; delete supply.packageUnit; }
+      }
+      const unit = row?.querySelector('[data-field="supplyUnit"]'); if (unit) unit.value = entry.unit;
+      const cost = row?.querySelector('[data-field="supplyCost"]'); if (cost) cost.value = unitText(entry.unitCostCents);
+      if (draft) refreshCalc(draft.id);
+      row?.querySelector('[data-field="supplyQuantity"]')?.focus();
+    } else if (input.dataset.newSupply === 'name') {
+      const supply = newSupplies[Number(input.dataset.newSupplyIndex)];
+      if (supply) { supply.name = entry.name; supply.unit = entry.unit; supply.unitCost = (entry.unitCostCents / 100).toFixed(2); }
+      const unit = row?.querySelector('[data-new-supply="unit"]'); if (unit) unit.value = entry.unit;
+      const cost = row?.querySelector('[data-new-supply="unitCost"]'); if (cost) cost.value = (entry.unitCostCents / 100).toFixed(2);
+      row?.querySelector('[data-new-supply="quantity"]')?.focus();
+    } else if (input.dataset.supplyNew === 'name') {
+      const form = input.closest('[data-supply-add-form]');
+      const set = (field, value) => { const el = form?.querySelector(`[data-supply-new="${field}"]`); if (el) el.value = value; };
+      set('unit', entry.unit); set('cost', unitText(entry.unitCostCents));
+      set('packageUnit', entry.packageUnit || ''); set('packagePrice', entry.packagePriceCents == null ? '' : moneyText(entry.packagePriceCents));
+      set('packageQuantity', entry.packageQuantity ?? '');
+      form?.querySelector('[data-supply-new="quantity"]')?.focus();
+    }
+    hideSupplySuggestions(input);
+  }
   function suppliesHtml(draft) {
     return `<section class="pricing-supplies" aria-label="Insumos"><header><h4>Insumos</h4><span data-supply-total="${esc(draft.id)}">${esc(money(suppliesTotalCents(draft)))}</span></header>
         <div class="pricing-supply-head"><span>Insumo</span><span>Qtd.</span><span>Un.</span><span>Custo unit. (R$)</span><span></span></div>
         ${(draft.insumos || []).map((row, index) => `<div class="pricing-supply-row" data-supply-row="${esc(draft.id)}:${index}">
-          <input type="text" aria-label="Nome do insumo" data-item="${esc(draft.id)}" data-field="supplyName" data-index="${index}" value="${esc(row.name)}" placeholder="Ex.: Toxina">
+          ${supplyNameField(`<input type="text" aria-label="Nome do insumo" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" data-item="${esc(draft.id)}" data-field="supplyName" data-index="${index}" value="${esc(row.name)}" placeholder="Digite para buscar o insumo cadastrado">`)}
           <input type="number" min="0" step="0.5" aria-label="Quantidade" data-item="${esc(draft.id)}" data-field="supplyQuantity" data-index="${index}" value="${esc(row.quantity)}">
           <input type="text" aria-label="Unidade" data-item="${esc(draft.id)}" data-field="supplyUnit" data-index="${index}" value="${esc(row.unit || '')}" placeholder="un">
           <input type="text" inputmode="decimal" aria-label="Custo unitário em reais" data-item="${esc(draft.id)}" data-field="supplyCost" data-index="${index}" value="${esc(unitText(row.unitCostCents))}" placeholder="0,00">
@@ -287,7 +357,7 @@ globalThis.GeanePricingUI = { install(B) {
       <form class="pricing-supply-add" data-supply-add-form>
         <h3>Adicionar insumo novo</h3>
         <div class="pricing-grid">
-          <label class="pricing-field"><span>Nome do insumo</span><input type="text" data-supply-new="name" maxlength="120" placeholder="Ex.: Agulha 30g"></label>
+          <label class="pricing-field"><span>Nome do insumo</span>${supplyNameField('<input type="text" data-supply-new="name" maxlength="120" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="Digite para buscar ou cadastre novo">')}</label>
           <label class="pricing-field"><span>Unidade de consumo</span><input type="text" data-supply-new="unit" maxlength="20" placeholder="unidade, ml, sessão…"></label>
           <label class="pricing-field"><span>Custo direto por unidade (R$)</span><input type="text" inputmode="decimal" data-supply-new="cost" placeholder="0,00"></label>
           <label class="pricing-field"><span>Quantidade por sessão</span><input type="number" min="0" step="any" data-supply-new="quantity" value="1"></label>
@@ -373,7 +443,7 @@ globalThis.GeanePricingUI = { install(B) {
       .map(([id, label]) => `<button type="button" class="pricing-subtab${subTab === id ? ' on' : ''}" data-pricing-subtab="${id}" aria-pressed="${subTab === id}">${esc(label)}</button>`).join('');
     const horaTab = `${basisHtml()}<section class="pricing-simulator" aria-label="Simulador"><header><h2>Simulador</h2><p>Quanto fatura e lucra com a quantidade projetada.</p></header><div data-pricing-simulator>${simulatorHtml()}</div></section>`;
     const procedimentosTab = `<div data-pricing-review>${reviewBanner()}</div><section aria-label="Procedimentos"><header class="pricing-list-head"><h2>Procedimentos</h2>${detail ? '' : '<button type="button" class="btn secondary" data-pricing-new>+ Novo procedimento ou plano</button>'}</header>${detail ? '' : `<div class="pricing-filters" role="group" aria-label="Filtrar por classificação">${filterTabs}</div>`}
-    ${detail ? `<button type="button" class="btn secondary" data-pricing-back>← Voltar aos procedimentos</button>${cardHtml(detail)}` : `<div class="pricing-new hidden" data-pricing-new-form><label class="pricing-field"><span>Nome do procedimento</span><input type="text" data-pricing-new-name maxlength="120" placeholder="Ex.: Botox terço superior"></label><label class="pricing-field"><span>Classificação</span><select data-pricing-new-classification>${CLASSIFICATIONS.map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join('')}</select></label><label class="pricing-field"><span>Categoria</span><select data-pricing-new-key>${PROCEDURE_KEYS.map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join('')}</select></label><label class="pricing-field"><span>Sessões (pacote/plano)</span><input type="number" min="1" max="1000" step="1" inputmode="numeric" data-pricing-new-sessions placeholder="Ex.: 3"></label><label class="pricing-field"><span>Tempo (min)</span><input type="number" min="0" step="1" inputmode="numeric" data-pricing-new-minutes placeholder="Ex.: 60"></label><label class="pricing-field"><span>Margem (%)</span><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-pricing-new-margin placeholder="Ex.: 30"></label><label class="pricing-field"><span>Preço atual (R$)</span><input type="number" min="0" step="0.01" inputmode="decimal" data-pricing-new-price placeholder="Ex.: 450,00"></label><fieldset class="pricing-supplies"><legend class="pricing-field"><span>Composição de insumos</span></legend><div class="pricing-supply-head"><span>Insumo</span><span>Qtd.</span><span>Un.</span><span>Custo unit. (R$)</span><span></span></div>${newSupplies.map((supply, index) => `<div class="pricing-supply-row"><input type="text" data-new-supply="name" data-new-supply-index="${index}" value="${esc(supply.name)}" placeholder="Ex.: Toxina botulínica" maxlength="120"><input type="number" min="0" step="any" inputmode="decimal" data-new-supply="quantity" data-new-supply-index="${index}" value="${esc(String(supply.quantity ?? ''))}"><input type="text" data-new-supply="unit" data-new-supply-index="${index}" value="${esc(supply.unit)}" maxlength="12"><input type="number" min="0" step="0.01" inputmode="decimal" data-new-supply="unitCost" data-new-supply-index="${index}" value="${esc(String(supply.unitCost ?? ''))}"><button type="button" class="btn danger" data-new-supply-remove="${index}" aria-label="Remover insumo">×</button></div>`).join('')}<button type="button" class="btn secondary" data-new-supply-add>Adicionar insumo</button></fieldset><div class="pricing-new-actions"><button type="button" class="btn secondary" data-pricing-new-cancel>← Voltar</button><button type="button" class="btn primary" data-pricing-new-save>Criar procedimento</button></div></div>
+    ${detail ? `<button type="button" class="btn secondary" data-pricing-back>← Voltar aos procedimentos</button>${cardHtml(detail)}` : `<div class="pricing-new hidden" data-pricing-new-form><label class="pricing-field"><span>Nome do procedimento</span><input type="text" data-pricing-new-name maxlength="120" placeholder="Ex.: Botox terço superior"></label><label class="pricing-field"><span>Classificação</span><select data-pricing-new-classification>${CLASSIFICATIONS.map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join('')}</select></label><label class="pricing-field"><span>Categoria</span><select data-pricing-new-key>${PROCEDURE_KEYS.map(([id, label]) => `<option value="${id}">${esc(label)}</option>`).join('')}</select></label><label class="pricing-field"><span>Sessões (pacote/plano)</span><input type="number" min="1" max="1000" step="1" inputmode="numeric" data-pricing-new-sessions placeholder="Ex.: 3"></label><label class="pricing-field"><span>Tempo (min)</span><input type="number" min="0" step="1" inputmode="numeric" data-pricing-new-minutes placeholder="Ex.: 60"></label><label class="pricing-field"><span>Margem (%)</span><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-pricing-new-margin placeholder="Ex.: 30"></label><label class="pricing-field"><span>Preço atual (R$)</span><input type="number" min="0" step="0.01" inputmode="decimal" data-pricing-new-price placeholder="Ex.: 450,00"></label><fieldset class="pricing-supplies"><legend class="pricing-field"><span>Composição de insumos</span></legend><div class="pricing-supply-head"><span>Insumo</span><span>Qtd.</span><span>Un.</span><span>Custo unit. (R$)</span><span></span></div>${newSupplies.map((supply, index) => `<div class="pricing-supply-row">${supplyNameField(`<input type="text" data-new-supply="name" data-new-supply-index="${index}" value="${esc(supply.name)}" placeholder="Digite para buscar o insumo cadastrado" maxlength="120" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list">`)}<input type="number" min="0" step="any" inputmode="decimal" data-new-supply="quantity" data-new-supply-index="${index}" value="${esc(String(supply.quantity ?? ''))}"><input type="text" data-new-supply="unit" data-new-supply-index="${index}" value="${esc(supply.unit)}" maxlength="12"><input type="number" min="0" step="0.01" inputmode="decimal" data-new-supply="unitCost" data-new-supply-index="${index}" value="${esc(String(supply.unitCost ?? ''))}"><button type="button" class="btn danger" data-new-supply-remove="${index}" aria-label="Remover insumo">×</button></div>`).join('')}<button type="button" class="btn secondary" data-new-supply-add>Adicionar insumo</button></fieldset><div class="pricing-new-actions"><button type="button" class="btn secondary" data-pricing-new-cancel>← Voltar</button><button type="button" class="btn primary" data-pricing-new-save>Criar procedimento</button></div></div>
     ${items.length ? `<div class="pricing-list">${items.map(summaryHtml).join('')}</div>` : `<p class="day-empty">${allItems.length ? 'Nenhum item nesta classificação.' : 'Nenhum procedimento no catálogo.'}</p>`}`}</section>`;
     section.innerHTML = `<header class="grade-screen-head pricing-head"><div><h1>Precificação</h1><p>Hora clínica, insumos e procedimentos pela mesma conta.</p></div></header>
     <nav class="pricing-subtabs" aria-label="Precificação">${subTabs}</nav>
@@ -506,10 +576,12 @@ globalThis.GeanePricingUI = { install(B) {
         : 'Preencha preço e quantidade da embalagem para calcular, ou use o custo direto acima.';
       return;
     }
+    if (target.dataset.supplyNew === 'name') { showSupplySuggestions(target); return; }
     const newSupplyField = target.dataset.newSupply;
     if (newSupplyField !== undefined) {
       const row = newSupplies[Number(target.dataset.newSupplyIndex)];
       if (row) row[newSupplyField] = target.value;
+      if (newSupplyField === 'name') showSupplySuggestions(target);
       return;
     }
     if (target.matches('[data-basis]')) {
@@ -584,6 +656,20 @@ globalThis.GeanePricingUI = { install(B) {
     else if (field?.startsWith('cadence')) setCadence(draft, field, target.value);
     else return;
     refreshCalc(itemId);
+    if (field === 'supplyName') showSupplySuggestions(target);
+  });
+  section.addEventListener('focusout', event => {
+    if (event.target.matches?.('[data-field="supplyName"], [data-new-supply="name"], [data-supply-new="name"]'))
+      setTimeout(() => hideSupplySuggestions(event.target), 150);
+  });
+  section.addEventListener('keydown', event => {
+    const input = event.target.closest?.('[data-field="supplyName"], [data-new-supply="name"], [data-supply-new="name"]');
+    if (!input) return;
+    if (event.key === 'Escape') hideSupplySuggestions(input);
+    if (event.key === 'ArrowDown') {
+      const first = input.closest('.pricing-supply-name-wrap')?.querySelector('[data-supply-suggestion]');
+      if (first) { event.preventDefault(); first.focus(); }
+    }
   });
   section.addEventListener('change', event => {
     const target = event.target;
@@ -593,6 +679,12 @@ globalThis.GeanePricingUI = { install(B) {
     if (target.matches('[data-simulator="quantity"]')) { simulatorQty = Number(target.value) || 1; section.querySelector('[data-pricing-simulator]').innerHTML = simulatorHtml(); }
   });
   section.addEventListener('click', async event => {
+    const suggestion = event.target.closest('[data-supply-suggestion]');
+    if (suggestion) {
+      const input = suggestion.closest('.pricing-supply-name-wrap')?.querySelector('input');
+      applySupplySuggestion(input, supplySuggestions[Number(suggestion.dataset.supplySuggestion)]);
+      return;
+    }
     const subtab = event.target.closest('[data-pricing-subtab]');
     if (subtab) { subTab = subtab.dataset.pricingSubtab; confirmAction = null; supplyEditKey = null; supplyDeleteKey = null; paint(); return; }
     const apply = event.target.closest('[data-pricing-apply]');
