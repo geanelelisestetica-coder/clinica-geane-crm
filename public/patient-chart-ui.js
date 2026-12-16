@@ -1895,7 +1895,8 @@ function financeStatementEditor(){
   const sync=()=>{preview.hidden=!box.checked;if(!box.checked)return;
    const totalEl=form.querySelector('[data-neg-total]'),total=Number(String(totalEl?.textContent||'').replace(/[^\d,.-]/g,'').replace(/\./g,'').replace(',','.'))||0;
    const count=Math.max(1,Number(form.elements.installments?.value||1));
-   const method=(settings?.methods||[]).find(m=>m.active&&m.type==='credit'&&(m.id===form.elements.paymentMethod?.value||m.name===form.elements.paymentMethod?.value))||(settings?.methods||[]).find(m=>m.active&&m.type==='credit');
+   const wanted=String(form.elements.paymentMethod?.value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),foldName=m=>String(m.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+   const method=(settings?.methods||[]).find(m=>m.active&&m.type==='credit'&&(m.id===form.elements.paymentMethod?.value||foldName(m)===wanted||wanted.startsWith(foldName(m))||foldName(m).startsWith(wanted)))||(wanted.includes('link')&&wanted.includes('infinite')?(settings?.methods||[]).find(m=>m.active&&foldName(m).includes('link')&&foldName(m).includes('infinite')):null);
    const rule=method?.feeRules?.find(r=>count>=r.from&&count<=r.to);
    if(!method||!rule){preview.textContent='Repasse de taxas: escolha cartão de crédito com taxa cadastrada para calcular — paciente paga valor + taxa, você recebe o líquido cheio.';return;}
    const gross=Math.round(((total+Number(rule.fixed||0))/(1-Number(rule.percent||0)/100))*100)/100;

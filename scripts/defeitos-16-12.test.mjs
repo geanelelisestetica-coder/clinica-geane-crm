@@ -89,3 +89,17 @@ test('baixa parcial: 2 de 4 mL deixa saldo de 2 mL',async()=>{
  const chart=readFileSync(new URL('../public/../lib/patient-chart.js',import.meta.url),'utf8');
  assert.match(chart,/partialBalance/);
 });
+
+test('Link InfinitePay 1 dia útil: taxas cadastradas e Gabrielly 2090 6x',async()=>{
+ const {normalizePaymentSettings,simulatePayment}=await import('../lib/payment-settings.js');
+ const settings=normalizePaymentSettings({version:1,banks:[{id:'b1',name:'InfinitePay',active:true}],methods:[{id:'infinite',name:'InfinitePay 1 dia útil Visa/Master',type:'credit',collection:'installments',mode:'advance',bankId:'b1',active:true,maxInstallments:12,feeRules:[{from:6,to:6,percent:8.28,fixed:0,settlementDays:1}]}]});
+ const link=settings.methods.find(m=>m.name.includes('Link InfinitePay'));
+ assert.deepEqual(link.feeRules.map(r=>r.percent),[4.20,6.09,7.01,7.91,8.80,9.67,12.59,13.42,14.25,15.06,15.87,16.66]);
+ const result=simulatePayment(settings,{amount:2090,paidOn:'2026-12-16',methodId:link.id,installments:6});
+ assert.equal(result.fee,202.10);assert.equal(result.net,1887.90);
+});
+test('repasse da negociação preservado na proposta salva',async()=>{
+ const {validateProposal}=await import('../lib/proposals.js');
+ const proposal=validateProposal({title:'Lábio e toxina',status:'presented',presentedOn:'2026-12-16',items:[{id:'00000000-0000-4000-8000-000000000001',name:'Preenchimento',procedureKey:'filler',quantity:1,unitPrice:2090}],paymentMethod:'Link InfinitePay',feePassThrough:true,installments:6,downPayment:0});
+ assert.equal(proposal.feePassThrough,true);
+});
