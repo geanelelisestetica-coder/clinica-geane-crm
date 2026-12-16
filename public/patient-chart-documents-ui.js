@@ -16,7 +16,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  const money=ctx.money,fmt=ctx.fmt,today=ctx.today;
  const canWrite=()=>ctx.canWrite?.()!==false;
  let view={mode:'overview',category:'',status:'',query:''};
- let templates=null,templatesError='',templatesLoading=false;
+ let templates=null,templatesError='',templatesLoading=false,templatesPromise=null;
  let currentPad=null,currentSessionDocs=[];
  // Identidade da clínica nos documentos (harmonizada em 13/12/2026 a
  // partir do contrato e do termo de uso de imagem da Geane).
@@ -157,15 +157,15 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  }
  async function loadTemplates(force=false){
   if(templates&&!force)return templates;
-  if(templatesLoading)return templates||[];
+  if(templatesPromise&&!force)return templatesPromise;
   templatesLoading=true;
-  try{const result=await ctx.api('document-templates');templates=result.templates||[];templatesError='';}
-  catch(error){templatesError=error.message;templates=[];}
-  finally{templatesLoading=false;}
-  return templates;
+  templatesPromise=(async()=>{try{const result=await ctx.api('document-templates');templates=result.templates||[];templatesError='';}catch(error){templatesError=error.message;templates=[];}finally{templatesLoading=false;templatesPromise=null;}return templates;})();
+  return templatesPromise;
  }
  function templateOptions(category){
-  return (templates||[]).filter(row=>row.active!==false&&(!category||row.category===category));
+  const found=(templates||[]).filter(row=>row.active!==false&&(!category||row.category===category));
+  if(found.length||!category)return found;
+  return (D.defaultDocumentTemplates?.()||[]).filter(row=>row.category===category);
  }
  function missingFieldsNote(doc){
   return (doc.data.missingFields||[]).length?`<p class="chart-record-review" role="status">Campos a conferir antes da emissão definitiva: ${doc.data.missingFields.map(key=>esc(D.DOCUMENT_FIELD_LABELS[key]||key)).join(', ')}.</p>`:'';
@@ -214,17 +214,18 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  async function generateCycleDocuments({quiet=false}={}){
   await loadTemplates();
   if(templatesError)throw Error('Não consegui carregar os modelos de documento: '+templatesError);
-  let created=0;
-  const controls=[...new Map((ctx.contractControls?.()||[]).map(row=>[row.targetId,row])).values()];
+  let created=0;const failures=[];
+  let controls=[...new Map((ctx.contractControls?.()||[]).map(row=>[row.targetId,row])).values()];
+  if(!controls.length)controls=ctx.entries('contract').filter(row=>row.data.status!=='cancelled').map(row=>({targetType:'contract',targetId:row.id,title:row.data.title,total:row.data.amount,purchaseOn:row.data.contractedOn,items:[{id:'primary',name:row.data.title,quantity:row.data.chartData?.quantity||1,procedureKey:row.data.procedureKey}],plannedPaymentMethod:row.data.terms?.paymentMethod||''}));
   for(const control of controls){
    const exists=documents().some(row=>row.data.category==='contract'&&row.data.contractId===control.targetId&&!['cancelled','superseded','archived'].includes(row.data.status));
    const template=templateOptions('contract')[0];
    if(exists||!template)continue;
-   const doc={...D.buildContractDocument({...contractContext(control,template),template}),status:'awaiting-signature'};
+   try{const doc={...D.buildContractDocument({...contractContext(control,template),template}),status:'awaiting-signature'};
    await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:doc,requestId:uuid()});
-   created++;
+   created++;}catch(error){failures.push('contrato: '+error.message);}
   }
-  created+=await prepareConsentTerms();
+  try{created+=await prepareConsentTerms();}catch(error){failures.push('TCLE: '+error.message);}
   const imageStatus=D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()});
   const imageTemplate=templateOptions('image-authorization')[0];
   if(imageTemplate&&!['active','refused','revoked','pending-signature'].includes(imageStatus.state)){
@@ -237,7 +238,8 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    await ctx.saved('patient-chart-save',{personId:person().id,id:existing?.id,version:existing?.version||0,kind:'image-authorization',data:{purposes,term:existing?.data?.term||'until-revoked',notes:existing?.data?.notes||'',signedOn:null,expiresOn:null,signedBy:patientFields().name,documentId,status:decided.length&&decided.every(value=>value==='refused')?'refused':'pending',revokedOn:null,revokedReason:null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Sistema',action:'termo-imagem-gerado',note:'Termo de uso de imagem gerado automaticamente no ciclo de documentos; a paciente assinala os destinos ao assinar.'}]},requestId:uuid()});
    created++;
   }
-  if(!quiet)ctx.toast(created?created+' documento(s) gerado(s). Confira abaixo antes de enviar para assinar.':controls.length?'Nada novo para gerar: contrato, termos e autorização já estão na ficha.':'Sem contratação lançada nesta ficha ainda: lance a contratação para gerar contrato e TCLE. O termo de imagem é gerado mesmo sem contratação.');
+  if(failures.length&&!created)throw Error('Não consegui gerar: '+failures.join(' · '));
+  if(!quiet)ctx.toast(failures.length?created+' documento(s) gerado(s). Falhou: '+failures.join(' · '):created?created+' documento(s) gerado(s). Confira abaixo antes de enviar para assinar.':controls.length?'Nada novo para gerar: contrato, termos e autorização já estão na ficha.':'Sem contratação lançada nesta ficha ainda: lance a contratação para gerar contrato e TCLE. O termo de imagem é gerado mesmo sem contratação.');
   return created;
  }
  async function sendWhatsAppSession(docs,purpose){
@@ -722,8 +724,8 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  }
  function signModal(row,role='patient'){
   const d=row.data;
-  if(ctx.modal((role==='professional'?'Assinar como profissional — ':'Assinar presencialmente — ')+d.title,`<form id="doc-sign-form"><div class="doc-body">${esc(d.body||'')}</div>${signatureFormFields(row,role)}<div class="rel-form-actions"><button class="btn primary">Assinar com EstetikSign</button></div></form>`)===false)return;
-  const form=$('doc-sign-form'),pad=bindSignaturePad();
+  if(ctx.modal((role==='professional'?'Assinar como profissional — ':'Assinar presencialmente — ')+d.title,`<form id="doc-sign-form"><div class="doc-body">${esc(d.body||'')}</div>${signatureFormFields(row,role)}<div class="rel-form-actions"><button class="btn primary">Assinar com EstetikSign</button></div></form>`,{force:true})===false)return;
+  const form=$('doc-sign-form');let pad=bindSignaturePad();requestAnimationFrame(()=>{pad=bindSignaturePad()||pad;});
   form.onsubmit=event=>{event.preventDefault();
    if(!form.elements.identityConfirmed.checked)return ctx.toast('Confirme a conferência de identidade antes de assinar.');
    if(!form.elements.photoCaptured.checked&&!form.elements.documentAlternative.checked)return ctx.toast('Registre a fotografia no momento ou a alternativa documental.');

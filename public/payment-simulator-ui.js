@@ -39,14 +39,15 @@ else if(button.hasAttribute('data-payment-add-rules-12')){const box=method.query
   const gross=Math.round((input.amount+Number.EPSILON)*100),fee=Math.round(gross*rule.percent/100)+Math.round(rule.fixed*100);
   if(fee>gross)throw Error('A taxa não pode superar o valor recebido.');
   if(recurring&&gross<installments)throw Error('Informe o valor total para as cobranças.');
-  const first=new Date(input.paidOn+'T12:00:00Z');first.setUTCDate(first.getUTCDate()+rule.settlementDays);
-  if(method.mode==='advance'&&rule.settlementDays===1)while([0,6].includes(first.getUTCDay()))first.setUTCDate(first.getUTCDate()+1);
-  const count=method.mode==='monthly'||recurring?installments:1,portion=(total,i)=>Math.floor(total/count)+(i<total%count?1:0);
+  const infiniteAdvance=method.type==='credit'&&!recurring&&/infinite/.test((method.name+' '+(bank?.name||'')).toLowerCase()),effectiveMode=infiniteAdvance?'advance':method.mode,effectiveSettlementDays=infiniteAdvance?1:rule.settlementDays;
+  const first=new Date(input.paidOn+'T12:00:00Z');first.setUTCDate(first.getUTCDate()+effectiveSettlementDays);
+  if(effectiveMode==='advance'&&effectiveSettlementDays===1)while([0,6].includes(first.getUTCDay()))first.setUTCDate(first.getUTCDate()+1);
+  const count=effectiveMode==='monthly'||recurring?installments:1,portion=(total,i)=>Math.floor(total/count)+(i<total%count?1:0);
   const receipts=Array.from({length:count},(_,i)=>{
    const g=portion(gross,i),f=portion(fee,i);
    return {number:i+1,dueOn:recurring?null:monthOn(first,i),gross:g/100,fee:f/100,net:(g-f)/100,...(recurring?{chargeOn:monthOn(new Date(firstChargeOn+'T12:00:00Z'),i),chargeStatus:'scheduled'}:{})};
   });
-  const snapshot={version:1,methodId:method.id,methodName:method.name,bankId:bank?.id??null,bankName:bank?.name??null,type:method.type,collection:method.collection,mode:method.mode,installments,percent:rule.percent,fixed:rule.fixed,settlementDays:rule.settlementDays};
+  const snapshot={version:1,methodId:method.id,methodName:method.name,bankId:bank?.id??null,bankName:bank?.name??null,type:method.type,collection:method.collection,mode:effectiveMode,installments,percent:rule.percent,fixed:rule.fixed,settlementDays:effectiveSettlementDays};
   return {gross:gross/100,fee:fee/100,net:(gross-fee)/100,installments,receipts,snapshot,patientInstallment:receipts[0].gross};
  }
  function render(options={}){const settings=options.settings||{version:1,banks:[],methods:[]};return `<fieldset class="finance-card wide" data-payment-simulator data-settings="${esc(JSON.stringify(settings))}"><legend>Simulador de recebimento</legend><div class="finance-form-grid">${field('Valor a simular (R$)',input('simulationAmount',options.amount??'','number','min="0" step="0.01" required'))}${field('Forma de recebimento',`<select name="simulationMethod"><option value="">Escolha a opção cadastrada</option>${settings.methods.filter(method=>method.active).map(method=>`<option value="${esc(method.id)}" ${method.id===options.methodId?'selected':''}>${esc(method.name)}${method.type==='credit'&&method.collection==='recurring'?' · recorrente':''}</option>`).join('')}</select>`)}${field('Parcelas ou cobranças da paciente',input('simulationInstallments',options.installments||1,'number','min="1" max="120" step="1" required'))}${field('Data do pagamento ou contratação',input('simulationDate',options.paidOn||day(),'date','required'))}${field('Primeira cobrança recorrente',input('simulationFirstChargeOn',options.firstChargeOn||'','date','disabled'))}</div><div data-payment-simulation-result aria-live="polite"></div></fieldset>`;}

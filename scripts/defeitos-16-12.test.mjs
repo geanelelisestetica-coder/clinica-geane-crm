@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {prepareContractPayment} from '../lib/patient-chart-contract-payment.js';
+import {validateContractTerms} from '../lib/contract-control.js';
+import {paymentReceiptData} from '../lib/payment-settings.js';
+import {calculateFinanceReceipts} from '../lib/finance-engine.js';
+
+test('InfinitePay 6x: paciente quitada, um repasse líquido em 1 dia útil',async()=>{
+ const settings={version:1,banks:[{id:'b1',name:'InfinitePay',active:true}],methods:[{id:'infinite',name:'InfinitePay',type:'credit',collection:'installments',mode:'monthly',bankId:'b1',active:true,maxInstallments:12,feeRules:[{from:2,to:6,percent:8.28,fixed:0,settlementDays:30}]}]};
+ const source=paymentReceiptData(settings,{methodId:'infinite',amount:1500,installments:6,paidOn:'2026-12-15'});
+ assert.equal(source.receiptPlan.mode,'advance');
+ assert.equal(source.paymentSnapshot.settlementDays,1);
+ const result=await prepareContractPayment({contractId:randomUUID(),personId:randomUUID(),patient:{name:'Paciente teste'},body:{requestId:randomUUID(),data:{amount:1500,title:'Preenchimento 4 mL',contractedOn:'2026-12-15',chartData:{quantity:4}},payment:{installments:6,plannedPaymentMethod:'InfinitePay'},receiptData:source}});
+ assert.equal(result.customerPaid,1500);assert.equal(result.balance,0);assert.equal(result.installment,null);
+ const expected=calculateFinanceReceipts(result.receipt.data,'2026-12-15');
+ assert.equal(expected.length,1);
+ assert.equal(expected[0].dueOn,'2026-12-16');
+ assert.ok(expected[0].net<1500);
+});
+
+test('InfinitePay planejado sem pagamento autorizado é barrado com explicação',async()=>{
+ await assert.rejects(prepareContractPayment({contractId:randomUUID(),personId:randomUUID(),patient:{name:'Paciente teste'},body:{requestId:randomUUID(),data:{amount:1500,title:'Preenchimento',contractedOn:'2026-12-15',chartData:{}},payment:{installments:6,plannedPaymentMethod:'InfinitePay'}}}),/1 dia útil/);
+});
+
+test('repasse de taxas é preservado nos termos',()=>{
+ const terms=validateContractTerms({type:'package',items:[{id:'primary',name:'Preenchimento',quantity:1}],release:'immediate',paymentMethod:'InfinitePay',feePassThrough:{baseAmount:1500,patientTotal:1635.51,fee:135.51,percent:8.28,fixed:0,installments:6,methodName:'InfinitePay',perInstallment:272.59}});
+ assert.equal(terms.feePassThrough.patientTotal,1635.51);
+ assert.equal(terms.feePassThrough.baseAmount,1500);
+});
+
+test('overlay de pagamento fica dentro do form; documentos sem corrida; pad força abertura',()=>{
+ const ui=readFileSync(new URL('../public/patient-chart-ui.js',import.meta.url),'utf8');
+ assert.match(ui,/slot\.append\(section\);\s+form\.append\(overlay\)/);
+ assert.match(ui,/append\(side\);form\.append\(overlay\)/);
+ assert.doesNotMatch(ui,/document\.body\.append\(overlay\)/);
+ const docs=readFileSync(new URL('../public/patient-chart-documents-ui.js',import.meta.url),'utf8');
+ assert.match(docs,/templatesPromise/);
+ assert.match(docs,/\{force:true\}/);
+ const rel=readFileSync(new URL('../public/relationship-ui.js',import.meta.url),'utf8');
+ assert.match(rel,/item\.contractedQuantity>1&&item\.unit==='mL'/);
+});

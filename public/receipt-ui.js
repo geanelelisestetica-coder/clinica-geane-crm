@@ -5,7 +5,7 @@
  const money=value=>Number.isFinite(Number(value))&&value!==null&&value!==''?new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(value)):'—';
  const fold=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- const isCredit=value=>/cred|cartao|card/.test(fold(value))&&!/deb/.test(fold(value));
+ const isCredit=value=>(/cred|cartao|card|infinite/.test(fold(value))&&!/deb/.test(fold(value)));
  const isCard=value=>/cart[aã]o|card/.test(fold(value));
  let defaultPaymentSettings={version:1,banks:[],methods:[]};
  const setPaymentSettings=value=>{defaultPaymentSettings=value||{version:1,banks:[],methods:[]};};

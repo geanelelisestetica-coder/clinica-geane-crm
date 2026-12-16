@@ -1874,6 +1874,8 @@ function financeStatementEditor(){
    for(const[opt,ok]of oks){opt.hidden=!ok;opt.disabled=!ok;if(ok&&!first)first=opt;}
    if(formSel.value==='cash'){const o=[...target.options].find(o=>fold(o.textContent).startsWith('dinheiro'));if(o)target.value=o.value;}
    else if(formSel.value&&first&&(target.selectedOptions[0]?.disabled||!target.value)){target.value=first.value;target.dispatchEvent(new Event('change',{bubbles:true}));}
+   const infinite=(formSel.value==='credit'||formSel.value==='link')&&fold(bankSel.value).includes('infinite')||fold(target.selectedOptions[0]?.textContent||'').includes('infinite');
+   if(infinite&&form.elements.contractPaymentConfirmed&&!form.elements.contractPaymentConfirmed.checked){form.elements.contractPaymentConfirmed.checked=true;form.elements.contractPaymentConfirmed.dispatchEvent(new Event('change',{bubbles:true}));}
    const sim=form.elements.simulationMethod;
    if(sim&&target.value&&[...sim.options].some(o=>o.value===target.value)){sim.value=target.value;sim.dispatchEvent(new Event('change',{bubbles:true}));}
   };
@@ -1901,7 +1903,7 @@ function financeStatementEditor(){
    const extras=['paymentForm','paymentBank','agreedPaymentMethod'].map(n=>form.elements[n]?.closest('.rel-field')).filter(Boolean);
    const extraHolders=extras.map(el=>{const c=document.createComment('pay-field');el.before(c);slot.append(el);return[c,el];});
    slot.append(section);
-   document.body.append(overlay);
+   form.append(overlay);
    const syncTotal=()=>{const total=Number(form.elements.amount?.value||0),count=Number(form.elements.debtInstallments?.value||1);overlay.querySelector('[data-payment-total]').textContent=total?`Total ${money(total)} · ${count}x de ${money(Math.round(total/count*100)/100)}`:'';syncSummary();};
    form.addEventListener('input',syncTotal);syncTotal();
    overlay.querySelectorAll('[data-close-payment]').forEach(b=>b.onclick=()=>{for(const[c,el]of extraHolders)c.replaceWith(el);placeholder.replaceWith(section);overlay.remove();syncSummary();});
@@ -1927,7 +1929,7 @@ function financeStatementEditor(){
    const overlay=document.createElement('div');overlay.className='neg-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Pagamento');
    overlay.innerHTML=`<div class="neg-sheet"><header class="neg-head"><div><h3>Pagamento</h3><p>1. Forma de pagamento · 2. Banco / operadora · repasse de taxas no crédito</p></div><button type="button" class="btn secondary" data-close-neg-payment>Voltar</button></header><div data-neg-payment-slot></div><div class="rel-form-actions"><button type="button" class="btn primary" data-close-neg-payment>Confirmar pagamento</button></div></div>`;
    const placeholder=document.createComment('neg-side');side.before(placeholder);
-   overlay.querySelector('[data-neg-payment-slot]').append(side);document.body.append(overlay);
+   overlay.querySelector('[data-neg-payment-slot]').append(side);form.append(overlay);
    overlay.querySelectorAll('[data-close-neg-payment]').forEach(b=>b.onclick=()=>{placeholder.replaceWith(side);overlay.remove();});
   };
  }
