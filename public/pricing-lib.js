@@ -289,8 +289,8 @@ export function inferredPlanSessions(item = {}) {
   const sessions = Number(item.sessions);
   if (Number.isInteger(sessions) && sessions >= 1 && sessions <= 1000) return sessions;
   const name = foldName(item.name);
-  if (/^clube 2x$/.test(name) || /2 aplicacoes/.test(name)) return 2;
-  if (/^clube 3x$/.test(name) || /3 aplicacoes/.test(name) || /^clube full face$/.test(name)) return 3;
+  if (/\b2x\b/.test(name) || /2 aplicacoes/.test(name)) return 2;
+  if (/\b3x\b/.test(name) || /3 aplicacoes/.test(name) || /full face/.test(name)) return 3;
   if (item.clubKind === 'skin' || /pele em dia/.test(name)) return 12;
   return null;
 }

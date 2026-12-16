@@ -221,7 +221,7 @@ globalThis.GeaneClinicMetrics=(()=>{
   const salesTotal=sales.filter(row=>!countingFromDay||sinceCounting(row.date)).reduce((sum,row)=>sum+moneyOf(row.sale),0);
   const sentTasks=(Array.isArray(tasks)?tasks:[]).filter(task=>task.status==='sent'&&(task.campaign===true||task.campaign_specific===true)&&(!countingFromDay||sinceCounting(task.sent_on||task.sentOn||task.scheduled_on||task.created_at)));
   const respondedTasks=sentTasks.filter(task=>task.response_on||task.response||task.outcome);
-  const clubList=Array.isArray(memberships)?memberships.filter(m=>!m.archived&&m.status!=='cancelled'):(active.flatMap(p=>p.club_memberships||[]).filter(m=>!m.archived&&m.status!=='cancelled'));
+  const clubList=Array.isArray(memberships)?memberships.filter(m=>!m.archived&&m.status!=='cancelled'&&m.status!=='encerrado'):(active.flatMap(p=>p.club_memberships||[]).filter(m=>!m.archived&&m.status!=='cancelled'&&m.status!=='encerrado'));
   const todayKey=day(today)||new Date().toISOString().slice(0,10);
   const renewalSoon=clubList.filter(m=>{const end=day(m.endOn||m.end_on);if(!end)return false;return (Date.parse(end+'T12:00:00Z')-Date.parse(todayKey+'T12:00:00Z'))/86400000<=45;}).length;
   const management={

@@ -62,3 +62,13 @@ test('adesão do Clube do Botox usa o fim de vigência explícito do plano',()=>
  const fallback=entry('planning',{mode:'botox-club',plan:'4-month',startOn:'2026-08-03',endOn:'2027-08-03',status:'in_progress'});
  assert.equal(patientClubMemberships({},[fallback],[],'2026-12-10')[0].endOn,'2027-08-03');
 });
+
+test('todas as sessões realizadas: clube encerrado (regra da Geane 15/12/2026)',()=>{
+ const plan=entry('planning',{mode:'botox-club',plan:'4-month',startOn:'2026-08-08',endOn:'2027-08-08',status:'in_progress'});
+ const appts=[1,2,3].map(cycle=>entry('appointment',{botoxClubId:'botox-plan',botoxClubCycle:cycle,status:'completed',scheduledOn:'2026-09-0'+cycle},'appt-'+cycle));
+ const done=patientClubMemberships({},[{...plan,id:'botox-plan'},...appts],[],today);
+ assert.equal(done[0].sessionsDone,3);assert.equal(done[0].sessionsTotal,3);
+ assert.equal(done[0].status,'encerrado');assert.equal(done[0].closed,true);
+ const partial=patientClubMemberships({},[{...plan,id:'botox-plan'},...appts.slice(0,2)],[],today);
+ assert.notEqual(partial[0].status,'encerrado');
+});

@@ -587,7 +587,7 @@ const birthDateOf=patient=>{
  const date=new Date(value+'T12:00:00Z');
  return date.toISOString().slice(0,10)===value?value:null;
 };
-const isBotoxClubMember=patient=>Boolean(patient?.club_botox)||(patient?.club_memberships||[]).some(m=>m&&m.kind==='botox'&&!m.archived&&m.status!=='cancelled');
+const isBotoxClubMember=patient=>Boolean(patient?.club_botox)||(patient?.club_memberships||[]).some(m=>m&&m.kind==='botox'&&!m.archived&&m.status!=='cancelled'&&m.status!=='encerrado');
 // Aniversariantes de um mês (year/month do seletor), por dia. Quem não tem
 // data de nascimento cadastrada não aparece — a contagem volta em
 // withoutBirthDate para a tela explicar a ausência. 29/02 em ano não
@@ -623,7 +623,7 @@ function recurrencePlans(catalog=[],patients=[]){
  for(const patient of Array.isArray(patients)?patients:[]){
   if(!patient||patient.archived)continue;
   for(const m of patient.club_memberships||[]){
-   if(!m||m.archived||m.status==='cancelled')continue;
+   if(!m||m.archived||m.status==='cancelled'||m.status==='encerrado')continue;
    const kind=m.kind==='botox'||m.kind==='skin'?m.kind:'other';
    if(!membersByKind.has(kind))membersByKind.set(kind,[]);
    membersByKind.get(kind).push({patient,membership:m});

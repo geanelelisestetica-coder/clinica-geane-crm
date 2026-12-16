@@ -119,7 +119,7 @@ globalThis.GeaneDashboardUI={install(B){
   const patient=(clinical?.patients||[]).find(row=>row.id===personId);
   if(!patient)return '';
   const contracts=(patient.contracts||[]).filter(row=>row.data?.status!=='cancelled');
-  const clubs=(patient.club_memberships||[]).filter(row=>!row.archived);
+  const clubs=(patient.club_memberships||[]).filter(row=>!row.archived&&row.status!=='encerrado');
   const quotes=(patient.quotes||[]).filter(row=>row.status==='presented');
   const lines=[];
   if(contracts.length)lines.push(`<strong>Contratado:</strong> ${contracts.map(row=>esc(row.data?.title||'Contrato')).join('; ')}`);

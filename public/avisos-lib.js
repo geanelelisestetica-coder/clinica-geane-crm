@@ -132,7 +132,7 @@
       today,
       tasks: clinical.tasks || [],
       agenda: clinical.agenda || [],
-      memberships: patients.flatMap(patient => (patient.club_memberships || []).map(member => ({
+      memberships: patients.flatMap(patient => (patient.club_memberships || []).filter(member=>member.status!=='encerrado').map(member => ({
         id: member.id + ':' + patient.id, name: member.name, endOn: member.endOn,
         personId: patient.id, personName: patient.name,
       }))),
