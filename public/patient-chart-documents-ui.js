@@ -213,13 +213,14 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  const professionalPending=()=>documents().filter(row=>row.data.status==='partially-signed'&&(row.data.signatories||[]).some(signatory=>signatory.role==='professional'&&signatory.status!=='signed'));
  async function generateCycleDocuments({quiet=false}={}){
   await loadTemplates();
+  if(templatesError)throw Error('Não consegui carregar os modelos de documento: '+templatesError);
   let created=0;
-  const controls=(ctx.contractControls?.()||[]).filter(row=>row.targetType==='contract');
+  const controls=[...new Map((ctx.contractControls?.()||[]).map(row=>[row.targetId,row])).values()];
   for(const control of controls){
    const exists=documents().some(row=>row.data.category==='contract'&&row.data.contractId===control.targetId&&!['cancelled','superseded','archived'].includes(row.data.status));
    const template=templateOptions('contract')[0];
    if(exists||!template)continue;
-   const doc=D.buildContractDocument({...contractContext(control,template),template});
+   const doc={...D.buildContractDocument({...contractContext(control,template),template}),status:'awaiting-signature'};
    await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:doc,requestId:uuid()});
    created++;
   }
@@ -236,7 +237,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    await ctx.saved('patient-chart-save',{personId:person().id,id:existing?.id,version:existing?.version||0,kind:'image-authorization',data:{purposes,term:existing?.data?.term||'until-revoked',notes:existing?.data?.notes||'',signedOn:null,expiresOn:null,signedBy:patientFields().name,documentId,status:decided.length&&decided.every(value=>value==='refused')?'refused':'pending',revokedOn:null,revokedReason:null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Sistema',action:'termo-imagem-gerado',note:'Termo de uso de imagem gerado automaticamente no ciclo de documentos; a paciente assinala os destinos ao assinar.'}]},requestId:uuid()});
    created++;
   }
-  if(!quiet)ctx.toast(created?created+' documento(s) gerado(s). Confira abaixo antes de enviar para assinar.':'Nada novo para gerar: contrato, termos e autorização já estão na ficha.');
+  if(!quiet)ctx.toast(created?created+' documento(s) gerado(s). Confira abaixo antes de enviar para assinar.':controls.length?'Nada novo para gerar: contrato, termos e autorização já estão na ficha.':'Sem contratação lançada nesta ficha ainda: lance a contratação para gerar contrato e TCLE. O termo de imagem é gerado mesmo sem contratação.');
   return created;
  }
  async function sendWhatsAppSession(docs,purpose){
@@ -284,7 +285,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const cycle=cycleStatus();
   const anamnesis=latestAnamnesis();
   const docs=cycleDocuments(),unsigned=unsignedCycleDocuments(),profPending=professionalPending();
-  const controls=(ctx.contractControls?.()||[]).filter(row=>row.targetType==='contract');
+  const controls=(ctx.contractControls?.()||[]);
   const anamnesisState={current:'<p><strong>Assinada e vigente</strong>'+(cycle.anamnesis.signedOn?' · '+fmt(cycle.anamnesis.signedOn)+' · válida até '+fmt(cycle.anamnesis.expiresOn):'')+'</p>',expiring:'<p><strong>Vencendo</strong> · válida até '+fmt(cycle.anamnesis.expiresOn)+' — renove no retorno.</p>',expired:'<p><strong>Vencida</strong> · assinada em '+fmt(cycle.anamnesis.signedOn)+' — precisa de anamnese nova.</p>',unsigned:'<p><strong>Preenchida, aguardando assinatura</strong> da paciente.</p>',missing:anamnesis?.data?.status==='awaiting-fill'?'<p><strong>Enviada para preencher</strong> — aguardando a paciente responder pelo link.</p>':'<p><strong>Sem anamnese assinada</strong> do ciclo anual.</p>'}[cycle.anamnesis.state]||'';
   const anamnesisActions=[
    button(anamnesis?'Fazer anamnese':'Fazer anamnese','data-doc-anamnesis-fill',true),
@@ -439,7 +440,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    ctx.submit(form,'patient-chart-save',ctx.request(row,'patient-document',data),'Revisão confirmada. O documento está pronto para assinatura.');};
  }
  function contractModal(){
-  const controls=(ctx.contractControls?.()||[]).filter(row=>row.targetType==='contract');
+  const controls=(ctx.contractControls?.()||[]);
   if(!controls.length)return ctx.toast('Nenhuma contratação confirmada para gerar o contrato. Confirme a contratação no Planejamento primeiro.');
   if(ctx.modal('Gerar contrato da contratação',`<form id="doc-contract-form">${field('Contratação *',`<select name="contractId" required>${controls.map(control=>`<option value="${esc(control.targetId)}">${esc(control.title)} · ${money(control.total)}</option>`).join('')}</select>`)}${field('Modelo de contrato *',`<select name="templateId" required>${templateOptions('contract').map(template=>`<option value="${esc(template.id)}">${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')||'<option value="">Nenhum modelo de contrato — crie um em Modelos</option>'}</select>`)}<div id="doc-contract-preview"></div><div class="rel-form-actions"><button class="btn primary">Gerar contrato para revisão</button></div></form>`)===false)return;
   const form=$('doc-contract-form');
@@ -447,7 +448,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    const control=controls.find(row=>row.targetId===form.elements.contractId.value);
    const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
    if(!control||!template){$('doc-contract-preview').innerHTML='<p class="rel-muted">Escolha a contratação e o modelo para ver a prévia.</p>';return;}
-   const doc=D.buildContractDocument({...contractContext(control,template),template});
+   const doc={...D.buildContractDocument({...contractContext(control,template),template}),status:'awaiting-signature'};
    $('doc-contract-preview').innerHTML=`<div class="doc-body">${esc(doc.body)}</div>${doc.partial.isPartial?`<p class="chart-record-review" role="status">Contratação parcial: ${esc(doc.partial.notContracted.map(item=>item.name).join(', '))} não contratado(s). A cláusula de contratação parcial será sugerida na revisão.</p>`:''}${doc.missingFields.length?`<p class="chart-record-review" role="status">Campos a conferir: ${doc.missingFields.map(key=>esc(D.DOCUMENT_FIELD_LABELS[key]||key)).join(', ')}.</p>`:''}`;
   };
   form.addEventListener('change',preview);preview();
@@ -455,7 +456,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    const control=controls.find(row=>row.targetId===form.elements.contractId.value);
    const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
    if(!control||!template)return;
-   const doc=D.buildContractDocument({...contractContext(control,template),template});
+   const doc={...D.buildContractDocument({...contractContext(control,template),template}),status:'awaiting-signature'};
    ctx.submit(form,'patient-chart-save',ctx.request(null,'patient-document',doc),'Contrato gerado para revisão. Confira os dados antes de liberar para assinatura.');};
  }
  async function consentModal(){
@@ -493,7 +494,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    ctx.setTab('documentos');};
  }
  function prepareModal(){
-  const controls=(ctx.contractControls?.()||[]).filter(row=>row.targetType==='contract');
+  const controls=(ctx.contractControls?.()||[]);
   const unsignedContracts=controls.filter(control=>!documents().some(row=>row.data.category==='contract'&&row.data.contractId===control.targetId&&row.data.status==='signed'));
   const suggested=D.suggestConsentTerms({contractedProcedureKeys:contractedProcedureKeys(),templates:templates||[],documents:documents(),today:today()});
   const anamnesis=latestAnamnesis();
@@ -518,7 +519,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
      const control=controls.find(row=>row.targetId===rest);
      const template=templateOptions('contract')[0];
      if(!control||!template)continue;
-     const doc=D.buildContractDocument({...contractContext(control,template),template});
+     const doc={...D.buildContractDocument({...contractContext(control,template),template}),status:'awaiting-signature'};
      await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:doc,requestId:uuid()});
     }else if(kind==='consent'){
      const [,templateId,procedureKey]=item.key.split(':');
