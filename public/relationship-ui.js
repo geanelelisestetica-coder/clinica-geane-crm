@@ -826,8 +826,13 @@ globalThis.GeaneRelationshipUI={install(B){
   // ainda não estar carregado quando a ficha abre direto pelo link.
   const detailNext=detail.patient.next_appointment;
   const nextAppointment=detailNext?{on:detailNext.scheduled_on||detailNext.appointment_on,time:detailNext.scheduled_time||'',title:detailNext.procedure_name||detailNext.title||'',status:detailNext.status}:appointments.find(row=>['scheduled','confirmed'].includes(row.status)&&row.on>=today());
-  const budgets=(data.budgets||[]).map(row=>({...row,pendingItems:(row.items||[]).filter(item=>item.status!=='performed'&&!item.contractId&&!item.procedureId)}));
-  const openBudgets=budgets.filter(row=>row.pendingItems.length);
+  const budgets=(data.budgets||[]).filter(row=>row.status!=='cancelled').map(row=>({...row,pendingItems:(row.items||[]).filter(item=>!['performed','cancelled','completed'].includes(item.status)&&!item.contractId&&!item.procedureId)}));
+  // Proposta duplicada (mesmo título, itens e valores) conta uma vez só:
+  // fica a mais recente, as cópias não inflam o planejamento em aberto.
+  const budgetKey=row=>String(row.title||'').trim().toLowerCase()+'|'+row.pendingItems.map(item=>[item.name,item.quantity,item.unitPrice].join(':')).sort().join('|');
+  const openByKey=new Map();
+  for(const row of budgets.filter(row=>row.pendingItems.length)){const key=budgetKey(row),prev=openByKey.get(key);if(!prev||String(row.presentedOn||row.created_at||'')>=String(prev.presentedOn||prev.created_at||''))openByKey.set(key,row);}
+  const openBudgets=[...openByKey.values()];
   const budgetTotal=row=>row.pendingItems.reduce((sum,item)=>sum+Number(item.quantity||0)*Number(item.unitPrice||0),0);
   const openBudgetTotal=openBudgets.reduce((sum,row)=>sum+budgetTotal(row),0);
   const cycles=(club?.cycles||[]).map(cycle=>({...cycle}));
