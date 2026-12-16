@@ -1876,6 +1876,34 @@ function financeStatementEditor(){
   };
   formSel.addEventListener('change',sync);bankSel.addEventListener('change',sync);sync();
  }
+
+ function bindPaymentOverlay(form){
+  const section=[...form.querySelectorAll('section.chart-section')].find(el=>/Pagamento/.test(el.querySelector('h3')?.textContent||''));
+  if(!section||form.querySelector('[data-open-payment]'))return;
+  const btn=document.createElement('button');btn.type='button';btn.className='btn primary';btn.dataset.openPayment='';btn.textContent='Ir para o pagamento';
+  section.before(btn);
+  const summary=document.createElement('p');summary.className='rel-muted';summary.dataset.paymentSummary='';summary.setAttribute('aria-live','polite');
+  section.before(summary);
+  const syncSummary=()=>{
+   const total=Number(form.elements.amount?.value||0),count=Number(form.elements.debtInstallments?.value||1);
+   const pass=form.querySelector('[data-fee-pass-preview]');
+   summary.textContent=total?`Total ${money(total)} · ${count}x de ${money(Math.round(total/count*100)/100)}${pass&&!pass.hidden?' · '+pass.textContent:''}`:'';
+  };
+  form.addEventListener('input',syncSummary);form.addEventListener('change',syncSummary);syncSummary();
+  btn.onclick=()=>{
+   const overlay=document.createElement('div');overlay.className='neg-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Pagamento');
+   overlay.innerHTML=`<div class="neg-sheet"><header class="neg-head"><div><h3>Pagamento</h3><p>1. Forma de pagamento · 2. Banco / operadora · repasse de taxas no crédito</p></div><button type="button" class="btn secondary" data-close-payment>Voltar</button></header><div data-payment-slot></div><p class="rel-muted" data-payment-total aria-live="polite"></p><div class="rel-form-actions"><button type="button" class="btn primary" data-close-payment>Confirmar pagamento</button></div></div>`;
+   const placeholder=document.createComment('payment-section');section.before(placeholder);
+   const slot=overlay.querySelector('[data-payment-slot]');
+   const extras=['paymentForm','paymentBank','agreedPaymentMethod'].map(n=>form.elements[n]?.closest('.rel-field')).filter(Boolean);
+   const extraHolders=extras.map(el=>{const c=document.createComment('pay-field');el.before(c);slot.append(el);return[c,el];});
+   slot.append(section);
+   document.body.append(overlay);
+   const syncTotal=()=>{const total=Number(form.elements.amount?.value||0),count=Number(form.elements.debtInstallments?.value||1);overlay.querySelector('[data-payment-total]').textContent=total?`Total ${money(total)} · ${count}x de ${money(Math.round(total/count*100)/100)}`:'';syncSummary();};
+   form.addEventListener('input',syncTotal);syncTotal();
+   overlay.querySelectorAll('[data-close-payment]').forEach(b=>b.onclick=()=>{for(const[c,el]of extraHolders)c.replaceWith(el);placeholder.replaceWith(section);overlay.remove();syncSummary();});
+  };
+ }
  function feePassThroughHtml(){return `<label class="procedure-combo-check"><input name="feePassThrough" type="checkbox"> Cartão de crédito repassando taxas — paciente paga valor + taxa, você recebe o líquido cheio</label><p class="rel-muted" data-fee-pass-preview aria-live="polite" hidden></p>`;}
  function bindFeePassThrough(form,settings){
   const box=form.elements.feePassThrough,preview=form.querySelector('[data-fee-pass-preview]');
@@ -1972,7 +2000,7 @@ function financeStatementEditor(){
    form.querySelector('details').remove();
   }
   form.dataset.chartRequestId=uuid();
-  bindPaymentTwoStep(form,settings,'agreedPaymentMethod');const simulator=configured?P.bind(form):R.bind(form),feePass=bindFeePassThrough(form,settings),split=bindContractSplit(form,()=>controls.agreedPaymentMethod.value==='multiple',receipt);
+  bindPaymentTwoStep(form,settings,'agreedPaymentMethod');bindPaymentOverlay(form);const simulator=configured?P.bind(form):R.bind(form),feePass=bindFeePassThrough(form,settings),split=bindContractSplit(form,()=>controls.agreedPaymentMethod.value==='multiple',receipt);
   let automaticPayment=0,automaticCount=1,chosenType=false;
   function show(container,visible){container.hidden=!visible;container.disabled=!visible;}
   function showField(control,visible){control.closest('.rel-field').hidden=!visible;control.disabled=!visible;}
@@ -2088,7 +2116,7 @@ function financeStatementEditor(){
   };
   form.elements.contractPaymentKind.addEventListener('change',syncPayment);
   form.elements.agreedPaymentMethod.addEventListener('change',syncPayment);
-  bindPaymentTwoStep(form,settings,'agreedPaymentMethod');const simulator=configuredPayment?P.bind(form,syncPayment):R.bind(form,syncPayment),feePass=bindFeePassThrough(form,settings);let lastAutomaticPayment=0;
+  bindPaymentTwoStep(form,settings,'agreedPaymentMethod');bindPaymentOverlay(form);const simulator=configuredPayment?P.bind(form,syncPayment):R.bind(form,syncPayment),feePass=bindFeePassThrough(form,settings);let lastAutomaticPayment=0;
   if(configuredPayment){paymentBox.querySelector('[name="simulationAmount"]').closest('label').querySelector('span').textContent='Valor desta transação agora (R$)';paymentBox.querySelector('[name="simulationInstallments"]').closest('label').querySelector('span').textContent='Parcelas desta transação / cartão';}
   const syncTerms=()=>{const enabled=form.elements.chartIsCombo.checked&&form.elements.protocolKind.value!=='legacy',count=Math.max(1,Number(form.elements.protocolInstallments.value)||1),method=settings?.methods?.find(row=>row.id===form.elements.simulationMethod?.value),pix=configuredPayment?(method?method.type==='pix':form.elements.protocolPaymentMethod.value==='pix'):form.elements.paymentMethod?.value==='Pix',total=Number(form.elements.amount.value||0),suggested=enabled&&pix&&count>1?Math.ceil(chartMoneyCents(total)/count)/100:total,control=form.elements.simulationAmount||form.elements.gross;if(control&&(!control.value||Number(control.value)===lastAutomaticPayment)){control.value=String(suggested);lastAutomaticPayment=suggested;}const openChoice=form.elements.debtOpen,annual=enabled&&form.elements.protocolKind.value.startsWith('annual-');openChoice.disabled=annual;openChoice.closest('label').hidden=annual;if(annual)openChoice.checked=false;const open=openChoice.checked;const protocolMethod={pix:'Pix',card:'Cartão de crédito','card-anticipated':'Cartão de crédito','card-recurring':'Cartão recorrente',cash:'Dinheiro',other:'Outro'}[form.elements.protocolPaymentMethod.value]||'',agreed=form.elements.agreedPaymentMethod;if(enabled&&protocolMethod){agreed.value=protocolMethod;agreed.disabled=true;}else agreed.disabled=false;for(const name of ['debtInstallments','debtFirstDueOn']){const debt=form.elements[name];debt.closest('.rel-field').hidden=enabled||open;debt.disabled=open;}const openDue=form.elements.debtOpenDueOn;openDue.closest('.rel-field').hidden=!open;openDue.disabled=!open;if(enabled){form.elements.debtInstallments.value=String(count);form.elements.debtFirstDueOn.value=form.elements.protocolFirstDueOn.value;}simulator?.sync();};
   form.elements.amount.addEventListener('input',syncTerms);form.elements.debtOpen.addEventListener('change',syncTerms);form.addEventListener('change',event=>{if(event.target.name==='simulationMethod'){const method=settings?.methods?.find(row=>row.id===event.target.value);if(method&&form.elements.chartIsCombo.checked){form.elements.protocolPaymentMethod.value=method.type==='credit'?(method.collection==='recurring'?'card-recurring':method.mode==='advance'?'card-anticipated':'card'):method.type==='pix'?'pix':method.type==='cash'?'cash':'other';form.elements.protocolPaymentMethod.dispatchEvent(new Event('change',{bubbles:true}));if(method.type==='credit'){const count=Math.min(Math.max(1,Number(form.elements.protocolInstallments.value)||1),method.maxInstallments);form.elements.simulationInstallments.value=String(count);form.elements.protocolInstallments.value=String(count);form.elements.protocolInstallments.dispatchEvent(new Event('input',{bubbles:true}));}else form.elements.simulationInstallments.value='1';}}if(event.target.name==='simulationInstallments'){const method=settings?.methods?.find(row=>row.id===form.elements.simulationMethod.value);if(method?.type==='credit'&&form.elements.chartIsCombo.checked){form.elements.protocolInstallments.value=event.target.value;form.elements.protocolInstallments.dispatchEvent(new Event('input',{bubbles:true}));}}if(!configuredPayment&&['paymentMethod','receiptMode','receiptInstallments'].includes(event.target.name)&&form.elements.chartIsCombo.checked){const method=form.elements.paymentMethod.value,mode=form.elements.receiptMode.value;form.elements.protocolPaymentMethod.value=method==='Cartão de crédito'?(mode==='recurring'?'card-recurring':mode==='advance'?'card-anticipated':'card'):method==='Pix'?'pix':method==='Dinheiro'?'cash':'other';if(method==='Cartão de crédito'&&mode){if(event.target.name==='receiptMode')form.elements.receiptInstallments.value=form.elements.protocolInstallments.value;else if(event.target.name==='receiptInstallments')form.elements.protocolInstallments.value=event.target.value;}}if(['pricingCatalogId','protocolKind','protocolPaymentMethod','chartIsCombo','simulationMethod','simulationInstallments','paymentMethod','receiptMode'].includes(event.target.name))queueMicrotask(syncTerms);});
