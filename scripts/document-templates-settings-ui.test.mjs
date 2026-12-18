@@ -45,7 +45,7 @@ test('a aba Documentos lista os 28 modelos harmonizados, com as 4 anamneses/aval
  assert.match(d.body.textContent,/Modelos de documentos/);
  assert.match(d.body.textContent,/28 modelos/);
  for(const name of ['Ficha de anamnese (geral)','Ficha de tricologia (capilar)','Avaliação corporal','Avaliação da pele'])assert.ok(d.body.textContent.includes(name),name);
- assert.match(d.body.textContent,/31 perguntas · 1 de alternativas · 14 para escrever/);
+ assert.match(d.body.textContent,/63 perguntas · 1 de alternativas · 18 para escrever/);
  assert.match(d.body.textContent,/38 perguntas · 11 de alternativas · 16 para escrever/);
  assert.match(d.body.textContent,/30 perguntas · 7 de alternativas · 1 para escrever/);
  assert.match(d.body.textContent,/Contrato de prestação de serviços estéticos/);
@@ -91,11 +91,11 @@ test('criar anamnese nova com pergunta de alternativas e pergunta de texto livre
  assert.equal(templates().length,29);
 });
 
-test('editar a anamnese geral mostra as 31 perguntas e salva nova versão sem mudar os documentos emitidos',async t=>{
+test('editar a anamnese geral mostra as 63 perguntas e salva nova versão sem mudar os documentos emitidos',async t=>{
  const {d,openDocuments,apiCalls}=await setup(t);await openDocuments();
  d.querySelector('[data-settings-template-edit="tpl-anamnesis-geral"]').click();await settle();
  const form=d.querySelector('#settings-template-form');assert(form);
- assert.equal(form.querySelectorAll('[data-template-question]').length,31);
+ assert.equal(form.querySelectorAll('[data-template-question]').length,63);
  assert.equal(form.elements['q-text-0'].value,'Queixa principal — o que mais incomoda você hoje?');
  assert.equal(form.elements['q-type-1'].value,'yes-no');
  form.elements['q-text-0'].value='Queixa principal — o que mais te incomoda hoje?';
@@ -104,7 +104,7 @@ test('editar a anamnese geral mostra as 31 perguntas e salva nova versão sem mu
  assert.equal(save.body.id,'tpl-anamnesis-geral');
  assert.equal(save.body.version,0);
  assert.equal(save.body.data.questions[0].text,'Queixa principal — o que mais te incomoda hoje?');
- assert.equal(save.body.data.questions.length,31);
+ assert.equal(save.body.data.questions.length,63);
 });
 
 test('duplicar a ficha de tricologia cria uma cópia com as perguntas e id novo',async t=>{
@@ -131,4 +131,30 @@ test('arquivar um modelo salva active=false e o cartão some da lista sem mostra
  assert.equal(save.body.data.active,false);
  assert.equal(d.querySelector('[data-settings-template-edit="tpl-pre-guidance-botox"]'),null);
  assert.equal(d.querySelectorAll('[data-settings-template-edit]').length,27);
+});
+
+test('pergunta condicional: selecionar a pergunta anterior não volta para Sempre mostrar (Geane 17/12/2026)',async t=>{
+ const {d,openDocuments,apiCalls}=await setup(t);await openDocuments();
+ d.querySelector('[data-settings-template-new]').click();await settle();
+ const form=d.querySelector('#settings-template-form');
+ form.elements.name.value='Anamnese condicional teste';
+ form.elements.category.value='anamnesis';change(d,form.elements.category);await settle();
+ form.elements['q-text-0'].value='Já fez procedimento estético?';
+ form.elements['q-type-0'].value='yes-no';change(d,form.elements['q-type-0']);await settle();
+ form.querySelector('[data-template-add-question]').click();await settle();
+ form.elements['q-text-1'].value='Qual procedimento já fez?';
+ const select=form.elements['q-if-1'];
+ // Só perguntas anteriores: "Sempre mostrar" + a pergunta 1 numerada.
+ assert.equal(select.options.length,2);
+ assert.match(select.options[1].textContent,/^1\. Já fez procedimento/);
+ select.value=select.options[1].value;change(d,select);await settle();
+ // Antes da correção, redesenhava com dependsOn nulo e voltava a "".
+ assert.notEqual(form.elements['q-if-1'].value,'');
+ assert.equal(form.elements['q-if-value-1'].value,'Sim');
+ form.elements['q-if-value-1'].value='Não';change(d,form.elements['q-if-value-1']);await settle();
+ assert.equal(form.elements['q-if-value-1'].value,'Não');
+ submit(d,form);await settle();await settle();
+ const save=apiCalls.find(call=>call.action==='document-template-save');assert(save);
+ assert.equal(save.body.data.questions[1].dependsOn.value,'Não');
+ assert.equal(save.body.data.questions[1].dependsOn.questionId,save.body.data.questions[0].id);
 });
