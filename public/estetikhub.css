@@ -344,13 +344,19 @@ body:not(.luxury-dark) .ficha-clinical{background:radial-gradient(220px 120px at
 body:not(.luxury-dark) .ficha-clinical p{font-size:14px;line-height:1.75;color:#5A5148;margin:0}
 body:not(.luxury-dark) .ficha-seal{margin-left:auto;display:inline-flex;align-items:center;gap:6px;background:#F7EFDD;color:#8A6D2F;font-size:12px;font-weight:600;border-radius:999px;padding:6px 12px;white-space:nowrap}
 body:not(.luxury-dark) .ficha-seal svg{width:14px;height:14px}
-body:not(.luxury-dark) .ficha-alert-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+body:not(.luxury-dark) .ficha-card{container-type:inline-size}
+body:not(.luxury-dark) .ficha-alert-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}
 body:not(.luxury-dark) .ficha-alert-col{display:flex;flex-direction:column;gap:4px;padding:2px 14px;border-left:1px solid #F5EFE7;min-width:0}
-body:not(.luxury-dark) .ficha-alert-col:first-child{border-left:0;padding-left:0}
+body:not(.luxury-dark) .ficha-alert-col:nth-child(odd){border-left:0;padding-left:0}
+@container (min-width:760px){
+ body:not(.luxury-dark) .ficha-alert-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+ body:not(.luxury-dark) .ficha-alert-col:nth-child(odd){border-left:1px solid #F5EFE7;padding-left:14px}
+ body:not(.luxury-dark) .ficha-alert-col:first-child{border-left:0;padding-left:0}
+}
 body:not(.luxury-dark) .ficha-alert-icon{color:#A98548}
 body:not(.luxury-dark) .ficha-alert-icon svg{width:22px;height:22px}
-body:not(.luxury-dark) .ficha-alert-col>span{font-size:12px;color:#8F8883;font-weight:600}
-body:not(.luxury-dark) .ficha-alert-col>strong{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+body:not(.luxury-dark) .ficha-alert-col>span{font-size:12px;color:#8F8883;font-weight:600;overflow-wrap:break-word;word-break:normal;hyphens:none}
+body:not(.luxury-dark) .ficha-alert-col>strong{font-size:13px;line-height:1.5;overflow-wrap:break-word;word-break:normal;hyphens:none}
 body:not(.luxury-dark) .ficha-alert-source{font-size:12px;color:#8F8883;margin:14px 0 0}
 body:not(.luxury-dark) .ficha-alert-note{font-size:12px;line-height:1.6;color:#6E6259;background:#FDF9F1;border:1px solid #F1E9DD;border-radius:10px;padding:10px 12px;margin:8px 0 0}
 body:not(.luxury-dark) .ficha-minis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
