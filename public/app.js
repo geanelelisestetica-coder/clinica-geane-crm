@@ -8,7 +8,7 @@ let dashboardUI=null,premiumUI=null,recoveryUI=null,relationshipUI=null,financeU
 let sharedDataStale=false,syncRequested=false,syncBusy=false,syncTimer=null,loadGeneration=0,starting=false;
 const controllers=()=>[dashboardUI,recoveryUI,relationshipUI,financeUI,campaignUI,settingsUI,pricingUI,avisosUI];
 const can=permission=>Boolean(workspaceState?.permissions?.[permission]);
-const relationshipViews=['relationship-patients','relationship-week','relationship-board','relationship-settings','relationship-clubs'];
+const relationshipViews=['relationship-patients','relationship-week','relationship-post','relationship-board','relationship-birthdays','relationship-settings','relationship-clubs'];
 /* Gestão em abas (Financeiro / Métricas / Precificação — ordem e abertura
    no Financeiro decididas pela Geane em 13/12/2026): a última aba escolhida
    fica salva; sem escolha salva, abre no Financeiro. A chave ganhou versão
@@ -187,7 +187,7 @@ async function pollSync(force=false){
  catch(error){if(error.status===401||error.status===428){globalThis.GeaneLoginUI?.showLogin(error.status===428?'password-change':'login');}else if(error.status!==499)showError(error.message);}finally{syncBusy=false;if(syncRequested&&canRefresh())requestSync();}
 }
 const uiState=()=>({workflow:workflowState,records,sources,lists,users:assignableUsers,session:workspaceState});
-const relationshipNav=active=>'<nav class="routine-context-nav" aria-label="Relacionamento">'+[['relationship-week','Contatos'],['relationship-board','Kanban'],['campaigns','Campanhas'],['relationship-settings','Regras']].map(([route,label])=>`<button type="button" data-view="${route}"${active===route?' aria-current="page"':''}>${label}</button>`).join('')+'</nav>';
+const relationshipNav=active=>'<nav class="routine-context-nav" aria-label="Relacionamento">'+[['relationship-week','Contatos'],['relationship-post','Pós-procedimento'],['relationship-board','Kanban'],['relationship-birthdays','Aniversariantes do mês'],['campaigns','Campanhas'],['relationship-settings','Regras']].map(([route,label])=>`<button type="button" data-view="${route}"${active===route?' aria-current="page"':''}>${label}</button>`).join('')+'</nav>';
 const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchronize:requestSync,openRecord:openPatient,openHistory:id=>openPatient(id,'relationship'),sourceName:()=>'',toast,timestamp,icon,canWrite:()=>can('write'),session:()=>workspaceState,setSession,state:uiState,setBellCount(count){const badge=$('alerts-bell-count');if(!badge)return;badge.textContent=count>99?'99+':String(count);badge.classList.toggle('hidden',!count);},relationshipTaskCard:(task,mode)=>relationshipUI?.taskCard?.(task,mode)||'',relationshipAction:event=>relationshipUI?.handleAction?.(event),relationshipReady:()=>Boolean(relationshipUI?.state?.()),ensureRelationship:()=>ensureViewLoaded('relationship-patients').then(()=>relationshipUI?.ensureData?.())};
 /* C6/I23 — carregamento por visão. No primeiro acesso só vêm ícones,
    navegação e este arquivo; cada visão baixa seus scripts e CSS quando é
@@ -200,7 +200,7 @@ const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchr
    A ordem dos scripts de cada pacote respeita as dependências lidas na
    instalação (ex.: receipt/finance antes de relationship; offer-editor
    antes de procedure-pricing; proposta e simulador antes da ficha). */
-const ASSET_VERSION='2026-12-17.19';
+const ASSET_VERSION='2026-12-17.20';
 const assetUrl=path=>path+'?v='+ASSET_VERSION;
 const loadedStyles=new Set(),loadedScripts=new Set(),loadingBundles=new Map();
 function loadStyle(path){
@@ -234,7 +234,9 @@ const viewBundles={
  backup:{scripts:['/recovery-ui.js'],styles:['/recovery.css'],install(){if(!recoveryUI)recoveryUI=globalThis.GeaneRecoveryUI?.install(bridge)||null;}},
  'relationship-patients':relationshipBundle,
  'relationship-week':relationshipBundle,
+ 'relationship-post':relationshipBundle,
  'relationship-board':relationshipBundle,
+ 'relationship-birthdays':relationshipBundle,
  'relationship-settings':relationshipBundle,
  'relationship-clubs':relationshipBundle,
  finance:{scripts:['/receipt-ui.js','/payment-simulator-ui.js','/finance-ui.js'],styles:['/finance.css'],install(){if(!financeUI)financeUI=globalThis.GeaneFinanceUI?.install(bridge)||null;}},

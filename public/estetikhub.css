@@ -678,6 +678,8 @@ body[data-screen="agenda"]:not(.luxury-dark) .topbar{box-shadow:inset 0 -3px 0 #
 body[data-screen="relationship-patients"]:not(.luxury-dark) .topbar,
 body[data-screen="relationship-clubs"]:not(.luxury-dark) .topbar{box-shadow:inset 0 -3px 0 #C8B7A6}
 body[data-screen="relationship-week"]:not(.luxury-dark) .topbar,
+body[data-screen="relationship-post"]:not(.luxury-dark) .topbar,
+body[data-screen="relationship-birthdays"]:not(.luxury-dark) .topbar,
 body[data-screen="relationship-board"]:not(.luxury-dark) .topbar,
 body[data-screen="relationship-campaigns"]:not(.luxury-dark) .topbar,
 body[data-screen="relationship-rules"]:not(.luxury-dark) .topbar,
@@ -741,6 +743,8 @@ body.luxury-dark .nav-legend{display:none}
 body[data-screen="relationship-patients"]:not(.luxury-dark) .page-heading,
 body[data-screen="relationship-clubs"]:not(.luxury-dark) .page-heading{border-top:5px solid #C8B7A6;padding-top:16px}
 body[data-screen="relationship-week"]:not(.luxury-dark) .page-heading,
+body[data-screen="relationship-post"]:not(.luxury-dark) .page-heading,
+body[data-screen="relationship-birthdays"]:not(.luxury-dark) .page-heading,
 body[data-screen="relationship-board"]:not(.luxury-dark) .page-heading,
 body[data-screen="relationship-campaigns"]:not(.luxury-dark) .page-heading,
 body[data-screen="relationship-rules"]:not(.luxury-dark) .page-heading,
@@ -796,6 +800,8 @@ body:not(.luxury-dark) dialog#relationship-dialog[open] .rel-detail-tabs button[
 
 /* ---- Relacionamento: navegação de contexto ativa em cinza quente ---- */
 body[data-screen="relationship-week"]:not(.luxury-dark) .routine-context-nav [aria-current="page"],
+body[data-screen="relationship-post"]:not(.luxury-dark) .routine-context-nav [aria-current="page"],
+body[data-screen="relationship-birthdays"]:not(.luxury-dark) .routine-context-nav [aria-current="page"],
 body[data-screen="relationship-board"]:not(.luxury-dark) .routine-context-nav [aria-current="page"],
 body[data-screen="relationship-campaigns"]:not(.luxury-dark) .routine-context-nav [aria-current="page"],
 body[data-screen="relationship-rules"]:not(.luxury-dark) .routine-context-nav [aria-current="page"]{background:#8F8883;border-color:#8F8883;color:#fff}

@@ -110,7 +110,9 @@ async function setup(t){
  }));
  const state={today:'2026-12-14',stages,patients:boardPatients,tasks:[],groups:{},counts:{},
   categories:[],procedure_catalog:[],clinic_catalog:catalog};
- const ui=w.GeaneRelationshipUI.install({
+ let ui;
+ d.addEventListener('click',event=>{const b=event.target.closest('[data-view]');if(b)ui.render(b.dataset.view);});
+ ui=w.GeaneRelationshipUI.install({
   esc:value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
   icon:()=>'',toast:()=>{},canWrite:()=>true,state:()=>({users:[]}),load:async()=>{},
   api:async action=>{
@@ -133,7 +135,7 @@ test('kanban: vários cartões por coluna, contador de pacientes e aba de aniver
  assert.match(columns[0].querySelector('.rel-board-count').textContent,/3 pacientes/);
  assert.match(columns[1].querySelector('.rel-board-count').textContent,/2 pacientes/);
  const tabs=[...d.querySelectorAll('.routine-context-nav button')].map(b=>b.textContent);
- assert.deepEqual(tabs,['Contatos','Kanban','Aniversariantes do mês','Campanhas','Regras']);
+ assert.deepEqual(tabs,['Contatos','Pós-procedimento','Kanban','Aniversariantes do mês','Campanhas','Regras']);
  // Rolagem própria por coluna continua no CSS.
  assert.match(css,/\.rel-crm-cards\{[^}]*overflow-y:auto/);
 });
@@ -141,7 +143,7 @@ test('kanban: vários cartões por coluna, contador de pacientes e aba de aniver
 test('aba Aniversariantes: lista por dia, selo dourado do clube, WhatsApp verde e seletor de mês',async t=>{
  const {d,ui}=await setup(t);
  ui.render('relationship-board');await ui.refresh();
- d.querySelector('[data-rel-birthdays]').click();
+ d.querySelector('[data-view="relationship-birthdays"]').click();await ui.refresh();
  const rows=[...d.querySelectorAll('.rel-bday')];
  assert.equal(rows.length,3);
  assert.match(rows[0].textContent,/Beatriz Almeida Costa Fictícia/);

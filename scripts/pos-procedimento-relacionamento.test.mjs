@@ -9,6 +9,8 @@ import {CRM_STAGES} from '../lib/crm-stages.js';
 import {JSDOM} from 'jsdom';
 
 const script = await readFile('public/relationship-ui.js', 'utf8');
+const appScript = await readFile('public/app.js', 'utf8');
+const indexHtml = await readFile('public/index.html', 'utf8');
 const ids = {
  ana: '20000000-0000-4000-8000-000000000001',
  bia: '20000000-0000-4000-8000-000000000002',
@@ -39,9 +41,15 @@ async function setup(t) {
  ];
  const writes = [];
  const state = () => ({stages: CRM_STAGES, today: '2026-11-06', patients: people, tasks, procedure_catalog: []});
- const ui = w.GeaneRelationshipUI.install({
+ // Simula o app.js: a rota atual é a da URL; load() (chamado ao salvar)
+ // renderiza essa rota de novo. Se Pós-procedimento não for rota, marcar
+ // Realizado cai em Contatos — o bug relatado pela Geane em 17/12/2026.
+ let currentRoute = 'relationship-week', ui;
+ const navigate = route => {currentRoute = route; ui.render(route);};
+ d.addEventListener('click', event => {const b = event.target.closest('[data-view]'); if (b) navigate(b.dataset.view);});
+ ui = w.GeaneRelationshipUI.install({
   esc: value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])),
-  icon: () => '', toast: () => {}, state: () => ({users: []}), load: async () => {},
+  icon: () => '', toast: () => {}, state: () => ({users: []}), navigate, load: async () => {ui.render(currentRoute);},
   api: async (action, body) => {
    if (!body) {
     if (action === 'relationship-state') return structuredClone(state());
@@ -64,12 +72,12 @@ async function setup(t) {
  t.after(() => {ui.clear(); dom.window.close();});
  const click = selector => {const el = d.querySelector(selector); assert(el, 'Missing ' + selector); el.click();};
  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
- return {w, d, ui, writes, tasks, click, settle};
+ return {w, d, ui, writes, tasks, click, settle, route: () => currentRoute};
 }
 
 test('aba Pós-procedimento lista só contatos de procedimento, separados por situação', async t => {
  const x = await setup(t);
- x.click('[data-rel-post]');
+ x.click('[data-view="relationship-post"]');
  await x.settle();
  // A fazer (padrão): só o pendente de procedimento, sem o comercial.
  assert.equal(x.d.querySelectorAll('[data-rel-task]').length, 1);
@@ -95,7 +103,7 @@ test('aba Pós-procedimento lista só contatos de procedimento, separados por si
 
 test('marcar Realizado grava sent de hoje e sai da lista A fazer', async t => {
  const x = await setup(t);
- x.click('[data-rel-post]');
+ x.click('[data-view="relationship-post"]');
  await x.settle();
  x.click('[data-rel-post-done="' + ids.postPending + '"]');
  await x.settle(); await x.settle();
@@ -108,6 +116,9 @@ test('marcar Realizado grava sent de hoje e sai da lista A fazer', async t => {
  assert.equal(x.writes[0].body.manualRecord, true);
  assert(x.writes[0].body.requestId);
  assert.equal(x.tasks[0].status, 'sent');
+ // Continuou na aba Pós-procedimento (não voltou para Contatos).
+ assert.equal(x.route(), 'relationship-post');
+ assert(x.d.querySelector('[data-view="relationship-post"][aria-current="page"]'));
  // Recarregou a lista: A fazer zerou, Realizados subiu.
  assert.match(x.d.querySelector('[data-rel-post-filter="pending"]').textContent, /A fazer\s*0/);
  assert.match(x.d.querySelector('[data-rel-post-filter="done"]').textContent, /Realizados\s*2/);
@@ -116,7 +127,7 @@ test('marcar Realizado grava sent de hoje e sai da lista A fazer', async t => {
 
 test('marcar Não realizado grava cancel com motivo e vai para Não realizados', async t => {
  const x = await setup(t);
- x.click('[data-rel-post]');
+ x.click('[data-view="relationship-post"]');
  await x.settle();
  x.click('[data-rel-post-notdone="' + ids.postPending + '"]');
  await x.settle(); await x.settle();
@@ -125,7 +136,17 @@ test('marcar Não realizado grava cancel com motivo e vai para Não realizados',
  assert.equal(x.writes[0].body.id, ids.postPending);
  assert.match(x.writes[0].body.notes, /Não realizado/);
  assert.equal(x.tasks[0].status, 'cancelled');
+ assert.equal(x.route(), 'relationship-post');
  assert.match(x.d.querySelector('[data-rel-post-filter="notdone"]').textContent, /Não realizados\s*2/);
  x.click('[data-rel-post-filter="notdone"]');
  assert(x.d.querySelector('[data-rel-task="' + ids.postPending + '"]'));
+});
+
+test('Pós-procedimento e Aniversariantes são rotas registradas no app (cache .20)', () => {
+ assert.match(appScript, /relationshipViews=\[[^\]]*'relationship-post'[^\]]*'relationship-birthdays'/);
+ assert.match(appScript, /'relationship-post':relationshipBundle/);
+ assert.match(appScript, /'relationship-birthdays':relationshipBundle/);
+ assert.match(appScript, /ASSET_VERSION='2026-12-17\.20'/);
+ assert.match(indexHtml, /2026-12-17\.20/);
+ assert.doesNotMatch(script, /data-rel-post\b(?!-)/);
 });

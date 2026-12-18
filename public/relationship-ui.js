@@ -281,20 +281,15 @@ globalThis.GeaneRelationshipUI={install(B){
   return groups.map(group=>patientTaskGroup(group.p,group.tasks)).join('');
  }
 
- // Abas do Relacionamento (13/12/2026): Contatos, Kanban e, ao lado do
- // Kanban, Aniversariantes do mês. A aba nova é interna a este módulo
- // (data-rel-birthdays) para não depender de rota nova no app.js; as
- // demais continuam data-view, como a navegação existente.
+ // Abas do Relacionamento: todas são rotas de verdade (data-view).
+ // Pós-procedimento e Aniversariantes eram abas internas sem rota
+ // (17/12/2026): ao salvar (marcar Realizado/Não realizado), o
+ // recarregamento do app renderizava a rota da URL — Contatos — e a
+ // Geane caía fora da aba. Com rota própria, salvar e sincronizar
+ // mantêm a aba aberta.
  function relationshipNav(current){
   const items=[[WEEK,'Contatos'],[POST,'Pós-procedimento'],[BOARD,'Kanban'],[BIRTHDAYS,'Aniversariantes do mês'],['campaigns','Campanhas'],[RULES,'Regras']];
-  return '<nav class="routine-context-nav" aria-label="Relacionamento">'+items.map(([route,label])=>{
-   const currentAttr=current===route?' aria-current="page"':'';
-   return route===BIRTHDAYS
-    ?`<button type="button" data-rel-birthdays${currentAttr}>${label}</button>`
-    :route===POST
-    ?`<button type="button" data-rel-post${currentAttr}>${label}</button>`
-    :`<button type="button" data-view="${route}"${currentAttr}>${label}</button>`;
-  }).join('')+'</nav>';
+  return '<nav class="routine-context-nav" aria-label="Relacionamento">'+items.map(([route,label])=>`<button type="button" data-view="${route}"${current===route?' aria-current="page"':''}>${label}</button>`).join('')+'</nav>';
  }
  const relLib=()=>globalThis.GeaneRelationshipLib||{};
  const MONTH_NAMES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -1896,8 +1891,6 @@ globalThis.GeaneRelationshipUI={install(B){
    return;
   }
   target.closest('.rel-board-menu')?.hidePopover();
-  if(target.hasAttribute('data-rel-birthdays')){active=BIRTHDAYS;display(BIRTHDAYS);paint();return;}
-  if(target.hasAttribute('data-rel-post')){active=POST;display(POST);paint();return;}
   if(target.dataset.relPostFilter){postFilter=target.dataset.relPostFilter;paint();return;}
   if(target.hasAttribute('data-rel-post-more')){const key='post-'+postFilter;shown.set(key,(shown.get(key)||30)+30);paint();return;}
   if(target.dataset.relPostDone){const t=task(target.dataset.relPostDone);if(t&&!pending.has(t.id)){pending.add(t.id);try{await saved('relationship-task',{id:t.id,version:t.version,action:'sent',requestId:crypto.randomUUID(),date:today(),manualRecord:true},'Contato pós-procedimento marcado como realizado.');}finally{pending.delete(t.id);}}return;}
