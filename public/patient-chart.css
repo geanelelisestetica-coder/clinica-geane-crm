@@ -601,6 +601,22 @@ body.dense-workspace .relationship-dialog[open]>.rel-detail-tabs[hidden], .relat
 .doc-evidence dt{color:var(--muted,#8F8883);font-weight:600}
 .doc-evidence dd{margin:0;word-break:break-word}
 .doc-evidence code{word-break:break-all}
+/* Termo de imagem na assinatura presencial: clínico marcado obrigatório
+ * + perguntas Sim/Não por destino (mesmas pílulas da página remota). */
+.doc-image-purposes{border:1px solid var(--line,#E9DDD1);border-radius:12px;padding:14px 16px;margin:14px 0;background:#FDF9F3}
+.doc-image-purposes h4{margin:0 0 10px;font-size:13px;color:var(--navy,#3A3230)}
+.doc-image-clinical{display:flex;gap:10px;align-items:flex-start;border:1px solid #D8C9B8;border-radius:10px;padding:10px 12px;background:#fff;margin-bottom:12px}
+.doc-image-clinical p{margin:0;font-size:12.5px;line-height:1.6;color:var(--ink,#3A3230)}
+.doc-image-check{flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:#51463C;color:#F6EEE3;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;margin-top:1px}
+.doc-image-question{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid #EFE3D2;font-size:12.5px;line-height:1.55;color:var(--ink,#3A3230)}
+.doc-image-question>span:first-child{flex:1 1 260px}
+.doc-image-pills{display:flex;gap:8px;flex:0 0 auto}
+.doc-image-pill{cursor:pointer}
+.doc-image-pill input{position:absolute;opacity:0;pointer-events:none}
+.doc-image-pill span{display:inline-block;border:1.5px solid #D8C9B8;border-radius:999px;padding:8px 18px;font-size:14px;background:#fff;transition:all .15s}
+.doc-image-pill input:checked+span{background:#51463C;border-color:#51463C;color:#F6EEE3;font-weight:700}
+.doc-image-pill input:focus-visible+span{outline:2px solid #B08D4F;outline-offset:2px}
+.doc-image-answers{margin:0;padding-left:18px;display:grid;gap:4px;font-size:12.5px;line-height:1.6;color:var(--ink,#3A3230)}
 .doc-signature-canvas{display:block;width:100%;height:180px;border:1px solid var(--line,#E9DDD1);border-radius:12px;background:#fff;touch-action:none;cursor:crosshair}
 .doc-clause-row,.doc-question-row{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line,#E9DDD1);border-radius:12px;padding:12px;margin:10px 0}
 .doc-clause-fields{flex:1;display:grid;gap:8px}

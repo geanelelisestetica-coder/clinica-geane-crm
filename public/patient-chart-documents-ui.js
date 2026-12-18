@@ -724,6 +724,9 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function bindSignaturePad(){
   const canvas=$('doc-signature-canvas');
   if(!canvas)return null;
+  // Rebind no requestAnimationFrame não pode apagar traço já desenhado.
+  if(canvas.dataset.docPadBound&&currentPad)return currentPad;
+  canvas.dataset.docPadBound='1';
   const context=canvas.getContext('2d');
   if(!context)return null;
   const dpr=window.devicePixelRatio||1,width=Math.max(280,canvas.clientWidth||600),height=180;
@@ -745,15 +748,45 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const professional=role==='professional';
   return `${field('Nome completo *',input('signatoryName',professional?CLINIC_DEFAULTS.professionalName:fields.name,'text','required maxlength="240"'))}${field(professional?'Registro profissional *':'CPF ou documento *',input('signatoryDocument',professional?CLINIC_DEFAULTS.professionalRegistration:fields.cpf,'text','required maxlength="60"'))}${field('Profissional acompanhante *',input('professionalName',CLINIC_DEFAULTS.professionalName,'text','required maxlength="240"'))}<label class="finance-check"><input type="checkbox" name="identityConfirmed" required> Conferi a identidade da paciente no atendimento (nome, CPF ou documento e foto do documento, quando disponível).</label><label class="finance-check"><input type="checkbox" name="photoCaptured"> Fotografia de identificação capturada no momento da assinatura.</label><label class="finance-check"><input type="checkbox" name="documentAlternative"> Alternativa documental registrada (fotografia não foi possível).</label><label class="finance-check"><input type="checkbox" name="acceptance" required> A paciente leu o documento integral e aceita expressamente este documento.</label><label>Assinatura (dedo, mouse ou caneta) *</label><canvas id="doc-signature-canvas" class="doc-signature-canvas" aria-label="Área de assinatura"></canvas><div class="chart-row-actions"><button type="button" class="btn secondary" id="doc-signature-clear">Limpar assinatura</button></div>`;
  }
+ // Termo de imagem na assinatura presencial (Geane, 17/12/2026): o texto
+ // sozinho não basta — a paciente responde Sim ou Não em cada destino de
+ // divulgação na própria tela de assinar, igual ao link remoto. O uso
+ // para acompanhamento clínico vem marcado como obrigatório, sem
+ // seletor: é respaldo clínico/prontuário e não é pergunta.
+ function imagePurposeSignFields(row,role='patient'){
+  const d=row.data;
+  if(d.category!=='image-authorization')return '';
+  const purposes=d.imageAuthorization?.purposes||{};
+  const clinical=`<div class="doc-image-clinical"><span class="doc-image-check" aria-hidden="true">✓</span><p><strong>Registro e acompanhamento clínico (prontuário) — obrigatório.</strong> Autorizo o registro de fotos e vídeos para acompanhar a evolução do tratamento, sem divulgação. Este uso faz parte do atendimento e do prontuário, como respaldo clínico da profissional e da paciente, e não depende de assinalar.</p></div>`;
+  if(role!=='patient'){
+   const answers=D.IMAGE_PURPOSES.filter(([id])=>id!=='clinical').map(([id,label])=>`<li>${esc(label)}: <strong>${purposes[id]==='granted'?'Sim':purposes[id]==='refused'?'Não':'sem resposta'}</strong></li>`).join('');
+   return `<section class="doc-image-purposes"><h4>Uso de imagem — respostas da paciente</h4>${clinical}<ul class="doc-image-answers">${answers}</ul></section>`;
+  }
+  const questions=D.IMAGE_PURPOSES.filter(([id])=>id!=='clinical').map(([id])=>`<div class="doc-image-question"><span>${esc(D.imagePurposeQuestion(id))} <span aria-hidden="true">*</span></span><span class="doc-image-pills"><label class="doc-image-pill"><input type="radio" name="purpose-${id}" value="granted" ${purposes[id]==='granted'?'checked':''}><span>Sim</span></label><label class="doc-image-pill"><input type="radio" name="purpose-${id}" value="refused" ${purposes[id]==='refused'?'checked':''}><span>Não</span></label></span></div>`).join('');
+  return `<section class="doc-image-purposes"><h4>Uso de imagem — responda antes de assinar</h4>${clinical}<p class="rel-muted">Para cada destino de divulgação, responda <strong>Sim</strong> ou <strong>Não</strong>. Responder Não nunca impede o atendimento.</p>${questions}</section>`;
+ }
+ function readImagePurposes(form,row,role='patient'){
+  if(row.data.category!=='image-authorization'||role!=='patient')return null;
+  const purposes={clinical:'granted'};
+  for(const [id] of D.IMAGE_PURPOSES){
+   if(id==='clinical')continue;
+   const answer=form.elements['purpose-'+id]?.value||'';
+   if(!['granted','refused'].includes(answer))return null;
+   purposes[id]=answer;
+  }
+  return purposes;
+ }
  function signModal(row,role='patient'){
   const d=row.data;
-  if(ctx.modal((role==='professional'?'Assinar como profissional — ':'Assinar presencialmente — ')+d.title,`<form id="doc-sign-form"><div class="doc-body">${esc(d.body||'')}</div>${signatureFormFields(row,role)}<div class="rel-form-actions"><button class="btn primary">Assinar com EstetikSign</button></div></form>`,{force:true})===false)return;
-  const form=$('doc-sign-form');let pad=bindSignaturePad();requestAnimationFrame(()=>{pad=bindSignaturePad()||pad;});
+  if(ctx.modal((role==='professional'?'Assinar como profissional — ':'Assinar presencialmente — ')+d.title,`<form id="doc-sign-form"><div class="doc-body">${esc(d.body||'')}</div>${imagePurposeSignFields(row,role)}${signatureFormFields(row,role)}<div class="rel-form-actions"><button class="btn primary">Assinar com EstetikSign</button></div></form>`,{force:true})===false)return;
+  const form=$('doc-sign-form');let pad=bindSignaturePad();(globalThis.requestAnimationFrame||((callback)=>setTimeout(callback,0)))(()=>{pad=bindSignaturePad()||pad;});
   form.onsubmit=event=>{event.preventDefault();
+   const imagePurposes=readImagePurposes(form,row,role);
+   if(d.category==='image-authorization'&&role==='patient'&&!imagePurposes)return ctx.toast('Responda Sim ou Não em cada pergunta de divulgação do termo de uso de imagem.');
    if(!form.elements.identityConfirmed.checked)return ctx.toast('Confirme a conferência de identidade antes de assinar.');
    if(!form.elements.photoCaptured.checked&&!form.elements.documentAlternative.checked)return ctx.toast('Registre a fotografia no momento ou a alternativa documental.');
    if(!pad?.hasStrokes())return ctx.toast('Desenhe a assinatura na área indicada. Não reutilizamos assinaturas antigas.');
-   ctx.submit(form,'patient-document-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role,identityConfirmed:true,photoCaptured:form.elements.photoCaptured.checked,documentAlternative:form.elements.documentAlternative.checked,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},role==='professional'?'Assinatura da profissional registrada. Documento concluído.':'Documento assinado com EstetikSign.');};
+   ctx.submit(form,'patient-document-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,...(imagePurposes?{imagePurposes}:{}),signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role,identityConfirmed:true,photoCaptured:form.elements.photoCaptured.checked,documentAlternative:form.elements.documentAlternative.checked,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},role==='professional'?'Assinatura da profissional registrada. Documento concluído.':'Documento assinado com EstetikSign.');};
  }
  function remoteModal(row){
   const d=row.data;
@@ -765,12 +798,14 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function remoteSignModal(row){
   const link=row.data.remoteLink;
   if(!link||link.status!=='active')return ctx.toast('Este documento não tem link remoto ativo. Envie o link primeiro.');
-  if(ctx.modal('Simular assinatura remota — EstetikSign',`<form id="doc-remote-sign-form"><p><strong>${esc(row.data.title)}</strong></p><p class="rel-muted">Link válido até ${fmt(link.expiresOn)} · canal ${esc(link.channel)}. Na prévia, o código gerado aparece aqui apenas para simular o recebimento pela paciente — na versão definitiva, o código só chega ao contato validado da paciente.</p><p>Código de uso único (prévia): <strong>${esc(link.code)}</strong></p>${field('Link (token) *',`<input name="token" value="${esc(link.token)}" readonly>`)}${field('Código de 6 dígitos *',input('code','','text','required maxlength="6" inputmode="numeric" placeholder="000000"'))}${signatureFormFields(row)}<div class="rel-form-actions"><button class="btn primary">Assinar remotamente</button></div></form>`)===false)return;
+  if(ctx.modal('Simular assinatura remota — EstetikSign',`<form id="doc-remote-sign-form"><p><strong>${esc(row.data.title)}</strong></p><p class="rel-muted">Link válido até ${fmt(link.expiresOn)} · canal ${esc(link.channel)}. Na prévia, o código gerado aparece aqui apenas para simular o recebimento pela paciente — na versão definitiva, o código só chega ao contato validado da paciente.</p><p>Código de uso único (prévia): <strong>${esc(link.code)}</strong></p>${field('Link (token) *',`<input name="token" value="${esc(link.token)}" readonly>`)}${field('Código de 6 dígitos *',input('code','','text','required maxlength="6" inputmode="numeric" placeholder="000000"'))}${imagePurposeSignFields(row,'patient')}${signatureFormFields(row)}<div class="rel-form-actions"><button class="btn primary">Assinar remotamente</button></div></form>`)===false)return;
   const form=$('doc-remote-sign-form'),pad=bindSignaturePad();
   form.onsubmit=event=>{event.preventDefault();
+   const imagePurposes=readImagePurposes(form,row,'patient');
+   if(row.data.category==='image-authorization'&&!imagePurposes)return ctx.toast('Responda Sim ou Não em cada pergunta de divulgação do termo de uso de imagem.');
    if(!form.elements.identityConfirmed.checked)return ctx.toast('Confirme a conferência de identidade antes de assinar.');
    if(!pad?.hasStrokes())return ctx.toast('Desenhe a assinatura na área indicada.');
-   ctx.submit(form,'patient-document-remote-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,token:form.elements.token.value,code:form.elements.code.value.trim(),signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role:'patient',identityConfirmed:true,photoCaptured:false,documentAlternative:true,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},'Documento assinado remotamente com EstetikSign.');};
+   ctx.submit(form,'patient-document-remote-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,token:form.elements.token.value,code:form.elements.code.value.trim(),...(imagePurposes?{imagePurposes}:{}),signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role:'patient',identityConfirmed:true,photoCaptured:false,documentAlternative:true,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},'Documento assinado remotamente com EstetikSign.');};
  }
  function physicalModal(row){
   const d=row.data;

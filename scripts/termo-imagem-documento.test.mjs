@@ -194,3 +194,75 @@ test('clínico é obrigatório mesmo se vier recusado; rede social é pergunta S
  assert.match(fromOld.body,/Você autoriza o uso da sua imagem no Instagram.*\(X\) Sim \( \) Não/);
  assert.match(fromOld.body,/Você autoriza o uso da sua imagem no Site da clínica.*\( \) Sim \( \) Não/);
 });
+
+test('assinatura presencial do termo: clínico marcado obrigatório e Sim/Não por destino, sem assinar sem responder',async t=>{
+ const scripts=await Promise.all(['documents-lib','patient-chart-documents-ui'].map(async name=>readFile('public/'+name+'.js','utf8')));
+ const dom=new JSDOM('<!doctype html><body><div id="editor"></div><div id="host"></div></body>',{runScripts:'outside-only'});
+ t.after(()=>dom.window.close());
+ const w=dom.window,d=w.document;
+ w.structuredClone=structuredClone;
+ w.requestAnimationFrame=callback=>setTimeout(callback,0);
+ w.HTMLCanvasElement.prototype.getContext=function(){return {scale(){},fillRect(){},clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},lineWidth:0,lineCap:'',strokeStyle:'',fillStyle:''};};
+ w.HTMLCanvasElement.prototype.toDataURL=()=>'data:image/png;base64,'+'A'.repeat(200);
+ for(const script of scripts)w.eval(script);
+ const esc=value=>String(value??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const editor=d.querySelector('#editor');editor.close=()=>{editor.innerHTML='';};
+ const doc=buildImageAuthorizationDocument({patient,clinic,template,purposes:{clinical:'granted',social:'pending',website:'pending','before-after':'pending',advertising:'pending',classes:'pending',scientific:'pending'},term:'until-revoked',today});
+ const docId='30000000-0000-4000-8000-000000000071';
+ const entries=[{id:docId,kind:'patient-document',version:3,created_at:today+'T12:00:00Z',data:doc}];
+ const writes=[],toasts=[];
+ const ui=w.GeanePatientDocumentsUI.install({
+  esc,field:(name,control)=>`<label><span>${name}</span>${control}</label>`,
+  input:(name,value='',type='text',attrs='')=>`<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>`,
+  textarea:(name,value='',rows=2)=>`<textarea name="${name}" rows="${rows}">${esc(value)}</textarea>`,
+  options:(rows,selected)=>rows.map(([id,label])=>`<option value="${id}" ${id===selected?'selected':''}>${label}</option>`).join(''),
+  button:(label,attrs='',primary=false)=>`<button type="button" class="btn ${primary?'primary':'secondary'}" ${attrs}>${label}</button>`,
+  section:(title,actions,body)=>`<section><h3>${title}</h3>${actions||''}${body||''}</section>`,
+  status:(kind,label)=>`<span>${label}</span>`,empty:text=>`<p>${text}</p>`,
+  money:value=>String(value),fmt:value=>value||'',today:()=>today,icon:()=>'',
+  modal:(title,html)=>{editor.innerHTML=html;return true;},
+  submit:(form,action,body)=>writes.push({action,body}),
+  saved:async(action,body)=>{writes.push({action,body});return {result:{id:body.id,version:1}};},
+  api:async action=>action==='document-templates'?{templates:defaultDocumentTemplates()}:{},
+  setTab:()=>{},toast:message=>toasts.push(message),canWrite:()=>true,editor,
+  person:()=>({id:'30000000-0000-4000-8000-000000000001',name:patient.name}),
+  identityData:()=>({cpf:patient.cpf,document:patient.document,phone:patient.phone}),
+  entries:kind=>entries.filter(row=>row.kind===kind),
+  entry:id=>entries.find(row=>row.id===id),
+  request:(row,kind,data)=>({personId:'30000000-0000-4000-8000-000000000001',id:row?.id,version:row?.version||0,kind,data,requestId:'req'}),
+  contractControls:()=>[],financeInstallments:()=>[],
+ });
+ const host=d.querySelector('#host');host.innerHTML=ui.render();
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const signButton=d.createElement('button');signButton.setAttribute('data-doc-sign',docId);host.append(signButton);
+ ui.handleClick(signButton);
+ const form=d.querySelector('#doc-sign-form');assert(form,'modal de assinatura presencial abriu');
+ // Clínico: marcado obrigatório, sem seletor Sim/Não.
+ assert.match(form.textContent,/Registro e acompanhamento clínico \(prontuário\) — obrigatório/);
+ assert.match(form.textContent,/respaldo clínico/);
+ assert.equal(form.querySelectorAll('input[name="purpose-clinical"]').length,0);
+ // Divulgação: pergunta com Sim e Não para cada destino opcional.
+ for(const id of ['social','website','before-after','advertising','classes','scientific']){
+  assert.equal(form.querySelectorAll(`input[name="purpose-${id}"]`).length,2,id+' tem Sim e Não');
+ }
+ assert.match(form.textContent,/Você autoriza o uso da sua imagem no Instagram/);
+ // Sem responder, não assina.
+ form.elements.identityConfirmed.checked=true;
+ form.elements.photoCaptured.checked=true;
+ form.elements.acceptance.checked=true;
+ const canvas=d.querySelector('#doc-signature-canvas');
+ canvas.dispatchEvent(new w.MouseEvent('pointerdown',{clientX:10,clientY:20,bubbles:true}));
+ canvas.dispatchEvent(new w.MouseEvent('pointermove',{clientX:40,clientY:30,bubbles:true}));
+ canvas.dispatchEvent(new w.MouseEvent('pointerup',{bubbles:true}));
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+ assert.equal(writes.length,0,'sem Sim/Não em todos os destinos não salva');
+ assert.match(toasts.at(-1),/Responda Sim ou Não/);
+ // Respondendo tudo, as respostas vão junto da assinatura.
+ const answers={social:'refused',website:'refused','before-after':'granted',advertising:'refused',classes:'refused',scientific:'granted'};
+ for(const [id,value] of Object.entries(answers))form.querySelector(`input[name="purpose-${id}"][value="${value}"]`).checked=true;
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].action,'patient-document-sign');
+ assert.equal(writes[0].body.documentId,docId);
+ assert.deepEqual({...writes[0].body.imagePurposes},{clinical:'granted',...answers});
+});
