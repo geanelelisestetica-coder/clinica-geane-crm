@@ -375,10 +375,19 @@ function groupContractControlsByDay(controls=[]){
 }
 // WhatsApp sempre no número da paciente; sem telefone válido, sem link
 // genérico wa.me/?text (que abre escolha de contato).
-function whatsappHref(phone,message=''){
+function normalizeWhatsappPhone(phone){
  let digits=String(phone||'').replace(/\D/g,'');
+ if(digits.startsWith('0055'))digits=digits.slice(2);
+ if(digits.length===12&&digits.startsWith('0'))digits=digits.slice(1);
+ if(digits.length===11&&digits.startsWith('0'))digits=digits.slice(1);
+ // Celular antigo sem o 9: DDD + 8 dígitos começando em 6-9.
+ if(digits.length===10&&/[6-9]/.test(digits[2]))digits=digits.slice(0,2)+'9'+digits.slice(2);
  if([10,11].includes(digits.length))digits='55'+digits;
- return /^55\d{10,11}$/.test(digits)?'https://wa.me/'+digits+'?text='+encodeURIComponent(message):'';
+ return /^55\d{10,11}$/.test(digits)?digits:'';
+}
+function whatsappHref(phone,message=''){
+ const digits=normalizeWhatsappPhone(phone);
+ return digits?'https://wa.me/'+digits+'?text='+encodeURIComponent(message):'';
 }
 function buildContractDocument({patient={},clinic={},contract={},planning=null,ledger=null,template=null,today}={}){
  const plannedItems=(planning?.items||[]).map(item=>({id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||1),unit:item.unit||'un.',unitPrice:Number(item.unitPrice||0)}));
@@ -1782,7 +1791,7 @@ async function extractModelFileText(file){
     defaultDocumentTemplates,
     extractModelFileText,
     MODEL_FILE_LIMIT,
-    buildContractDocument,groupContractControlsByDay,whatsappHref,
+    buildContractDocument,groupContractControlsByDay,whatsappHref,normalizeWhatsappPhone,
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,
     suggestConsentTerms,

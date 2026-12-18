@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import {whatsappHref,normalizeWhatsappPhone} from '../lib/patient-chart-documents.js';
+assert.equal(normalizeWhatsappPhone('(31) 99999-0000'),'5531999990000');
+assert.equal(normalizeWhatsappPhone('031 99999-0000'),'5531999990000');
+assert.equal(normalizeWhatsappPhone('(31) 8888-0000'),'5531988880000');
+assert.equal(whatsappHref('03188880000','oi'),'https://wa.me/5531988880000?text=oi');
+const ui=fs.readFileSync('public/patient-chart-documents-ui.js','utf8');
+assert.match(ui,/Escolher tipo de anamnese/);assert.match(ui,/deixe na <strong>geral<\/strong>/);
+assert.doesNotMatch(ui,/templateOptions\('anamnesis'\)\[0\]/);
+console.log('anamnese tipo whatsapp ok');

@@ -156,10 +156,13 @@ test('na ficha, o ciclo fácil gera contrato, TCLE e termo de imagem e envia no 
  // bloqueado como pop-up. O envio precisa mostrar um link clicável.
  ui.handleClick(host.querySelector('[data-doc-cycle-anamnesis-wa]'));
  await new Promise(resolve=>setTimeout(resolve,0));
- await new Promise(resolve=>setTimeout(resolve,0));
+ const chooser=editor.querySelector('#doc-anamnesis-wa-form');
+ assert.ok(chooser,'escolhe o tipo antes de gerar');
+ assert.equal(chooser.elements.templateId.value,'tpl-anamnesis-geral','não específica = geral');
+ await chooser.onsubmit({preventDefault(){}});
  const anamnesisSession=entries.find(row=>row.kind==='signature-session'&&row.data.purpose==='anamnesis');
  assert.ok(anamnesisSession,'sessão da anamnese criada');
- assert.ok(entries.some(row=>row.kind==='patient-document'&&row.data.category==='anamnesis'&&row.data.status==='awaiting-fill'));
+ assert.ok(entries.some(row=>row.kind==='patient-document'&&row.data.category==='anamnesis'&&row.data.status==='awaiting-fill'&&row.data.templateId==='tpl-anamnesis-geral'));
  const anamnesisWa=editor.querySelector('[data-doc-cycle-open-wa]');
  assert.ok(anamnesisWa,'botão Abrir WhatsApp visível depois de gerar o link');
  assert.match(anamnesisWa.getAttribute('href'),/^https:\/\/wa\.me\/5531999990000\?text=/);

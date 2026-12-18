@@ -224,7 +224,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  // automaticamente da contratação, para ela conferir, 3) enviar para a
  // paciente assinar no WhatsApp (link individual + código) ou assinar
  // presencial. Documento assinado válido nunca é duplicado.
- const waPhone=()=>{let digits=String(patientFields().phone||'').replace(/\D/g,'');if([10,11].includes(digits.length))digits='55'+digits;return /^55\d{10,11}$/.test(digits)?digits:'';};
+ const waPhone=(phone=patientFields().phone)=>D.normalizeWhatsappPhone?D.normalizeWhatsappPhone(phone):'';
  const cycleDocuments=()=>documents().filter(row=>['contract','consent','image-authorization'].includes(row.data.category)&&!['cancelled','superseded','archived'].includes(row.data.status));
  const unsignedCycleDocuments=()=>cycleDocuments().filter(row=>row.data.status!=='signed');
  const professionalPending=()=>documents().filter(row=>row.data.status==='partially-signed'&&(row.data.signatories||[]).some(signatory=>signatory.role==='professional'&&signatory.status!=='signed'));
@@ -271,8 +271,8 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   whatsappSending=true;
   try{return await sendWhatsAppSessionNow(docs,purpose);}finally{whatsappSending=false;}
  }
- async function sendWhatsAppSessionNow(docs,purpose){
-  const phone=waPhone();
+ async function sendWhatsAppSessionNow(docs,purpose,phoneOverride){
+  const phone=waPhone(phoneOverride||patientFields().phone);
   const token=uuid(),code=String(Math.floor(100000+Math.random()*900000));
   const expires=new Date(today()+'T12:00:00');expires.setDate(expires.getDate()+7);
   const data={title:(purpose==='anamnesis'?'Anamnese pelo WhatsApp — ':'Documentos para assinar — ')+fmt(today()),mode:'remote',status:'open',purpose,documentIds:docs.map(row=>row.id),signatory:{name:patientFields().name,document:patientFields().cpf,role:'patient',contact:patientFields().phone},remoteLink:{token,code,expiresOn:expires.toISOString().slice(0,10),channel:'whatsapp',contact:patientFields().phone||'',status:'active',createdOn:today()},events:[{on:today(),by:'Equipe',action:'sessao-remota-criada',note:'Link individual enviado para a paciente pelo WhatsApp.'}]};
@@ -286,10 +286,10 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   // Não usar window.open depois das gravações assíncronas: o navegador
   // pode bloquear como pop-up e a Geane fica sem saber que o link foi
   // gerado. A janela abaixo deixa o próximo clique visível e direto.
-  const whatsappHref=D.whatsappHref(patientFields().phone,message);
+  const whatsappHref=D.whatsappHref(phoneOverride||patientFields().phone,message);
   const intro=phone
    ?'<p><strong>Link pronto.</strong> Toque em <strong>Abrir WhatsApp da paciente</strong> — abre direto na conversa dela, com a mensagem preenchida.</p>'
-   :'<p>Esta paciente está sem telefone válido na ficha. Copie a mensagem e envie pelo WhatsApp:</p>';
+   :'<p>Telefone inválido ou faltando na ficha. Copie a mensagem e envie pelo WhatsApp, ou corrija o telefone da paciente e gere de novo:</p>';
   if(ctx.modal(purpose==='anamnesis'?'Enviar anamnese no WhatsApp':'Enviar documentos no WhatsApp',`${intro}${field('Mensagem',textarea('waMessage',message,6))}<div class="rel-form-actions">${whatsappHref?`<a class="btn doc-wa-btn" data-doc-cycle-open-wa href="${esc(whatsappHref)}" target="_blank" rel="noopener">Abrir WhatsApp da paciente</a>`:''}<button type="button" class="btn secondary" data-doc-cycle-copy>Copiar mensagem</button></div>`)!==false){
    const copyButton=document.querySelector('[data-doc-cycle-copy]');
    if(copyButton)copyButton.onclick=async()=>{try{await navigator.clipboard.writeText(message);ctx.toast('Mensagem copiada.');}catch{const area=document.querySelector('[name="waMessage"]');area?.focus();area?.select();ctx.toast('Selecione e copie a mensagem.');}};
@@ -302,17 +302,35 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  }
  async function anamnesisWhatsAppNow(){
   await loadTemplates();
-  let anamnesis=latestAnamnesis();
-  if(!anamnesis||anamnesis.data.status!=='awaiting-fill'){
-   const template=templateOptions('anamnesis')[0];
-   if(!template)return ctx.toast('Crie primeiro um modelo de anamnese na aba Modelos.');
-   const renewing=Boolean(anamnesis&&['signed','reviewed'].includes(anamnesis.data.status));
-   const data={category:'anamnesis',title:'Anamnese',templateId:template.id,templateVersion:template.version||null,status:'awaiting-fill',responses:[],alerts:{allergies:[],medications:[],incidents:[],conditions:[],clinical:[]},professionalNotes:'',signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,body:'Anamnese registrada conforme o modelo '+template.name+'.',clauses:[],versionHistory:anamnesis?[...(anamnesis.data.versionHistory||[]),{version:(anamnesis.data.versionHistory||[]).length+1,on:today(),by:'Equipe',note:renewing?'Nova anamnese do ciclo anual; a anterior assinada foi preservada.':'Anamnese reenviada para preenchimento.'}]:[],audit:[...(renewing?[]:anamnesis?.data?.audit||[]),{on:today(),by:'Equipe',action:'anamnesis-link',note:'Anamnese enviada para a paciente preencher pelo WhatsApp.'}]};
-   const id=renewing||!anamnesis?uuid():anamnesis.id;
-   await ctx.saved('patient-chart-save',{personId:person().id,id,version:renewing||!anamnesis?0:anamnesis.version,kind:'patient-document',data,requestId:uuid()});
-   anamnesis={id,data};
-  }
-  await sendWhatsAppSessionNow([anamnesis],'anamnesis');
+  const rank=template=>/geral/i.test(template.id+' '+template.name)?0:/capilar|tricologia/i.test(template.id+' '+template.name)?1:/pele/i.test(template.id+' '+template.name)?2:/corporal/i.test(template.id+' '+template.name)?3:4;
+  const options=[...templateOptions('anamnesis')].sort((a,b)=>rank(a)-rank(b)||String(a.name).localeCompare(String(b.name),'pt-BR'));
+  if(!options.length)return ctx.toast('Crie primeiro um modelo de anamnese na aba Modelos.');
+  const existing=latestAnamnesis();
+  const defaultId=options.find(row=>/geral/i.test(row.id+' '+row.name))?.id||options[0].id;
+  const selectedId=existing?.data?.status==='awaiting-fill'&&options.some(row=>row.id===existing.data.templateId)?existing.data.templateId:defaultId;
+  const phone=patientFields().phone||'';
+  if(ctx.modal('Escolher tipo de anamnese',`<form id="doc-anamnesis-wa-form"><p class="rel-muted">Escolha o tipo antes de gerar o link. Se não for um caso específico, deixe na <strong>geral</strong>.</p>${field('Tipo de anamnese *',`<select name="templateId" required>${options.map(template=>`<option value="${esc(template.id)}" ${template.id===selectedId?'selected':''}>${esc(template.name)}</option>`).join('')}</select>`)}<p class="rel-muted" data-anamnesis-type-description></p>${field('WhatsApp da paciente *',input('phone',phone,'tel','required inputmode="tel" placeholder="(31) 99999-9999"'))}<p class="rel-muted">O botão abre direto na conversa dela, com a mensagem pronta.</p><div class="rel-form-actions"><button class="btn doc-wa-btn">Gerar link e abrir WhatsApp</button></div></form>`)===false)return;
+  const form=$('doc-anamnesis-wa-form');
+  const describe=()=>{const template=options.find(row=>row.id===form.elements.templateId.value);form.querySelector('[data-anamnesis-type-description]').textContent=template?.description||'';};
+  form.elements.templateId.addEventListener('change',describe);describe();
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   const template=options.find(row=>row.id===form.elements.templateId.value);
+   const chosenPhone=form.elements.phone.value;
+   if(!template)return;
+   if(!waPhone(chosenPhone))return ctx.toast('Confira o WhatsApp da paciente: precisa DDD + número.');
+   let anamnesis=latestAnamnesis();
+   const reuse=anamnesis&&anamnesis.data.status==='awaiting-fill'&&anamnesis.data.templateId===template.id;
+   if(!reuse){
+    const renewing=Boolean(anamnesis&&['signed','reviewed'].includes(anamnesis.data.status));
+    const replacing=Boolean(anamnesis&&anamnesis.data.status==='awaiting-fill');
+    const data={category:'anamnesis',title:'Anamnese — '+template.name,templateId:template.id,templateVersion:template.version||null,status:'awaiting-fill',responses:[],alerts:{allergies:[],medications:[],incidents:[],conditions:[],clinical:[]},professionalNotes:'',signatories:[{role:'patient',name:patientFields().name,document:patientFields().cpf,status:'pending'}],signatures:[],modality:null,verificationCode:null,hash:null,body:'Anamnese registrada conforme o modelo '+template.name+'.',clauses:[],versionHistory:anamnesis?[...(anamnesis.data.versionHistory||[]),{version:(anamnesis.data.versionHistory||[]).length+1,on:today(),by:'Equipe',note:renewing?'Nova anamnese do ciclo anual; a anterior assinada foi preservada.':replacing?'Tipo de anamnese trocado antes do preenchimento para '+template.name+'.':'Anamnese reenviada para preenchimento.'}]:[],audit:[...(renewing?[]:anamnesis?.data?.audit||[]),{on:today(),by:'Equipe',action:'anamnesis-link',note:'Anamnese ('+template.name+') enviada para a paciente preencher pelo WhatsApp.'}]};
+    const id=renewing||!anamnesis?uuid():anamnesis.id;
+    await ctx.saved('patient-chart-save',{personId:person().id,id,version:renewing||!anamnesis?0:anamnesis.version,kind:'patient-document',data,requestId:uuid()});
+    anamnesis={id,data};
+   }
+   await sendWhatsAppSessionNow([anamnesis],'anamnesis',chosenPhone);
+  };
  }
  function conferModal(){
   const docs=cycleDocuments();
@@ -640,7 +658,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  }
  function anamnesisFillModal(notice=''){
   const existing=latestAnamnesis();
-  const anamnesisTemplates=templateOptions('anamnesis');
+  const anamnesisTemplates=[...templateOptions('anamnesis')].sort((a,b)=>(/geral/i.test(a.id+' '+a.name)?0:1)-(/geral/i.test(b.id+' '+b.name)?0:1));
   if(!anamnesisTemplates.length)return ctx.toast('Crie primeiro um modelo de anamnese na aba Modelos.');
   const patientName=patientFields().name||'Paciente';
   const initials=patientName.trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase()||'P';
