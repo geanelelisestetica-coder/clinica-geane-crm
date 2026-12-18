@@ -393,12 +393,18 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
  const plannedItems=(planning?.items||[]).map(item=>({id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||1),unit:item.unit||'un.',unitPrice:Number(item.unitPrice||0)}));
  const contractedItems=(contract?.items||contract?.terms?.items||[]).map(item=>{const planned=(planning?.items||[]).find(row=>String(row.id||row.planItemId||row.name)===String(item.id||item.planItemId||item.name)||row.name===item.name);return {id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||planned?.quantity||1),unit:item.unit||planned?.unit||'un.',unitPrice:Number(item.unitPrice||item.quotedAmount||0)};});
  const plannedById=new Map(plannedItems.map(item=>[String(item.id),item]));
+ const normName=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const sameItem=(a,b)=>String(a.id)===String(b.id)||String(a.id).endsWith(':'+String(b.id))||normName(a.name)===normName(b.name);
+ // Quantidade só prova parcial na MESMA unidade: 4 mL planejados x
+ // 1 atendimento contratado (Duda) não é "optou por não fazer tudo".
  const notContracted=plannedItems.filter(item=>{
-  const contracted=contractedItems.find(row=>String(row.id)===String(item.id)||row.name===item.name);
-  return !contracted||Number(contracted.quantity)<Number(item.quantity);
+  const contracted=contractedItems.find(row=>sameItem(row,item));
+  if(!contracted)return true;
+  return normName(contracted.unit)===normName(item.unit)&&Number(contracted.quantity)<Number(item.quantity);
  }).map(item=>{
-  const contracted=contractedItems.find(row=>String(row.id)===String(item.id)||row.name===item.name);
-  return {...item,quantity:Number(item.quantity)-Number(contracted?.quantity||0)};
+  const contracted=contractedItems.find(row=>sameItem(row,item));
+  const sameUnit=contracted&&normName(contracted.unit)===normName(item.unit);
+  return {...item,quantity:sameUnit?Number(item.quantity)-Number(contracted.quantity):Number(item.quantity)};
  });
  const partial=notContracted.length>0;
  const contractedOn=contract.contractedOn||contract.purchaseOn||today||'';
