@@ -599,7 +599,10 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(ctx.modal('Histórico do documento',`<div><p><strong>${esc(d.title)}</strong></p><h4>Versões</h4>${(d.versionHistory||[]).length?`<ol>${d.versionHistory.map(version=>`<li>${version.on?fmt(version.on):'Sem data'} · ${esc(version.by||'')} · ${esc(version.note||'')}</li>`).join('')}</ol>`:'<p class="rel-muted">Nenhuma versão registrada além da atual.</p>'}<h4>Auditoria</h4>${(d.audit||[]).length?`<ol>${d.audit.map(event=>`<li>${event.on?fmt(event.on):'Sem data'} · ${esc(event.by||'')} · ${esc(event.action||'')} — ${esc(event.note||'')}</li>`).join('')}</ol>`:'<p class="rel-muted">Nenhum evento de auditoria registrado.</p>'}<p class="rel-muted">Alterações em documentos assinados geram nova versão ou termo aditivo; o original e as assinaturas são preservados.</p></div>`)===false)return;
  }
  async function archiveDocument(row){
-  if(!confirm('Arquivar este documento? O histórico é preservado e o documento pode ser consultado depois.'))return;
+  // Modal próprio da página (B.askConfirm), nunca o confirm() nativo:
+  // automação e alguns navegadores cancelam o nativo em silêncio e o
+  // arquivamento parecia não funcionar. Sem askConfirm, não arquiva.
+  if(!(await ctx.askConfirm?.('Arquivar este documento? O histórico é preservado e o documento pode ser consultado depois.','Arquivar documento')))return;
   const data={...row.data,status:'archived',audit:[...(row.data.audit||[]),{on:today(),by:'Equipe',action:'arquivamento',note:'Documento arquivado; histórico preservado.'}]};
   await ctx.saved('patient-chart-save',{personId:person().id,id:row.id,version:row.version,kind:'patient-document',data,requestId:uuid()},'Documento arquivado. Histórico preservado.');
   ctx.setTab('documentos');

@@ -47,7 +47,7 @@ const templates=[
  {id:'tpl-pre',version:1,name:'Orientações pré-procedimento — Botox',category:'pre-guidance',body:'Evite anti-inflamatórios nas 24 horas anteriores.',clauses:[],questions:[],procedureKeys:[],active:true},
 ];
 const fixtureEntries=[plan,proposal,contract,contractDoc,consentDoc,anamnesisDoc,authDoc,guidanceDoc,sessionDoc,appointment];
-async function chartSetup(t,{entries=fixtureEntries,finance={installments:[ledger]},catalog=[item],contexts=[],chartState={contractControl:{contracts:[control],unlinkedVisits:[]}}}={}){const x=browser(t),{w,d}=x;for(const name of ['receipt-ui','payment-simulator-ui','procedure-pricing-ui','offer-editor-ui','proposal-ui','botox-club-ui','patient-chart-financial','documents-lib','patient-chart-documents-ui','patient-chart-ui'])w.eval(scripts[name]);const editor=d.querySelector('#editor');editor.close=()=>{editor.innerHTML='';};const writes=[],apiCalls=[],detail={patient:{id:personId,name:'Paciente fictícia',profile_version:1},procedures:[],financial:{items:[],receipts:[]}},chart=w.GeanePatientChartUI.install({esc,field,money:value=>String(value),fmt:value=>value||'',today:()=>'2026-11-07',icon:()=>'',editor,dialog:d.body,detail:()=>detail,data:()=>({procedure_catalog:[]}),api:async(action,body)=>{apiCalls.push({action,body:body?structuredClone(body):undefined});if(!body){if(action.startsWith('patient-chart'))return {entries,history:[],...chartState};if(action==='document-templates')return {templates};if(action==='payment-settings')return {version:2,settings};if(action==='procedure-pricing')return {items:catalog,source:'clinic-catalog'};if(action.startsWith('finance-contexts'))return {contexts};if(action==='relationship-state')return {patients:[{id:'30000000-0000-4000-8000-000000000060',name:'Outra Paciente Fictícia'}]};}if(action.startsWith('patient-document-verify'))return {title:'Contrato — Rejuvenescimento Global',category:'contract',status:'signed',signatoryName:'Paciente fictícia',maskedDocument:'***2345',modality:'estetiksign-presential',signedOn:'2026-11-08',hash:'a'.repeat(64)};return finance;},modal:(title,html)=>{editor.innerHTML=html;return true;},submit:(form,action,body)=>writes.push({action,body}),saved:async(action,body)=>{writes.push({action,body});return {result:{id:'30000000-0000-4000-8000-000000000099',version:1}};},toast:()=>{},setTab:()=>{}});await chart.load(personId);const host=d.createElement('div');host.innerHTML=chart.documents();d.body.append(host);const render=()=>{host.innerHTML=chart.documents();chart.bindDocuments();};chart.bindDocuments();await settle();await settle();return {...x,chart,writes,apiCalls,editor,host,render};}
+async function chartSetup(t,{entries=fixtureEntries,finance={installments:[ledger]},catalog=[item],contexts=[],askConfirmResult=true,chartState={contractControl:{contracts:[control],unlinkedVisits:[]}}}={}){const x=browser(t),{w,d}=x;for(const name of ['receipt-ui','payment-simulator-ui','procedure-pricing-ui','offer-editor-ui','proposal-ui','botox-club-ui','patient-chart-financial','documents-lib','patient-chart-documents-ui','patient-chart-ui'])w.eval(scripts[name]);const editor=d.querySelector('#editor');editor.close=()=>{editor.innerHTML='';};const writes=[],apiCalls=[],askCalls=[],detail={patient:{id:personId,name:'Paciente fictícia',profile_version:1},procedures:[],financial:{items:[],receipts:[]}},chart=w.GeanePatientChartUI.install({esc,field,money:value=>String(value),fmt:value=>value||'',today:()=>'2026-11-07',icon:()=>'',editor,dialog:d.body,detail:()=>detail,data:()=>({procedure_catalog:[]}),api:async(action,body)=>{apiCalls.push({action,body:body?structuredClone(body):undefined});if(!body){if(action.startsWith('patient-chart'))return {entries,history:[],...chartState};if(action==='document-templates')return {templates};if(action==='payment-settings')return {version:2,settings};if(action==='procedure-pricing')return {items:catalog,source:'clinic-catalog'};if(action.startsWith('finance-contexts'))return {contexts};if(action==='relationship-state')return {patients:[{id:'30000000-0000-4000-8000-000000000060',name:'Outra Paciente Fictícia'}]};}if(action.startsWith('patient-document-verify'))return {title:'Contrato — Rejuvenescimento Global',category:'contract',status:'signed',signatoryName:'Paciente fictícia',maskedDocument:'***2345',modality:'estetiksign-presential',signedOn:'2026-11-08',hash:'a'.repeat(64)};return finance;},modal:(title,html)=>{editor.innerHTML=html;return true;},submit:(form,action,body)=>writes.push({action,body}),saved:async(action,body)=>{writes.push({action,body});return {result:{id:'30000000-0000-4000-8000-000000000099',version:1}};},toast:()=>{},setTab:()=>{},askConfirm:async(message,okLabel)=>{askCalls.push({message,okLabel});return askConfirmResult;}});await chart.load(personId);const host=d.createElement('div');host.innerHTML=chart.documents();d.body.append(host);const render=()=>{host.innerHTML=chart.documents();chart.bindDocuments();};chart.bindDocuments();await settle();await settle();return {...x,chart,writes,apiCalls,askCalls,editor,host,render};}
 
 test('a visão geral mostra indicadores, pendências e os documentos com a cláusula de contratação parcial',async t=>{
  const {host}=await chartSetup(t);
@@ -239,4 +239,26 @@ test('documentos migrados aparecem agrupados por origem, fora dos anexos comuns 
  assert.equal(cycle.anamnesis.state,'unsigned');
  assert.equal(cycle.historicalNotes.length,2);
  assert.ok(chart.documentPendingItems().some(item=>item.kind==='anamnesis'));
+});
+
+test('arquivar documento confirma no modal próprio, nunca no confirm nativo',async t=>{
+ const {w,host,writes,askCalls}=await chartSetup(t);
+ w.confirm=()=>{throw new Error('confirm nativo não pode ser usado');};
+ const button=host.querySelector(`[data-doc-archive="${contractDocId}"]`);assert(button);
+ button.click();await settle();await settle();
+ assert.equal(askCalls.length,1);
+ assert.match(askCalls[0].message,/Arquivar este documento\?/);
+ assert.equal(askCalls[0].okLabel,'Arquivar documento');
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].action,'patient-chart-save');
+ assert.equal(writes[0].body.id,contractDocId);
+ assert.equal(writes[0].body.data.status,'archived');
+});
+
+test('cancelar no modal próprio não arquiva o documento',async t=>{
+ const {w,host,writes,askCalls}=await chartSetup(t,{askConfirmResult:false});
+ w.confirm=()=>{throw new Error('confirm nativo não pode ser usado');};
+ host.querySelector(`[data-doc-archive="${contractDocId}"]`).click();await settle();await settle();
+ assert.equal(askCalls.length,1);
+ assert.equal(writes.length,0);
 });
