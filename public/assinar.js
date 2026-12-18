@@ -54,9 +54,11 @@ async function start(){
    inner+='<div class="pub-body">'+esc(doc.body)+'</div>';
    if((doc.clauses||[]).length)inner+='<div class="pub-body pub-body-clauses">'+doc.clauses.map(clause=>esc(clause.title)+'\n'+esc(clause.text)).join('\n\n')+'</div>';
    if(doc.imagePurposes){
-    inner+='<p class="pub-purposes-title"><strong>Marque o que você autoriza</strong> <span class="pub-muted">(o que não marcar, não está autorizado — e recusar não muda seu atendimento)</span></p>'
-     +doc.imagePurposes.map(purpose=>'<label class="pub-purpose"><input type="checkbox" name="purpose-'+esc(purpose.id)+'" '+(purpose.state==='granted'?'checked':'')+'><span>'+esc(purpose.label)+'</span></label>').join('')
-     +'<p class="pub-muted">Prazo: '+esc(doc.imageTerm||'até revogação')+', contado da assinatura. Você pode revogar depois, para usos futuros.</p>';
+    inner+='<p class="pub-purposes-title"><strong>Uso clínico obrigatório e perguntas de divulgação</strong></p>'
+     +doc.imagePurposes.map(purpose=>purpose.id==='clinical'||purpose.mandatory
+       ?'<p class="pub-purpose"><span><strong>'+esc(purpose.label)+' — obrigatório:</strong> fotos e vídeos para acompanhar a evolução do tratamento, sem divulgação. Faz parte do atendimento e do prontuário, como respaldo clínico, e não depende de assinalar.</span></p>'
+       :'<div class="pub-q"><span class="pub-q-label">'+esc(purpose.question||('Você autoriza: '+purpose.label+'?'))+' <span class="pub-q-req" aria-hidden="true">*</span></span><span class="pub-pills"><label class="pub-pill"><input type="radio" name="purpose-'+esc(purpose.id)+'" value="granted" '+(purpose.state==='granted'?'checked':'')+'><span>Sim</span></label><label class="pub-pill"><input type="radio" name="purpose-'+esc(purpose.id)+'" value="refused" '+(purpose.state==='refused'?'checked':'')+'><span>Não</span></label></span></div>').join('')
+     +'<p class="pub-muted">Responder Não a qualquer destino de divulgação não muda seu atendimento. Prazo da divulgação: '+esc(doc.imageTerm||'até revogação')+', contado da assinatura. Você pode revogar depois, para usos futuros de divulgação.</p>';
    }
   }
   inner+='<label class="pub-accept"><input type="checkbox" name="accept-'+esc(doc.id)+'"><span>'+(doc.questions?'Confirmo que as respostas acima são verdadeiras e aceito assinar esta anamnese.':'Li o documento acima e aceito expressamente o seu conteúdo.')+'</span></label>';
@@ -125,8 +127,13 @@ async function start(){
   }
   const imageDoc=docs.find(doc=>doc.imagePurposes);
   if(imageDoc){
-   body.imagePurposes={};
-   for(const purpose of imageDoc.imagePurposes)body.imagePurposes[purpose.id]=form.elements['purpose-'+purpose.id]?.checked?'granted':'pending';
+   body.imagePurposes={clinical:'granted'};
+   for(const purpose of imageDoc.imagePurposes){
+    if(purpose.id==='clinical'||purpose.mandatory)continue;
+    const answer=form.elements['purpose-'+purpose.id]?.value||'';
+    if(!['granted','refused'].includes(answer))return showError('Responda Sim ou Não em cada pergunta de divulgação do termo de uso de imagem.');
+    body.imagePurposes[purpose.id]=answer;
+   }
   }
   submit.disabled=true;submit.textContent='Enviando…';
   try{

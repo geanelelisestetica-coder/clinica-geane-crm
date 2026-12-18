@@ -297,8 +297,8 @@ test('a autorização de imagem preserva situação, quem assinou e auditoria',(
 test('ajustes jurídicos: imagem específica, retorno registrado e TCLEs com colaboração',()=>{
  const templates=defaultDocumentTemplates();
  const image=templates.find(row=>row.id==='tpl-image-authorization');
- assert.equal(image.version,3);
- for(const phrase of ['Instagram da clínica (@geanelelis)','Site da clínica','Materiais de divulgação da clínica','Destino não assinalado não está autorizado','Prazo e revogação','revogação vale para usos futuros','já publicado de boa-fé','fotos clínicas de prontuário'])assert.match(image.body,new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+ assert.equal(image.version,4);
+ for(const phrase of ['Instagram da clínica (@geanelelis)','Site da clínica','Materiais de divulgação da clínica','Destino respondido Não não está autorizado','Registro e acompanhamento clínico (prontuário) — obrigatório','Você autoriza o uso da sua imagem no Instagram','Prazo e revogação','revogação vale para usos futuros','já publicado de boa-fé','respaldo clínico'])assert.match(image.body,new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
  assert.doesNotMatch(image.body,/gratuito e definitivo|sem restrição de prazo|quaisquer materiais|qualquer mídia/);
  const consents=templates.filter(row=>row.category==='consent');
  assert.equal(consents.length,10);

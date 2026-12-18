@@ -65,8 +65,11 @@ const documentStatusLabel=id=>DOCUMENT_STATUSES.find(([key])=>key===id)?.[1]||id
 const DOCUMENT_PENDING_STATUSES=['awaiting-review','awaiting-fill','awaiting-signature','partially-signed','needs-update'];
 const DOCUMENT_SIGNABLE_STATUSES=['awaiting-signature','partially-signed','reviewed','filled'];
 
-// §14 — finalidades da autorização de uso de imagem, independentes entre si.
-// A publicidade é facultativa: recusá-la nunca impede o atendimento.
+// §14 — finalidades da autorização de uso de imagem (Geane, 17/12/2026):
+// o registro/acompanhamento clínico é OBRIGATÓRIO (respaldo clínico, faz
+// parte do prontuário e não é pergunta); divulgação é opcional e vem como
+// PERGUNTA de Sim ou Não por destino — responder Não nunca impede o
+// atendimento.
 const IMAGE_PURPOSES=[
  ['clinical','Registro e acompanhamento clínico (prontuário)'],
  ['social','Instagram da clínica (@geanelelis)'],
@@ -77,6 +80,17 @@ const IMAGE_PURPOSES=[
  ['scientific','Publicações e apresentações científicas'],
 ];
 const imagePurposeLabel=id=>IMAGE_PURPOSES.find(([key])=>key===id)?.[1]||id;
+// Pergunta de Sim/Não de cada destino opcional (clínico não é pergunta).
+const IMAGE_PURPOSE_QUESTIONS=[
+ ['social','Você autoriza o uso da sua imagem no Instagram da clínica (@geanelelis), com publicação de fotos e vídeos do atendimento e do resultado?'],
+ ['website','Você autoriza o uso da sua imagem no Site da clínica, com publicação de fotos e vídeos do atendimento e do resultado?'],
+ ['before-after','Você autoriza o uso de Antes e depois nos destinos autorizados, ou seja, a comparação de imagens do antes e do depois somente nos destinos em que você responder Sim neste termo?'],
+ ['advertising','Você autoriza o uso da sua imagem em Materiais de divulgação da clínica, impressos ou digitais, produzidos pela própria clínica para apresentar seus serviços?'],
+ ['classes','Você autoriza o uso da sua imagem em Aulas e cursos ministrados pela profissional?'],
+ ['scientific','Você autoriza o uso da sua imagem em Publicações e apresentações científicas?'],
+];
+const imagePurposeQuestion=id=>IMAGE_PURPOSE_QUESTIONS.find(([key])=>key===id)?.[1]||('Você autoriza: '+imagePurposeLabel(id)+'?');
+const IMAGE_CLINICAL_MANDATORY='Registro e acompanhamento clínico (prontuário) — obrigatório: autorizo o registro de fotos e vídeos para acompanhar a evolução do tratamento, sem divulgação. Este uso faz parte do atendimento e do prontuário, como respaldo clínico da profissional e da paciente, e não depende de assinalar.';
 const IMAGE_AUTHORIZATION_STATES=['granted','refused','pending'];
 
 // EstetikSign §9 — signatários configuráveis. Cada um com identificação,
@@ -640,6 +654,8 @@ function validateImageAuthorization(data){
   if(state!==undefined&&!IMAGE_AUTHORIZATION_STATES.includes(state))fail('Confira cada finalidade da autorização de imagem.');
   purposes[id]=state||'pending';
  }
+ // Clínico é obrigatório: nunca fica pendente/recusado, venha o que vier.
+ purposes.clinical='granted';
  if(data.signedOn!==undefined&&data.signedOn!==null&&!day(data.signedOn))fail('Confira a data da assinatura da autorização de imagem.');
  if(data.expiresOn!==undefined&&data.expiresOn!==null&&!day(data.expiresOn))fail('Confira a validade da autorização de imagem.');
  if(data.signedOn&&data.expiresOn&&data.expiresOn<data.signedOn)fail('A validade da autorização de imagem deve alcançar a data da assinatura.');
@@ -670,26 +686,42 @@ function addYears(value,years){
 }
 const imageTermExpiresOn=(signedOn,term)=>['1','2','5'].includes(String(term))?addYears(signedOn,Number(term)):null;
 function markImageTermBody(body,purposes={},term='until-revoked'){
+ const normalized={...purposes,clinical:'granted'};
  let marked=String(body||'');
- let found=0;
+ // Redações antigas (assinalar destino) viram a regra nova, inclusive em
+ // modelo já editado/salvo.
+ marked=marked
+  .replace('somente nas finalidades e destinos assinalados abaixo. Destino não assinalado não está autorizado.','com o registro e acompanhamento clínico obrigatório abaixo e, para divulgação, somente nos destinos em que eu responder Sim. Destino respondido Não não está autorizado.')
+  .replace('Finalidades e destinos autorizados\nAssinale somente o que autorizar:','Uso clínico obrigatório e perguntas de divulgação\nO uso para acompanhamento clínico é obrigatório. Para cada destino de divulgação, responda Sim ou Não:')
+  .replace('autorizo somente os usos assinalados acima','autorizo o uso clínico obrigatório e somente os usos de divulgação em que respondi Sim acima');
+ const seen=new Set();
  marked=marked.split('\n').map(line=>{
-  // Reassinalar (paciente marcando na página pública) também desfaz o (X).
-  if(!line.startsWith('( )')&&!line.startsWith('(X)'))return line;
-  const purpose=IMAGE_PURPOSES.find(([,label])=>line.slice(3).trim().startsWith(label));
-  if(!purpose)return line;
-  found++;
-  return (purposes[purpose[0]]==='granted'?'(X)':'( )')+line.slice(3);
+  const text=line.trim();
+  // Linha do clínico: caixa antiga, pergunta antiga ou já obrigatória.
+  if(text.includes('Registro e acompanhamento clínico')&&(text.startsWith('( )')||text.startsWith('(X)')||text.startsWith('Registro e acompanhamento')||text.startsWith('Você autoriza'))){
+   if(seen.has('clinical'))return line;
+   seen.add('clinical');return IMAGE_CLINICAL_MANDATORY;
+  }
+  // Destino opcional: caixa antiga "( ) Rótulo — ..." ou pergunta já no
+  // formato novo "Você autoriza ...? ( ) Sim ( ) Não" (reassinalar ao
+  // assinar pelo link desfaz o X anterior).
+  const purpose=IMAGE_PURPOSES.find(([id,label])=>id!=='clinical'&&((text.startsWith('( )')||text.startsWith('(X)'))&&text.slice(3).trim().startsWith(label)||text.startsWith('Você autoriza')&&text.toLowerCase().includes(label.toLowerCase())));
+  if(!purpose||seen.has(purpose[0]))return line;
+  seen.add(purpose[0]);
+  const state=normalized[purpose[0]];
+  return `${imagePurposeQuestion(purpose[0])} (${state==='granted'?'X':' '}) Sim (${state==='refused'?'X':' '}) Não`;
  }).join('\n');
  const prazoRe=/\([ X]\) 1 \(um\) ano; \([ X]\) 2 \(dois\) anos; \([ X]\) 5 \(cinco\) anos; \([ X]\) até revogação/;
  if(prazoRe.test(marked)){
   marked=marked.replace(prazoRe,IMAGE_TERM_OPTIONS.map(([id,label])=>`(${String(term)===id?'X':' '}) ${label}`).join('; '));
  }else if(!marked.includes('Prazo assinalado neste termo:')){
-  marked+=`\n\nPrazo assinalado neste termo: ${imageTermLabel(term)}, contado da assinatura. A revogação vale para usos futuros.`;
+  marked+=`\n\nPrazo assinalado neste termo: ${imageTermLabel(term)}, contado da assinatura, para os usos de divulgação respondidos Sim. A revogação vale para usos futuros de divulgação; os registros clínicos já feitos permanecem no prontuário.`;
  }
- if(found<IMAGE_PURPOSES.length){
-  // Modelo editado sem as linhas padrão: os destinos assinalados entram
-  // explicitamente no corpo, para o documento nunca ficar ambíguo.
-  marked+=`\n\nFinalidades e destinos assinalados neste termo\n${IMAGE_PURPOSES.map(([id,label])=>`${purposes[id]==='granted'?'(X)':'( )'} ${label}${purposes[id]==='granted'?'':' — não autorizado'}`).join('\n')}\nDestino não assinalado não está autorizado.`;
+ if(seen.size<IMAGE_PURPOSES.length){
+  // Modelo editado sem as linhas padrão: entra explícito no corpo, para o
+  // documento nunca ficar ambíguo — clínico obrigatório + perguntas.
+  const missing=IMAGE_PURPOSES.filter(([id])=>!seen.has(id));
+  marked+=`\n\nUso clínico obrigatório e perguntas de divulgação\n${missing.map(([id])=>id==='clinical'?IMAGE_CLINICAL_MANDATORY:`${imagePurposeQuestion(id)} (${normalized[id]==='granted'?'X':' '}) Sim (${normalized[id]==='refused'?'X':' '}) Não`).join('\n')}\nDestino de divulgação respondido Não não está autorizado, e responder Não não impede o atendimento.`;
  }
  return marked;
 }
@@ -714,7 +746,7 @@ function buildImageAuthorizationDocument({patient={},clinic={},template=null,pur
   signatories:[{role:'patient',name:patient.name||'',document:patient.cpf||patient.document||'',status:'pending'},{role:'professional',name:context.clinic.professionalName,document:context.clinic.professionalRegistration,status:'pending'}],
   signatures:[],modality:null,verificationCode:null,hash:null,
   versionHistory:[],notes:notes||'',
-  audit:[{on:today||null,by:'Sistema',action:'gerado',note:'Termo de uso de imagem gerado com os destinos assinalados; destino não assinalado não está autorizado.'}],
+  audit:[{on:today||null,by:'Sistema',action:'gerado',note:'Termo de uso de imagem gerado: acompanhamento clínico obrigatório e divulgação como pergunta de Sim ou Não por destino.'}],
  };
 }
 // Status da autorização na ficha, derivado do documento (não só do
@@ -938,9 +970,9 @@ function documentPendingItems({documents=[],historicalDocuments=[],authorization
  // registro de caixinhas sem termo assinado continua pendente na ficha.
  // A divulgação é opcional — assinar recusando também encerra a pendência.
  const imageStatus=imageAuthorizationStatus({authorizations,documents:docs,today});
- if(imageStatus.state==='none')items.push({kind:'image-authorization',label:'Termo de uso de imagem não gerado',detail:'Gere o termo com os destinos assinalados e colha a assinatura da paciente. Destino não assinalado não está autorizado.',action:'authorizations'});
+ if(imageStatus.state==='none')items.push({kind:'image-authorization',label:'Termo de uso de imagem não gerado',detail:'Gere o termo e colha a assinatura da paciente: acompanhamento clínico é obrigatório e divulgação ela responde Sim ou Não por destino.',action:'authorizations'});
  else if(imageStatus.state==='registered-unsigned')items.push({kind:'image-authorization',label:'Termo de uso de imagem sem assinatura',detail:'As finalidades estão registradas, mas falta o documento assinado. Gere o termo e colha a assinatura.',action:'authorizations'});
- else if(imageStatus.state==='pending-signature')items.push({kind:'image-authorization',label:'Termo de uso de imagem aguardando assinatura',detail:'O termo já foi gerado com os destinos assinalados. Colha a assinatura da paciente.',action:'authorizations',documentId:imageStatus.documentId});
+ else if(imageStatus.state==='pending-signature')items.push({kind:'image-authorization',label:'Termo de uso de imagem aguardando assinatura',detail:'O termo já foi gerado. Colha a assinatura da paciente, com Sim ou Não em cada destino de divulgação.',action:'authorizations',documentId:imageStatus.documentId});
  else if(imageStatus.state==='expired')items.push({kind:'image-authorization',label:'Termo de uso de imagem vencido — renovar',detail:`Assinado em ${fmtDay(imageStatus.signedOn)}, válido até ${fmtDay(imageStatus.expiresOn)}. Novos usos dependem de nova autorização.`,action:'authorizations'});
  // Orientações do próximo atendimento ainda não enviadas.
  const next=(appointments||[]).filter(row=>['scheduled','confirmed'].includes(row.data?.status)).sort((a,b)=>String(a.data.scheduledOn).localeCompare(String(b.data.scheduledOn)))[0];
@@ -1381,29 +1413,29 @@ Não massagear o local por 24 horas; evitar maquiagens e cosméticos por 8 horas
 
 ${DOC_TCLE_RESULTADOS}`),clauses:[],questions:[],procedureKeys:['skinbooster'],signatureAreas:DOC_SIGNATURES,active:true},
  // ── Uso de imagem (separado, específico por destino) ───────────────
- {id:'tpl-image-authorization',version:3,name:'Termo de uso de imagem',category:'image-authorization',description:'Autorização específica por finalidade e destino — separada da foto clínica de prontuário, gratuita, com prazo e revogação.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Termo de uso de imagem
+ {id:'tpl-image-authorization',version:4,name:'Termo de uso de imagem',category:'image-authorization',description:'Acompanhamento clínico obrigatório (prontuário); divulgação opcional como pergunta de Sim ou Não por destino, gratuita, com prazo e revogação.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Termo de uso de imagem
 
-Eu, {{name}}, paciente, portador(a) do RG nº {{document}} e CPF nº {{cpf}}, residente no endereço ____________________________________________________________, CEP ____________________, declaro que AUTORIZO, gratuitamente, o uso da minha imagem por {{professionalName}}, devidamente inscrita no Conselho Regional de Biomedicina 3ª região sob o nº {{professionalRegistration}}, com clínica localizada em {{clinicAddress}}, somente nas finalidades e destinos assinalados abaixo. Destino não assinalado não está autorizado.
+Eu, {{name}}, paciente, portador(a) do RG nº {{document}} e CPF nº {{cpf}}, residente no endereço ____________________________________________________________, CEP ____________________, declaro que AUTORIZO, gratuitamente, o uso da minha imagem por {{professionalName}}, devidamente inscrita no Conselho Regional de Biomedicina 3ª região sob o nº {{professionalRegistration}}, com clínica localizada em {{clinicAddress}}, com o registro e acompanhamento clínico obrigatório abaixo e, para divulgação, somente nos destinos em que eu responder Sim. Destino respondido Não não está autorizado.
 
-Finalidades e destinos autorizados
-Assinale somente o que autorizar:
-( ) Registro e acompanhamento clínico (prontuário) — fotos e vídeos para acompanhar a evolução do tratamento, sem divulgação.
-( ) Instagram da clínica (@geanelelis) — publicação de fotos e vídeos do atendimento e do resultado.
-( ) Site da clínica — publicação de fotos e vídeos do atendimento e do resultado.
-( ) Antes e depois nos destinos autorizados acima — comparação de imagens do antes e do depois somente no Instagram da clínica, no site da clínica e/ou nos materiais de divulgação assinalados neste termo.
-( ) Materiais de divulgação da clínica — materiais impressos ou digitais produzidos pela própria clínica para apresentar seus serviços.
-( ) Aulas e cursos — uso em aulas e cursos ministrados pela profissional.
-( ) Publicações e apresentações científicas — uso em publicações e apresentações de caráter científico.
+Uso clínico obrigatório e perguntas de divulgação
+O uso para acompanhamento clínico é obrigatório. Para cada destino de divulgação, responda Sim ou Não:
+Registro e acompanhamento clínico (prontuário) — obrigatório: autorizo o registro de fotos e vídeos para acompanhar a evolução do tratamento, sem divulgação. Este uso faz parte do atendimento e do prontuário, como respaldo clínico da profissional e da paciente, e não depende de assinalar.
+Você autoriza o uso da sua imagem no Instagram da clínica (@geanelelis), com publicação de fotos e vídeos do atendimento e do resultado? ( ) Sim ( ) Não
+Você autoriza o uso da sua imagem no Site da clínica, com publicação de fotos e vídeos do atendimento e do resultado? ( ) Sim ( ) Não
+Você autoriza o uso de Antes e depois nos destinos autorizados, ou seja, a comparação de imagens do antes e do depois somente nos destinos em que você responder Sim neste termo? ( ) Sim ( ) Não
+Você autoriza o uso da sua imagem em Materiais de divulgação da clínica, impressos ou digitais, produzidos pela própria clínica para apresentar seus serviços? ( ) Sim ( ) Não
+Você autoriza o uso da sua imagem em Aulas e cursos ministrados pela profissional? ( ) Sim ( ) Não
+Você autoriza o uso da sua imagem em Publicações e apresentações científicas? ( ) Sim ( ) Não
 
 Prazo e revogação
-Esta autorização vale pelo prazo assinalado: ( ) 1 (um) ano; ( ) 2 (dois) anos; ( ) 5 (cinco) anos; ( ) até revogação, contados da assinatura, e pode ser revogada a qualquer tempo por comunicação escrita à clínica, inclusive pelo WhatsApp (31) 99312-6906. A revogação vale para usos futuros: a partir do seu recebimento, a clínica não fará novas publicações nem novos usos da imagem nas finalidades revogadas. A revogação não afeta, por si só, o material já publicado de boa-fé antes do seu recebimento, sem prejuízo dos direitos previstos em lei e de eventual solicitação específica de remoção avaliada pela clínica. Encerrado o prazo sem renovação, novos usos dependem de nova autorização.
+Esta autorização de divulgação vale pelo prazo assinalado: ( ) 1 (um) ano; ( ) 2 (dois) anos; ( ) 5 (cinco) anos; ( ) até revogação, contados da assinatura, e pode ser revogada a qualquer tempo por comunicação escrita à clínica, inclusive pelo WhatsApp (31) 99312-6906. A revogação vale para usos futuros de divulgação: a partir do seu recebimento, a clínica não fará novas publicações nem novos usos da imagem nas finalidades revogadas. A revogação não afeta, por si só, o material já publicado de boa-fé antes do seu recebimento, sem prejuízo dos direitos previstos em lei e de eventual solicitação específica de remoção avaliada pela clínica, e não apaga os registros clínicos já feitos, que permanecem no prontuário pelo prazo de guarda. Encerrado o prazo sem renovação, novos usos de divulgação dependem de nova autorização.
 
 Limites do uso
-A presente autorização não permite modificar a minha imagem de forma enganosa, tampouco utilização que desrespeite a inviolabilidade da imagem (CF, art. 5º, inciso X) e a proteção de dados pessoais (Lei 13.709/18 — LGPD). A recusa ou a revogação desta autorização não impede o atendimento. Este termo trata somente do uso de imagem nas finalidades assinaladas; as fotos clínicas de prontuário, usadas no acompanhamento do tratamento, são regidas pelo contrato de prestação de serviços e pela cláusula de proteção de dados abaixo.
+A presente autorização não permite modificar a minha imagem de forma enganosa, tampouco utilização que desrespeite a inviolabilidade da imagem (CF, art. 5º, inciso X) e a proteção de dados pessoais (Lei 13.709/18 — LGPD). Responder Não a qualquer destino de divulgação, ou revogar a divulgação depois, não impede o atendimento. O registro e acompanhamento clínico é obrigatório, como respaldo clínico, e fica restrito ao prontuário, sem divulgação.
 
 ${DOC_LGPD}
 
-Por esta ser a expressão da minha vontade, declaro que autorizo somente os usos assinalados acima, sem remuneração pelo uso autorizado. Este termo pode ser assinado eletronicamente pelo EstetikSign, com a mesma validade da assinatura em papel.
+Por esta ser a expressão da minha vontade, declaro que autorizo o uso clínico obrigatório e somente os usos de divulgação em que respondi Sim acima, sem remuneração pelo uso autorizado. Este termo pode ser assinado eletronicamente pelo EstetikSign, com a mesma validade da assinatura em papel.
 
 Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
  // ── Cuidados pós-procedimento ───────────────────────────────────────
@@ -1709,6 +1741,9 @@ async function extractModelFileText(file){
     DOCUMENT_SIGNABLE_STATUSES,
     IMAGE_PURPOSES,
     imagePurposeLabel,
+    IMAGE_PURPOSE_QUESTIONS,
+    imagePurposeQuestion,
+    IMAGE_CLINICAL_MANDATORY,
     IMAGE_AUTHORIZATION_STATES,
     SIGNATORY_ROLES,
     signatoryRoleLabel,

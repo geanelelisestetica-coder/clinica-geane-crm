@@ -234,12 +234,12 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const imageDocMissing=!documents().some(row=>row.data.category==='image-authorization'&&!['cancelled','superseded','archived'].includes(row.data.status));
   if(imageTemplate&&imageDocMissing&&!['active','refused','revoked'].includes(imageStatus.state)){
    const existing=latestAuthorization();
-   const purposes=existing?.data?.purposes||{};
+   const purposes={...(existing?.data?.purposes||{}),clinical:'granted'};
    const documentId=uuid();
    const doc=D.buildImageAuthorizationDocument({patient:patientFields(),clinic:CLINIC_DEFAULTS,template:imageTemplate,purposes,term:existing?.data?.term||'until-revoked',today:today(),notes:existing?.data?.notes||''});
    await ctx.saved('patient-chart-save',{personId:person().id,id:documentId,version:0,kind:'patient-document',data:doc,requestId:uuid()});
    const decided=Object.values(purposes).filter(value=>value&&value!=='pending');
-   await ctx.saved('patient-chart-save',{personId:person().id,id:existing?.id,version:existing?.version||0,kind:'image-authorization',data:{purposes,term:existing?.data?.term||'until-revoked',notes:existing?.data?.notes||'',signedOn:null,expiresOn:null,signedBy:patientFields().name,documentId,status:decided.length&&decided.every(value=>value==='refused')?'refused':'pending',revokedOn:null,revokedReason:null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Sistema',action:'termo-imagem-gerado',note:'Termo de uso de imagem gerado automaticamente no ciclo de documentos; a paciente assinala os destinos ao assinar.'}]},requestId:uuid()});
+   await ctx.saved('patient-chart-save',{personId:person().id,id:existing?.id,version:existing?.version||0,kind:'image-authorization',data:{purposes,term:existing?.data?.term||'until-revoked',notes:existing?.data?.notes||'',signedOn:null,expiresOn:null,signedBy:patientFields().name,documentId,status:'pending',revokedOn:null,revokedReason:null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Sistema',action:'termo-imagem-gerado',note:'Termo de uso de imagem gerado automaticamente no ciclo de documentos: acompanhamento clínico obrigatório e a paciente responde Sim ou Não à divulgação ao assinar.'}]},requestId:uuid()});
    created++;
   }
   if(failures.length&&!created)throw Error('Não consegui gerar: '+failures.join(' · '));
@@ -387,13 +387,13 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const auth=latestAuthorization();
   const st=D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()});
   const doc=st.document;
-  const purposeRow=([id,label])=>{const state=st.purposes?.[id]||'pending';return `<li><strong>${esc(label)}</strong> · ${state==='granted'?'Autorizada':state==='refused'?'Recusada':'Não assinalada — não autorizada'}</li>`;};
+  const purposeRow=([id,label])=>{const state=id==='clinical'?'granted':(st.purposes?.[id]||'pending');return `<li><strong>${esc(label)}</strong> · ${id==='clinical'?'Obrigatório — autorizado (prontuário, sem divulgação)':state==='granted'?'Sim — autorizada':state==='refused'?'Não — não autorizada':'Sem resposta — não autorizada'}</li>`;};
   const stateLine={
-   none:'<strong>Sem termo de uso de imagem.</strong> Gere o documento com os destinos assinalados e colha a assinatura da paciente.',
+   none:'<strong>Sem termo de uso de imagem.</strong> Gere o documento e colha a assinatura da paciente: acompanhamento clínico é obrigatório e divulgação ela responde Sim ou Não.',
    'registered-unsigned':'<strong>Finalidades registradas, mas sem documento assinado.</strong> A autorização só vale com o termo assinado — gere o termo abaixo.',
    'pending-signature':'<strong>Termo gerado, aguardando assinatura.</strong> Nada está autorizado até a paciente assinar.',
    active:`<strong>Termo assinado${st.signedOn?' em '+fmt(st.signedOn):''}</strong> · prazo ${esc(st.termLabel||'')}${st.expiresOn?' · válido até '+fmt(st.expiresOn):' · até revogação'}.`,
-   refused:`<strong>Termo assinado${st.signedOn?' em '+fmt(st.signedOn):''} sem nenhum destino autorizado.</strong> Não usar a imagem para divulgação.`,
+   refused:`<strong>Termo assinado${st.signedOn?' em '+fmt(st.signedOn):''} sem divulgação autorizada.</strong> Não usar a imagem para divulgação; o acompanhamento clínico segue no prontuário.`,
    expired:`<strong>Termo vencido</strong> · assinado em ${fmt(st.signedOn)} · válido até ${fmt(st.expiresOn)}. Novos usos dependem de nova autorização.`,
    revoked:`<strong>Autorização revogada${st.revokedOn?' em '+fmt(st.revokedOn):''}</strong>${st.revokedReason?' — '+esc(st.revokedReason):''}. A revogação vale para usos futuros; o material já publicado de boa-fé não é apagado automaticamente.`,
   }[st.state]||'';
@@ -412,7 +412,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    `<p role="status">${stateLine}</p>
    ${st.state!=='none'?`<ul class="fin-list">${D.IMAGE_PURPOSES.map(purposeRow).join('')}</ul>`:''}
    ${st.notes?`<p>${esc(st.notes)}</p>`:''}
-   <p class="rel-muted">A autorização de uso de imagem é um documento assinável, separado da foto clínica de prontuário. Cada destino é independente: destino não assinalado no termo não está autorizado, e a recusa de divulgação nunca impede o atendimento. Antes de publicar qualquer imagem, confira os destinos autorizados acima.</p>`)
+   <p class="rel-muted">O registro e acompanhamento clínico é obrigatório, como respaldo clínico, e fica restrito ao prontuário, sem divulgação. Divulgação é opcional, como pergunta de Sim ou Não por destino: destino respondido Não não está autorizado, e responder Não nunca impede o atendimento. Antes de publicar qualquer imagem, confira os Sim acima.</p>`)
   +(authorizations().length>1?section('Histórico de autorizações','',authorizations().slice(1).map(row=>`<p>Versão de ${row.created_at?fmt(String(row.created_at).slice(0,10)):'data a conferir'}${row.data.revokedOn?` · revogada em ${fmt(row.data.revokedOn)}`:''}.</p>`).join('')):'');
  }
  function signaturesView(){
@@ -669,24 +669,27 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const st=D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()});
   const purposes=st.purposes&&Object.keys(st.purposes).length?st.purposes:(existing?.data?.purposes||{});
   const template=templateOptions('image-authorization')[0]||null;
-  if(ctx.modal('Gerar termo de uso de imagem',`<form id="doc-auth-form" class="doc-anamnesis-form"><p class="rel-muted">Marque o que a paciente autoriza. O termo nasce como documento assinável, com os destinos assinalados no texto — destino não assinalado não está autorizado. A recusa de divulgação nunca impede o atendimento.</p>${D.IMAGE_PURPOSES.map(([id,label])=>field(label,`<select name="purpose-${id}"><option value="pending" ${purposes[id]==='pending'||!purposes[id]?'selected':''}>Não assinalar — não autorizado</option><option value="granted" ${purposes[id]==='granted'?'selected':''}>Autorizada (assinalar no termo)</option><option value="refused" ${purposes[id]==='refused'?'selected':''}>Recusada expressamente</option></select>`)).join('')}${field('Prazo da autorização *',`<select name="term" required>${D.IMAGE_TERM_OPTIONS.map(([id,label])=>`<option value="${id}" ${String(st.term||'until-revoked')===id?'selected':''}>${esc(label)}</option>`).join('')}</select>`)}${field('Observações',textarea('notes',existing?.data?.notes||'',2))}${template?'':'<p class="rel-notice error">Nenhum modelo de termo de uso de imagem ativo — crie um em Modelos antes de gerar.</p>'}<div class="rel-form-actions"><button class="btn primary" ${template?'':'disabled'}>Gerar termo para assinatura</button></div></form>`)===false)return;
+  const purposeField=([id,label])=>id==='clinical'
+   ?field(label,`<input type="hidden" name="purpose-clinical" value="granted"><p class="rel-muted"><strong>Obrigatório</strong> — autorizado para acompanhamento clínico e prontuário, sem divulgação. Não é pergunta.</p>`)
+   :field(D.imagePurposeQuestion?D.imagePurposeQuestion(id):('Você autoriza: '+label+'?'),`<select name="purpose-${id}"><option value="pending" ${purposes[id]==='pending'||!purposes[id]?'selected':''}>A paciente responde Sim ou Não ao assinar</option><option value="granted" ${purposes[id]==='granted'?'selected':''}>Sim — autoriza</option><option value="refused" ${purposes[id]==='refused'?'selected':''}>Não — não autoriza</option></select>`);
+  if(ctx.modal('Gerar termo de uso de imagem',`<form id="doc-auth-form" class="doc-anamnesis-form"><p class="rel-muted">Acompanhamento clínico é <strong>obrigatório</strong> (respaldo, prontuário, sem divulgação). Divulgação vem como <strong>pergunta de Sim ou Não</strong> por destino — a paciente responde ao assinar, e responder Não nunca impede o atendimento.</p>${D.IMAGE_PURPOSES.map(purposeField).join('')}${field('Prazo da autorização de divulgação *',`<select name="term" required>${D.IMAGE_TERM_OPTIONS.map(([id,label])=>`<option value="${id}" ${String(st.term||'until-revoked')===id?'selected':''}>${esc(label)}</option>`).join('')}</select>`)}${field('Observações',textarea('notes',existing?.data?.notes||'',2))}${template?'':'<p class="rel-notice error">Nenhum modelo de termo de uso de imagem ativo — crie um em Modelos antes de gerar.</p>'}<div class="rel-form-actions"><button class="btn primary" ${template?'':'disabled'}>Gerar termo para assinatura</button></div></form>`)===false)return;
   const form=$('doc-auth-form');
   form.onsubmit=async event=>{event.preventDefault();
    if(!template)return;
-   const nextPurposes={};for(const [id]of D.IMAGE_PURPOSES)nextPurposes[id]=form.elements['purpose-'+id].value;
+   const nextPurposes={};for(const [id]of D.IMAGE_PURPOSES)nextPurposes[id]=id==='clinical'?'granted':form.elements['purpose-'+id].value;
    const term=form.elements.term.value;
    const documentId=uuid();
    const doc=D.buildImageAuthorizationDocument({patient:patientFields(),clinic:CLINIC_DEFAULTS,template,purposes:nextPurposes,term,today:today(),notes:form.elements.notes.value});
    await ctx.saved('patient-chart-save',{personId:person().id,id:documentId,version:0,kind:'patient-document',data:doc,requestId:uuid()});
    const decided=Object.values(nextPurposes).filter(value=>value!=='pending');
-   const data={purposes:nextPurposes,term,notes:form.elements.notes.value,signedOn:null,expiresOn:null,signedBy:patientFields().name,documentId,status:decided.length&&decided.every(value=>value==='refused')?'refused':'pending',revokedOn:null,revokedReason:null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'termo-imagem-gerado',note:'Termo de uso de imagem gerado como documento, com os destinos assinalados; aguardando assinatura.'}]};
+   const data={purposes:nextPurposes,term,notes:form.elements.notes.value,signedOn:null,expiresOn:null,signedBy:patientFields().name,documentId,status:'pending',revokedOn:null,revokedReason:null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'termo-imagem-gerado',note:'Termo de uso de imagem gerado como documento: acompanhamento clínico obrigatório e divulgação como pergunta de Sim ou Não; aguardando assinatura.'}]};
    await ctx.saved('patient-chart-save',{personId:person().id,id:existing?.id,version:existing?.version||0,kind:'image-authorization',data,requestId:uuid()},'Termo de uso de imagem gerado. Agora colha a assinatura da paciente.');
    ctx.editor.close();setView('authorizations');};
  }
  function authRevokeModal(){
   const auth=latestAuthorization();
   if(!auth)return;
-  if(ctx.modal('Revogar autorização de uso de imagem',`<form id="doc-auth-revoke-form"><p>Esta ação revoga as autorizações ativas para usos futuros e impede novas publicações. O material já publicado de boa-fé antes da revogação não é apagado automaticamente por este registro. O atendimento continua normalmente.</p>${field('Motivo da revogação',textarea('reason','',3))}<div class="rel-form-actions"><button class="btn primary">Confirmar revogação</button></div></form>`)===false)return;
+  if(ctx.modal('Revogar autorização de uso de imagem',`<form id="doc-auth-revoke-form"><p>Esta ação revoga as autorizações de divulgação para usos futuros e impede novas publicações. O material já publicado de boa-fé antes da revogação não é apagado automaticamente por este registro, e os registros de acompanhamento clínico já feitos permanecem no prontuário. O atendimento continua normalmente.</p>${field('Motivo da revogação',textarea('reason','',3))}<div class="rel-form-actions"><button class="btn primary">Confirmar revogação</button></div></form>`)===false)return;
   const form=$('doc-auth-revoke-form');
   form.onsubmit=event=>{event.preventDefault();
    const data={...auth.data,status:'revoked',revokedOn:today(),revokedReason:form.elements.reason.value,audit:[...(auth.data.audit||[]),{on:today(),by:'Equipe',action:'revogacao-imagem',note:'Autorização de uso de imagem revogada.'}]};

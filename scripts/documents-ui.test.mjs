@@ -75,7 +75,8 @@ test('as cinco áreas abrem em telas próprias a partir da subnavegação',async
  host.querySelector('[data-doc-view="authorizations"]').click();render();
  assert.match(host.textContent,/Termo de uso de imagem/);
  assert.match(host.textContent,/sem documento assinado/);
- assert.match(host.textContent,/Recusada/);
+ assert.match(host.textContent,/Não — não autorizada/);
+ assert.match(host.textContent,/Obrigatório — autorizado/);
  host.querySelector('[data-doc-view="signatures"]').click();render();
  assert.match(host.textContent,/EstetikSign/);
  assert.match(host.textContent,/Sessão de assinatura — Rejuvenescimento Global/);

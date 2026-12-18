@@ -46,10 +46,10 @@ test('sessão remota guarda a finalidade e o termo reassinala destinos',()=>{
  assert.equal(session.purpose,'anamnesis');
  const template=defaultDocumentTemplates().find(row=>row.id==='tpl-image-authorization');
  const doc=buildImageAuthorizationDocument({patient,clinic:{name:'Clínica Fictícia'},template,purposes:{social:'granted'},term:'2',today});
- assert.match(doc.body,/\(X\) Instagram da clínica/);
+ assert.match(doc.body,/Instagram da clínica.*\(X\) Sim \( \) Não/);
  const remarked=markImageTermBody(doc.body,{social:'pending',website:'granted'},'2');
- assert.match(remarked,/\( \) Instagram da clínica/);
- assert.match(remarked,/\(X\) Site da clínica/);
+ assert.match(remarked,/Instagram da clínica.*\( \) Sim \( \) Não/);
+ assert.match(remarked,/Site da clínica.*\(X\) Sim \( \) Não/);
  assert.equal((remarked.match(/Prazo assinalado/g)||[]).length,0);
 });
 
@@ -72,11 +72,13 @@ test('página pública: abrir o link mostra os documentos, código errado não a
   publicDocumentRoute(db,'public-documents-sign',request({token,code:'000000',name:patient.name,document:patient.cpf,signatureData,acceptedIds:[docId(1),docId(2)]})),
   /Código incorreto/);
  assert.equal(entries[1].data.status,'awaiting-signature');
- const result=await publicDocumentRoute(db,'public-documents-sign',request({token,code:'123456',name:patient.name,document:patient.cpf,signatureData,acceptedIds:[docId(1),docId(2)],imagePurposes:{social:'granted',website:'pending'}}));
+ const result=await publicDocumentRoute(db,'public-documents-sign',request({token,code:'123456',name:patient.name,document:patient.cpf,signatureData,acceptedIds:[docId(1),docId(2)],imagePurposes:{clinical:'refused',social:'granted',website:'refused','before-after':'refused',advertising:'refused',classes:'refused',scientific:'refused'}}));
  assert.equal(result.signed.length,2);
  assert.equal(entries[1].data.status,'partially-signed');
  assert.equal(entries[1].data.signatures[0].modality,'estetiksign-remote');
- assert.match(entries[2].data.body,/\(X\) Instagram da clínica/);
+ assert.match(entries[2].data.body,/Instagram da clínica.*\(X\) Sim/);
+ assert.match(entries[2].data.body,/Registro e acompanhamento clínico \(prontuário\) — obrigatório/);
+ assert.equal(entries[3].data.purposes.clinical,'granted');
  assert.equal(entries[3].data.status,'active');
  assert.equal(entries[3].data.purposes.social,'granted');
  assert.equal(entries[0].data.status,'completed');

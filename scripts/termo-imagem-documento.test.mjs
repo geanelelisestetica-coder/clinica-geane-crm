@@ -17,13 +17,14 @@ test('o termo nasce como documento com destinos e prazo assinalados no texto',()
  const doc=buildImageAuthorizationDocument({patient,clinic,template,purposes,term:'2',today});
  assert.equal(doc.category,'image-authorization');
  assert.equal(doc.status,'awaiting-signature');
- assert.match(doc.body,/\(X\) Registro e acompanhamento clínico/);
- assert.match(doc.body,/\(X\) Instagram da clínica/);
- assert.match(doc.body,/\( \) Site da clínica/);
- assert.match(doc.body,/\(X\) Antes e depois/);
- assert.match(doc.body,/\( \) Materiais de divulgação/);
+ assert.match(doc.body,/Registro e acompanhamento clínico \(prontuário\) — obrigatório/);
+ assert.doesNotMatch(doc.body,/\([ X]\) Registro e acompanhamento clínico/);
+ assert.match(doc.body,/Você autoriza o uso da sua imagem no Instagram da clínica \(@geanelelis\).*\? \(X\) Sim \( \) Não/);
+ assert.match(doc.body,/Você autoriza o uso da sua imagem no Site da clínica.*\? \( \) Sim \(X\) Não/);
+ assert.match(doc.body,/Você autoriza o uso de Antes e depois.*\? \(X\) Sim \( \) Não/);
+ assert.match(doc.body,/Você autoriza o uso da sua imagem em Materiais de divulgação.*\? \( \) Sim \( \) Não/);
  assert.match(doc.body,/\(X\) 2 \(dois\) anos/);
- assert.match(doc.body,/Destino não assinalado não está autorizado/);
+ assert.match(doc.body,/Destino respondido Não não está autorizado/);
  assert.match(doc.body,/revogação vale para usos futuros/);
  const valid=validatePatientDocument(doc);
  assert.equal(valid.imageAuthorization.term,'2');
@@ -68,7 +69,7 @@ test('assinar o termo preserva destinos assinalados nas evidências',()=>{
  assert.equal(first.data.imageAuthorization.purposes.social,'granted');
  const second=applyDocumentSignature(first.data,{...base,name:'Dra. Geane Lelis',document:'CRBM',role:'professional',signatureData:'data:image/png;base64,'+'B'.repeat(200)},{today});
  assert.equal(second.data.status,'signed');
- assert.match(second.data.body,/\(X\) Instagram da clínica/);
+ assert.match(second.data.body,/Instagram da clínica.*\(X\) Sim/);
 });
 
 test('na ficha, a aba gera o termo como documento e mostra o status',async t=>{
@@ -113,7 +114,9 @@ test('na ficha, a aba gera o termo como documento e mostra o status',async t=>{
  assert.match(host.textContent,/Sem termo de uso de imagem/);
  ui.handleClick(host.querySelector('[data-doc-auth-edit]'));
  const form=d.querySelector('#doc-auth-form');assert(form);
- form.elements['purpose-clinical'].value='granted';
+ assert.equal(form.elements['purpose-clinical'].value,'granted');
+ assert.match(form.textContent,/Obrigatório/);
+ assert.match(form.textContent,/Você autoriza o uso da sua imagem no Instagram/);
  form.elements['purpose-social'].value='granted';
  form.elements['purpose-website'].value='refused';
  form.elements.term.value='2';
@@ -123,7 +126,8 @@ test('na ficha, a aba gera o termo como documento e mostra o status',async t=>{
  assert.equal(writes.length,2);
  assert.equal(writes[0].body.kind,'patient-document');
  assert.equal(writes[0].body.data.category,'image-authorization');
- assert.match(writes[0].body.data.body,/\(X\) Instagram da clínica/);
+ assert.match(writes[0].body.data.body,/Instagram da clínica.*\(X\) Sim/);
+ assert.equal(writes[1].body.data.purposes.clinical,'granted');
  assert.equal(writes[1].body.kind,'image-authorization');
  assert.equal(writes[1].body.data.documentId,writes[0].body.id);
  render();
@@ -176,4 +180,17 @@ test('criar termos lista todos os termos mesmo sem procedimento contratado, incl
  await new Promise(resolve=>setTimeout(resolve,0));
  await new Promise(resolve=>setTimeout(resolve,0));
  assert.ok(writes.some(write=>write.body.kind==='patient-document'&&write.body.data.category==='consent'));
+});
+
+test('clínico é obrigatório mesmo se vier recusado; rede social é pergunta Sim/Não, inclusive em modelo antigo editado',()=>{
+ const refusedAll=buildImageAuthorizationDocument({patient,clinic,template,purposes:{clinical:'refused',social:'refused',website:'refused','before-after':'refused',advertising:'refused',classes:'refused',scientific:'refused'},term:'until-revoked',today});
+ assert.equal(refusedAll.imageAuthorization.purposes.clinical,'granted');
+ assert.match(refusedAll.body,/Registro e acompanhamento clínico \(prontuário\) — obrigatório/);
+ assert.match(refusedAll.body,/Instagram da clínica.*\( \) Sim \(X\) Não/);
+ const oldTemplate={...template,body:'Termo de uso de imagem\n\nAutorizo somente nas finalidades e destinos assinalados abaixo. Destino não assinalado não está autorizado.\n\nFinalidades e destinos autorizados\nAssinale somente o que autorizar:\n( ) Registro e acompanhamento clínico (prontuário) — fotos sem divulgação.\n( ) Instagram da clínica (@geanelelis) — publicação.\n( ) Site da clínica — publicação.\n( ) Antes e depois nos destinos autorizados acima — comparação.\n( ) Materiais de divulgação da clínica — materiais.\n( ) Aulas e cursos — uso em aulas.\n( ) Publicações e apresentações científicas — uso científico.'};
+ const fromOld=buildImageAuthorizationDocument({patient,clinic,template:oldTemplate,purposes:{clinical:'pending',social:'granted'},term:'until-revoked',today});
+ assert.match(fromOld.body,/acompanhamento clínico obrigatório/);
+ assert.doesNotMatch(fromOld.body,/\([ X]\) Registro e acompanhamento/);
+ assert.match(fromOld.body,/Você autoriza o uso da sua imagem no Instagram.*\(X\) Sim \( \) Não/);
+ assert.match(fromOld.body,/Você autoriza o uso da sua imagem no Site da clínica.*\( \) Sim \( \) Não/);
 });
