@@ -67,10 +67,27 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
     terms:{endOn:control.endOn||null},plannedPaymentMethod:control.plannedPaymentMethod||'',
    },
    planning:plan?{title:plan.data.title,objectives:plan.data.objectives||[],items:(plan.data.items||[]).map(item=>({id:item.id||item.planItemId||item.name,name:item.name,quantity:item.quantity,unit:item.unit||'un.',unitPrice:item.unitPrice||0,procedureKey:item.procedureKey}))}:null,
-   ledger:ledger?{data:{installments:ledger.data.installments,installmentAmount:ledger.data.installmentAmount,downPayment:ledger.data.downPayment,paymentMethod:ledger.data.paymentMethod||ledger.data.description||'',dueDates:[]}}:null,
+   ledger:ledger?{data:{installments:ledger.data.installments,installmentAmount:ledger.data.installmentAmount,downPayment:ledger.data.downPayment,paymentMethod:ledger.data.paymentMethod||ledger.data.plannedPaymentMethod||ledger.data.description||'',dueDates:ledger.data.firstDueOn?[ledger.data.firstDueOn]:[]}}:null,
    template:template||null,today:today(),
   };
  }
+
+ // Contrato único do dia: junta as contratações da mesma data, soma o
+ // total e resume a forma de pagamento de cada uma nos campos automáticos.
+ function contractGroupContext(group,template){
+  const summaries=group.controls.map(control=>{
+   const ledger=(ctx.financeInstallments?.()||[]).find(item=>item.id===control.ledgerId);
+   const method=control.plannedPaymentMethod||ledger?.data?.paymentMethod||ledger?.data?.plannedPaymentMethod||(control.paymentMethods||[]).join(' + ')||'';
+   const installments=Number(ledger?.data?.installments||0),amount=Number(ledger?.data?.installmentAmount||0),down=Number(ledger?.data?.downPayment||0);
+   return {control,ledger,method,installments,amount,down,text:[control.title,method,installments>1?installments+'x de '+money(amount):'',down>0?'entrada de '+money(down):'',ledger?.data?.firstDueOn?'primeiro vencimento em '+fmt(ledger.data.firstDueOn):''].filter(Boolean).join(' · ')};
+  });
+  const first=contractContext(group.controls[0],template);
+  const single=summaries.length===1?summaries[0]:null;
+  return {...first,contract:{id:group.controls[0].targetId,contractIds:group.controls.map(control=>control.targetId),title:group.items.map(item=>item.name).join(' + ')||group.controls.map(control=>control.title).join(' + '),contractedOn:group.contractedOn||today(),amount:group.total,total:group.total,items:group.items.map(item=>({id:item.id,name:item.name,quantity:item.quantity,unit:item.unit||'un.',unitPrice:item.unitPrice||0})),terms:{endOn:group.controls.map(control=>control.endOn).filter(Boolean).sort().at(-1)||null},plannedPaymentMethod:single?.method||'',paymentSummary:summaries.map(row=>row.text).join('; '),installmentsSummary:single?(single.installments||null):summaries.map(row=>row.installments>1?row.control.title+': '+row.installments+' parcelas':'').filter(Boolean).join('; ')||null,installmentAmount:single?.amount||null,downPayment:summaries.reduce((sum,row)=>sum+row.down,0)||null,dueDates:summaries.map(row=>row.ledger?.data?.firstDueOn).filter(Boolean)},ledger:single?.ledger?first.ledger:null};
+ }
+ const contractGroups=()=>D.groupContractControlsByDay([...new Map((ctx.contractControls?.()||[]).map(row=>[row.targetId,row])).values()]);
+ const contractDocExists=group=>documents().some(row=>row.data.category==='contract'&&!['cancelled','superseded','archived'].includes(row.data.status)&&([row.data.contractId,...(row.data.contractIds||[])].some(id=>group.controls.some(control=>control.targetId===id))));
+ const previewFieldsHtml=doc=>doc.fields&&Object.keys(doc.fields).length?'<h4>Prévia dos campos personalizados</h4><dl>'+Object.entries(doc.fields).filter(([,value])=>String(value||'').trim()).map(([key,value])=>`<div><dt>${esc(D.DOCUMENT_FIELD_LABELS[key]||key)}</dt><dd>${esc(String(value))}</dd></div>`).join('')+'</dl>':'';
  function contractedProcedureKeys(){
   const keys=new Set();
   for(const control of ctx.contractControls?.()||[])for(const item of control.items||[])if(item.procedureKey)keys.add(item.procedureKey);
@@ -186,7 +203,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    if(d.status==='draft'||d.status==='awaiting-review')actions.push(`<button type="button" class="rel-link" data-doc-edit="${esc(row.id)}">Editar rascunho</button>`);
    if(d.status==='awaiting-review')actions.push(`<button type="button" class="rel-link" data-doc-review="${esc(row.id)}">Revisar</button>`);
    if(D.DOCUMENT_SIGNABLE_STATUSES.includes(d.status)||d.status==='sent')actions.push(`<button type="button" class="rel-link" data-doc-sign="${esc(row.id)}">Assinar presencial</button>`);
-   if(d.status==='awaiting-signature'||d.status==='partially-signed')actions.push(`<button type="button" class="rel-link" data-doc-remote="${esc(row.id)}">Enviar link remoto</button>`);
+   if(d.status==='awaiting-signature'||d.status==='partially-signed')actions.push(`<button type="button" class="rel-link" data-doc-remote="${esc(row.id)}">Enviar no WhatsApp da paciente</button>`);
    if(d.status!=='draft')actions.push(`<button type="button" class="rel-link" data-doc-physical="${esc(row.id)}">Anexar versão assinada</button>`);
   }
   if(signed)actions.push(`<button type="button" class="rel-link" data-doc-evidence="${esc(row.id)}">Relatório de evidências</button>`);
@@ -217,11 +234,10 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   let created=0;const failures=[];
   let controls=[...new Map((ctx.contractControls?.()||[]).map(row=>[row.targetId,row])).values()];
   if(!controls.length)controls=ctx.entries('contract').filter(row=>row.data.status!=='cancelled').map(row=>({targetType:'contract',targetId:row.id,title:row.data.title,total:row.data.amount,purchaseOn:row.data.contractedOn,items:[{id:'primary',name:row.data.title,quantity:row.data.chartData?.quantity||1,procedureKey:row.data.procedureKey}],plannedPaymentMethod:row.data.terms?.paymentMethod||''}));
-  for(const control of controls){
-   const exists=documents().some(row=>row.data.category==='contract'&&row.data.contractId===control.targetId&&!['cancelled','superseded','archived'].includes(row.data.status));
+  for(const group of D.groupContractControlsByDay(controls)){
    const template=templateOptions('contract')[0];
-   if(exists||!template)continue;
-   try{const doc={...D.buildContractDocument({...contractContext(control,template),template}),status:'awaiting-signature'};
+   if(contractDocExists(group)||!template)continue;
+   try{const doc=D.buildContractDocument({...contractGroupContext(group,template),template});
    await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:doc,requestId:uuid()});
    created++;}catch(error){failures.push('contrato: '+error.message);}
   }
@@ -243,12 +259,15 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    created++;
   }
   if(failures.length&&!created)throw Error('Não consegui gerar: '+failures.join(' · '));
-  if(!quiet)ctx.toast(failures.length?created+' documento(s) gerado(s). Falhou: '+failures.join(' · '):created?created+' documento(s) gerado(s). Confira abaixo antes de enviar para assinar.':controls.length?'Nada novo para gerar: contrato, termos e autorização já estão na ficha.':'Sem contratação lançada nesta ficha ainda: lance a contratação para gerar contrato e TCLE. O termo de imagem é gerado mesmo sem contratação.');
+  if(!quiet)ctx.toast(failures.length?created+' documento(s) gerado(s). Falhou: '+failures.join(' · '):created?created+' documento(s) gerado(s). Aprove a prévia do contrato antes de enviar para assinar.':controls.length?'Nada novo para gerar: contrato, termos e autorização já estão na ficha.':'Sem contratação lançada nesta ficha ainda: lance a contratação para gerar contrato e TCLE. O termo de imagem é gerado mesmo sem contratação.');
   return created;
  }
  async function sendWhatsAppSession(docs,purpose){
   if(whatsappSending)return ctx.toast('Gerando o link, aguarde um instante.');
-  if(!docs.length)return ctx.toast('Nenhum documento aguardando assinatura para enviar.');
+  const pendingPreview=docs.filter(row=>row.data.category==='contract'&&['draft','awaiting-review'].includes(row.data.status));
+  if(pendingPreview.length){ctx.toast('Aprove a prévia do contrato antes de enviar para a paciente.');conferModal();return;}
+  docs=docs.filter(row=>purpose==='anamnesis'||['awaiting-signature','partially-signed'].includes(row.data.status));
+  if(!docs.length)return ctx.toast('Nenhum documento liberado aguardando assinatura para enviar.');
   whatsappSending=true;
   try{return await sendWhatsAppSessionNow(docs,purpose);}finally{whatsappSending=false;}
  }
@@ -267,11 +286,11 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   // Não usar window.open depois das gravações assíncronas: o navegador
   // pode bloquear como pop-up e a Geane fica sem saber que o link foi
   // gerado. A janela abaixo deixa o próximo clique visível e direto.
-  const whatsappHref=phone?'https://wa.me/'+phone+'?text='+encodeURIComponent(message):'';
+  const whatsappHref=D.whatsappHref(patientFields().phone,message);
   const intro=phone
-   ?'<p><strong>Link pronto.</strong> Toque em <strong>Abrir WhatsApp</strong> para enviar a mensagem já preenchida para a paciente.</p>'
+   ?'<p><strong>Link pronto.</strong> Toque em <strong>Abrir WhatsApp da paciente</strong> — abre direto na conversa dela, com a mensagem preenchida.</p>'
    :'<p>Esta paciente está sem telefone válido na ficha. Copie a mensagem e envie pelo WhatsApp:</p>';
-  if(ctx.modal(purpose==='anamnesis'?'Enviar anamnese no WhatsApp':'Enviar documentos no WhatsApp',`${intro}${field('Mensagem',textarea('waMessage',message,6))}<div class="rel-form-actions">${whatsappHref?`<a class="btn doc-wa-btn" data-doc-cycle-open-wa href="${esc(whatsappHref)}" target="_blank" rel="noopener">Abrir WhatsApp</a>`:''}<button type="button" class="btn secondary" data-doc-cycle-copy>Copiar mensagem</button></div>`)!==false){
+  if(ctx.modal(purpose==='anamnesis'?'Enviar anamnese no WhatsApp':'Enviar documentos no WhatsApp',`${intro}${field('Mensagem',textarea('waMessage',message,6))}<div class="rel-form-actions">${whatsappHref?`<a class="btn doc-wa-btn" data-doc-cycle-open-wa href="${esc(whatsappHref)}" target="_blank" rel="noopener">Abrir WhatsApp da paciente</a>`:''}<button type="button" class="btn secondary" data-doc-cycle-copy>Copiar mensagem</button></div>`)!==false){
    const copyButton=document.querySelector('[data-doc-cycle-copy]');
    if(copyButton)copyButton.onclick=async()=>{try{await navigator.clipboard.writeText(message);ctx.toast('Mensagem copiada.');}catch{const area=document.querySelector('[name="waMessage"]');area?.focus();area?.select();ctx.toast('Selecione e copie a mensagem.');}};
   }
@@ -298,7 +317,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function conferModal(){
   const docs=cycleDocuments();
   if(!docs.length)return ctx.toast('Nenhum documento gerado ainda. Use "Gerar documentos da contratação".');
-  if(ctx.modal('Conferir documentos',`<p class="rel-muted">Confira se está tudo certo antes de enviar para a paciente assinar. Documento assinado não muda — correção gera nova versão ou termo aditivo.</p>${docs.map(row=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.data.title)}</h4><p>${esc(D.documentCategoryLabel(row.data.category))}${row.data.contractId?' · da contratação':''}</p></div><div class="chart-record-actions">${docStatusChip(row)}</div></header>${missingFieldsNote(row)}${divergencesNote(row)}<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-view-doc="${esc(row.id)}">Abrir e conferir</button>${['draft','awaiting-review'].includes(row.data.status)?`<button type="button" class="rel-link" data-doc-edit="${esc(row.id)}">Editar rascunho</button>`:''}${row.data.status==='awaiting-review'?`<button type="button" class="rel-link" data-doc-review="${esc(row.id)}">Revisar e liberar</button>`:''}${row.data.category==='image-authorization'&&row.data.status!=='signed'?'<button type="button" class="rel-link" data-doc-auth-edit>Destinos do termo</button>':''}</div></article>`).join('')}`)===false)return;
+  if(ctx.modal('Conferir documentos',`<p class="rel-muted">Confira se está tudo certo antes de enviar para a paciente assinar. Documento assinado não muda — correção gera nova versão ou termo aditivo.</p>${docs.map(row=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.data.title)}</h4><p>${esc(D.documentCategoryLabel(row.data.category))}${row.data.contractId?' · da contratação':''}</p></div><div class="chart-record-actions">${docStatusChip(row)}</div></header>${row.data.category==='contract'?previewFieldsHtml(row.data):''}${missingFieldsNote(row)}${divergencesNote(row)}<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-view-doc="${esc(row.id)}">Abrir e conferir</button>${['draft','awaiting-review'].includes(row.data.status)?`<button type="button" class="rel-link" data-doc-edit="${esc(row.id)}">Editar rascunho</button>`:''}${row.data.status==='awaiting-review'?`<button type="button" class="rel-link" data-doc-review="${esc(row.id)}">Aprovar prévia</button>`:''}${row.data.category==='image-authorization'&&row.data.status!=='signed'?'<button type="button" class="rel-link" data-doc-auth-edit>Destinos do termo</button>':''}</div></article>`).join('')}`)===false)return;
  }
  function cycleStep(number,title,stateHtml,actionsHtml,bodyHtml){
   return `<article class="doc-cycle-step"><header><span class="doc-cycle-num" aria-hidden="true">${number}</span><div><h4>${title}</h4>${stateHtml}</div></header>${bodyHtml||''}<div class="chart-row-actions doc-cycle-actions">${actionsHtml}</div></article>`;
@@ -402,7 +421,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(doc)actions.push(`<button type="button" class="btn secondary" data-doc-view-doc="${esc(doc.id)}">Ver termo</button>`);
   if(doc&&st.state==='pending-signature'){
    actions.push(`<button type="button" class="btn primary" data-doc-sign="${esc(doc.id)}">Assinar presencial</button>`);
-   actions.push(`<button type="button" class="btn secondary" data-doc-remote="${esc(doc.id)}">Enviar link remoto</button>`);
+   actions.push(`<button type="button" class="btn secondary" data-doc-remote="${esc(doc.id)}">Enviar no WhatsApp da paciente</button>`);
    actions.push(`<button type="button" class="rel-link" data-doc-print="${esc(doc.id)}">Imprimir</button>`);
   }
   if(doc&&doc.data.status==='signed')actions.push(`<button type="button" class="rel-link" data-doc-print="${esc(doc.id)}">Imprimir termo assinado</button>`);
@@ -422,7 +441,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   return docNav('signatures')+docBack()
   +section('EstetikSign — assinatura eletrônica',`<div class="chart-row-actions">${button('Nova sessão de assinatura','data-doc-session-new',true)}${button('Verificar autenticidade','data-doc-verify',true)}</div>`,
    `<p class="rel-muted">Assinatura eletrônica própria do EstetikHub, sem depender de plataforma externa. Presencial no dispositivo da clínica — sem exigir telefone ou e-mail pessoal da paciente — ou remota por link seguro com código de uso único. Abrir o link não é assinar. O EstetikSign não é certificado ICP-Brasil e não é apresentado como assinatura qualificada.</p>`)
-  +section('Documentos aguardando assinatura',pendingDocs.length?pendingDocs.map(row=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.data.title)}</h4><p>${esc(D.documentCategoryLabel(row.data.category))}</p></div><div class="chart-record-actions">${docStatusChip(row)}</div></header><div class="chart-row-actions"><button type="button" class="btn primary" data-doc-sign="${esc(row.id)}">Assinar presencial</button><button type="button" class="btn secondary" data-doc-remote="${esc(row.id)}">Enviar link remoto</button><button type="button" class="rel-link" data-doc-view-doc="${esc(row.id)}">Ver documento</button></div></article>`).join(''):empty('Nenhum documento aguardando assinatura.'))
+  +section('Documentos aguardando assinatura',pendingDocs.length?pendingDocs.map(row=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.data.title)}</h4><p>${esc(D.documentCategoryLabel(row.data.category))}</p></div><div class="chart-record-actions">${docStatusChip(row)}</div></header><div class="chart-row-actions"><button type="button" class="btn primary" data-doc-sign="${esc(row.id)}">Assinar presencial</button><button type="button" class="btn secondary" data-doc-remote="${esc(row.id)}">Enviar no WhatsApp da paciente</button><button type="button" class="rel-link" data-doc-view-doc="${esc(row.id)}">Ver documento</button></div></article>`).join(''):empty('Nenhum documento aguardando assinatura.'))
   +section('Sessões de assinatura',openSessions.length?openSessions.map(row=>{const d=row.data;return `<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(d.title)}</h4><p>${d.mode==='presential'?'Presencial':'Remota'} · ${esc(d.signatory?.name||'')} · ${d.documentIds.length} documento(s)</p></div>${status(d.status==='open'?'in_progress':'completed',d.status==='open'?'Aberta':'Concluída')}</header>${d.remoteLink?.status==='active'?`<p>Link remoto ativo até ${fmt(d.remoteLink.expiresOn)} · código enviado ao contato validado.</p>`:''}<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-session-open="${esc(row.id)}">Abrir sessão</button></div></article>`;}).join(''):empty('Nenhuma sessão aberta. Uma sessão reúne vários documentos — anamnese, contrato, termos e autorização — numa só assinatura, cada um com aceite e evidências próprios.'))
   +section('Documentos assinados',signedDocs.length?signedDocs.map(row=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.data.title)}</h4><p>Assinado em ${row.data.signatures?.at(-1)?.signedOn?fmt(row.data.signatures.at(-1).signedOn):'data a conferir'} · ${esc(row.data.signatures?.at(-1)?.modality?D.signatureModalityLabel(row.data.signatures.at(-1).modality):'')}</p></div><div class="chart-record-actions">${docStatusChip(row)}</div></header><p>Código de verificação: <strong>${esc(row.data.verificationCode||'—')}</strong></p><div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-evidence="${esc(row.id)}">Relatório de evidências</button><button type="button" class="rel-link" data-doc-print="${esc(row.id)}">Imprimir</button></div></article>`).join(''):empty('Nenhum documento assinado ainda.'));
  }
@@ -454,32 +473,33 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function reviewDocumentModal(row){
   const d=row.data;
   const missing=(d.missingFields||[]).map(key=>D.DOCUMENT_FIELD_LABELS[key]||key);
-  if(ctx.modal('Revisar antes da assinatura',`<form id="doc-review-form"><p><strong>${esc(d.title)}</strong></p><div class="doc-body">${esc(d.body||'')}</div>${d.partial?.isPartial?`<h4>Contratação parcial</h4><p>${esc(d.partial.clause||'')}</p>${field('Motivo informado pela paciente (opcional)',input('partialMotive',d.partial?.motive||'','text','maxlength="1000" placeholder="Ex.: prefere começar por um procedimento"'))}<p class="rel-muted">Não presuma motivos não informados. A etapa não contratada não é uma recusa definitiva.</p>`:''}${missing.length?`<p class="chart-record-review" role="status">Campos a conferir: ${missing.map(esc).join(', ')}.</p>`:`<p class="rel-muted">Todos os campos dinâmicos foram preenchidos.</p>`}${divergencesNote(row)}${field('Condições especiais e observações',textarea('notes',d.notes||'',3))}<div class="rel-form-actions"><button class="btn primary">Confirmar revisão e liberar para assinatura</button></div></form>`)===false)return;
+  if(ctx.modal('Aprovar prévia antes de enviar',`<form id="doc-review-form"><p><strong>${esc(d.title)}</strong></p><p class="rel-muted">Confira os campos personalizados preenchidos automaticamente pelo plano e pela forma de pagamento. Só depois de aprovar ele pode ir para a paciente.</p>${previewFieldsHtml(d)}<div class="doc-body">${esc(d.body||'')}</div>${d.partial?.isPartial?`<h4>Contratação parcial</h4><p>${esc(d.partial.clause||'')}</p>${field('Motivo informado pela paciente (opcional)',input('partialMotive',d.partial?.motive||'','text','maxlength="1000" placeholder="Ex.: prefere começar por um procedimento"'))}<p class="rel-muted">Não presuma motivos não informados. A etapa não contratada não é uma recusa definitiva.</p>`:''}${missing.length?`<p class="chart-record-review" role="status">Campos a conferir: ${missing.map(esc).join(', ')}.</p>`:`<p class="rel-muted">Todos os campos dinâmicos foram preenchidos.</p>`}${divergencesNote(row)}${field('Condições especiais e observações',textarea('notes',d.notes||'',3))}<div class="rel-form-actions"><button class="btn primary">Aprovar prévia e liberar para enviar</button></div></form>`)===false)return;
   const form=$('doc-review-form');
   form.onsubmit=event=>{event.preventDefault();
-   const data={...d,status:'awaiting-signature',notes:form.elements.notes.value,audit:[...(d.audit||[]),{on:today(),by:'Equipe',action:'revisao',note:'Revisão conferida; documento liberado para assinatura.'}]};
+   const data={...d,status:'awaiting-signature',previewApprovedOn:today(),previewApprovedBy:CLINIC_DEFAULTS.professionalName,reviewedOn:today(),reviewedBy:CLINIC_DEFAULTS.professionalName,notes:form.elements.notes.value,audit:[...(d.audit||[]),{on:today(),by:'Equipe',action:'previa-aprovada',note:'Prévia dos campos personalizados aprovada; documento liberado para enviar à paciente.'}]};
    if(d.partial?.isPartial)data.partial={...d.partial,motive:form.elements.partialMotive.value.trim()||null};
-   ctx.submit(form,'patient-chart-save',ctx.request(row,'patient-document',data),'Revisão confirmada. O documento está pronto para assinatura.');};
+   ctx.submit(form,'patient-chart-save',ctx.request(row,'patient-document',data),'Prévia aprovada. Agora pode enviar para a paciente assinar.');};
  }
  function contractModal(){
-  const controls=(ctx.contractControls?.()||[]);
-  if(!controls.length)return ctx.toast('Nenhuma contratação confirmada para gerar o contrato. Confirme a contratação no Planejamento primeiro.');
-  if(ctx.modal('Gerar contrato da contratação',`<form id="doc-contract-form">${field('Contratação *',`<select name="contractId" required>${controls.map(control=>`<option value="${esc(control.targetId)}">${esc(control.title)} · ${money(control.total)}</option>`).join('')}</select>`)}${field('Modelo de contrato *',`<select name="templateId" required>${templateOptions('contract').map(template=>`<option value="${esc(template.id)}">${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')||'<option value="">Nenhum modelo de contrato — crie um em Modelos</option>'}</select>`)}<div id="doc-contract-preview"></div><div class="rel-form-actions"><button class="btn primary">Gerar contrato para revisão</button></div></form>`)===false)return;
+  const groups=contractGroups();
+  if(!groups.length)return ctx.toast('Nenhuma contratação confirmada para gerar o contrato. Confirme a contratação no Planejamento primeiro.');
+  if(ctx.modal('Gerar contrato da contratação',`<form id="doc-contract-form">${field('Contratações do dia (contrato único) *',`<select name="contractDay" required>${groups.map((group,index)=>`<option value="${index}">${group.contractedOn?fmt(group.contractedOn):'Sem data'} · ${esc(group.items.map(item=>item.name).join(' + '))} · ${money(group.total)}</option>`).join('')}</select>`)}${field('Modelo de contrato *',`<select name="templateId" required>${templateOptions('contract').map(template=>`<option value="${esc(template.id)}">${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')||'<option value="">Nenhum modelo de contrato — crie um em Modelos</option>'}</select>`)}<div id="doc-contract-preview"></div><div class="rel-form-actions"><button class="btn primary">Gerar contrato para aprovar a prévia</button></div></form>`)===false)return;
   const form=$('doc-contract-form');
   const preview=()=>{
-   const control=controls.find(row=>row.targetId===form.elements.contractId.value);
+   const group=groups[Number(form.elements.contractDay.value)];
    const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
-   if(!control||!template){$('doc-contract-preview').innerHTML='<p class="rel-muted">Escolha a contratação e o modelo para ver a prévia.</p>';return;}
-   const doc={...D.buildContractDocument({...contractContext(control,template),template}),status:'awaiting-signature'};
-   $('doc-contract-preview').innerHTML=`<div class="doc-body">${esc(doc.body)}</div>${doc.partial.isPartial?`<p class="chart-record-review" role="status">Contratação parcial: ${esc(doc.partial.notContracted.map(item=>item.name).join(', '))} não contratado(s). A cláusula de contratação parcial será sugerida na revisão.</p>`:''}${doc.missingFields.length?`<p class="chart-record-review" role="status">Campos a conferir: ${doc.missingFields.map(key=>esc(D.DOCUMENT_FIELD_LABELS[key]||key)).join(', ')}.</p>`:''}`;
+   if(!group||!template){$('doc-contract-preview').innerHTML='<p class="rel-muted">Escolha o dia e o modelo para ver a prévia.</p>';return;}
+   const doc=D.buildContractDocument({...contractGroupContext(group,template),template});
+   $('doc-contract-preview').innerHTML=`${previewFieldsHtml(doc)}<div class="doc-body">${esc(doc.body)}</div>${doc.partial.isPartial?`<p class="chart-record-review" role="status">Contratação parcial: ${esc(doc.partial.notContracted.map(item=>item.name).join(', '))} não contratado(s). A cláusula de contratação parcial será sugerida na revisão.</p>`:''}${doc.missingFields.length?`<p class="chart-record-review" role="status">Campos a conferir: ${doc.missingFields.map(key=>esc(D.DOCUMENT_FIELD_LABELS[key]||key)).join(', ')}.</p>`:''}`;
   };
   form.addEventListener('change',preview);preview();
   form.onsubmit=event=>{event.preventDefault();
-   const control=controls.find(row=>row.targetId===form.elements.contractId.value);
+   const group=groups[Number(form.elements.contractDay.value)];
    const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
-   if(!control||!template)return;
-   const doc={...D.buildContractDocument({...contractContext(control,template),template}),status:'awaiting-signature'};
-   ctx.submit(form,'patient-chart-save',ctx.request(null,'patient-document',doc),'Contrato gerado para revisão. Confira os dados antes de liberar para assinatura.');};
+   if(!group||!template)return;
+   if(contractDocExists(group))return ctx.toast('Já existe contrato para as contratações deste dia. Aprove a prévia dele em Conferir documentos.');
+   const doc=D.buildContractDocument({...contractGroupContext(group,template),template});
+   ctx.submit(form,'patient-chart-save',ctx.request(null,'patient-document',doc),'Contrato único do dia gerado. Aprove a prévia antes de enviar para a paciente.');};
  }
  async function consentModal(){
   // Geane, 14/12/2026: a tela de criar termos vinha vazia porque só
@@ -517,14 +537,14 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  }
  function prepareModal(){
   const controls=(ctx.contractControls?.()||[]);
-  const unsignedContracts=controls.filter(control=>!documents().some(row=>row.data.category==='contract'&&row.data.contractId===control.targetId&&row.data.status==='signed'));
+  const unsignedGroups=contractGroups().filter(group=>!contractDocExists(group));
   const suggested=D.suggestConsentTerms({contractedProcedureKeys:contractedProcedureKeys(),templates:templates||[],documents:documents(),today:today()});
   const anamnesis=latestAnamnesis();
   const cycle=cycleStatus();
   const auth=latestAuthorization();
   const next=nextAppointment();
   const items=[];
-  for(const control of unsignedContracts)items.push({key:'contract:'+control.targetId,label:`Contrato — ${control.title}`,hint:'Gerado da contratação confirmada, com cláusula de contratação parcial quando aplicável.'});
+  unsignedGroups.forEach((group,index)=>items.push({key:'contractday:'+index,label:`Contrato único — ${group.items.map(item=>item.name).join(' + ')}`,hint:'Todos os procedimentos contratados no mesmo dia num contrato só; você aprova a prévia antes de enviar.'}));
   for(const item of suggested)items.push({key:'consent:'+item.templateId+':'+item.procedureKey,label:`Termo de consentimento — ${item.templateName} (${item.procedureKey})`,hint:'Identificado conforme os procedimentos contratados.'});
   if(!anamnesis||['expired','expiring','unsigned'].includes(cycle.anamnesis.state))items.push({key:'anamnesis',label:'Anamnese do ciclo anual',hint:cycle.anamnesis.signedOn?`Assinada em ${fmt(cycle.anamnesis.signedOn)}, válida até ${fmt(cycle.anamnesis.expiresOn)} — atualizar e assinar.`:'Preencha e assine antes da próxima avaliação. Vale por 1 ano.'});
   const imageStatus=D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()});
@@ -537,11 +557,11 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    const selected=items.filter((item,index)=>form.elements['item-'+index]?.checked);
    for(const item of selected){
     const [kind,rest]=item.key.split(':');
-    if(kind==='contract'){
-     const control=controls.find(row=>row.targetId===rest);
+    if(kind==='contractday'){
+     const group=unsignedGroups[Number(rest)];
      const template=templateOptions('contract')[0];
-     if(!control||!template)continue;
-     const doc={...D.buildContractDocument({...contractContext(control,template),template}),status:'awaiting-signature'};
+     if(!group||!template)continue;
+     const doc=D.buildContractDocument({...contractGroupContext(group,template),template});
      await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:doc,requestId:uuid()});
     }else if(kind==='consent'){
      const [,templateId,procedureKey]=item.key.split(':');
@@ -790,10 +810,8 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  }
  function remoteModal(row){
   const d=row.data;
-  if(ctx.modal('Enviar link remoto de assinatura',`<form id="doc-remote-form"><p><strong>${esc(d.title)}</strong></p><p class="rel-muted">O link é individual, temporário e vale de 1 a 30 dias. O código de uso único vai para o contato validado. Abrir o link não é assinar: só o código, o aceite e a assinatura concluem.</p>${field('Canal *',`<select name="channel" required><option value="whatsapp">WhatsApp</option><option value="email">E-mail</option><option value="link">Somente link</option></select>`)}${field('Contato validado',input('contact',patientFields().phone,'text','maxlength="240" placeholder="Telefone ou e-mail"'))}${field('Validade do link *',`<select name="daysValid" required><option value="1">1 dia</option><option value="3">3 dias</option><option value="7" selected>7 dias</option><option value="15">15 dias</option><option value="30">30 dias</option></select>`)}<div class="rel-form-actions"><button class="btn primary">Gerar e enviar link</button></div></form>`)===false)return;
-  const form=$('doc-remote-form');
-  form.onsubmit=event=>{event.preventDefault();
-   ctx.submit(form,'patient-document-remote-link',{personId:person().id,documentId:row.id,documentVersion:row.version,channel:form.elements.channel.value,contact:form.elements.contact.value,daysValid:Number(form.elements.daysValid.value),requestId:uuid()},'Link remoto gerado. O código de uso único foi enviado ao contato validado.');};
+  if(d.category==='contract'&&['draft','awaiting-review'].includes(d.status)){ctx.toast('Aprove a prévia do contrato antes de enviar para a paciente.');reviewDocumentModal(row);return;}
+  sendWhatsAppSession([row],'documents').catch(error=>ctx.toast(error.message));
  }
  function remoteSignModal(row){
   const link=row.data.remoteLink;
@@ -843,7 +861,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const d=row.data;
   const docs=d.documentIds.map(id=>documents().find(item=>item.id===id)).filter(Boolean);
   const allSigned=docs.length&&docs.every(item=>item.data.status==='signed');
-  if(ctx.modal('Sessão de assinatura — '+d.title,`<div>${docs.map(item=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(item.data.title)}</h4><p>${esc(D.documentCategoryLabel(item.data.category))}</p></div><div class="chart-record-actions">${docStatusChip(item)}</div></header><div class="chart-row-actions">${item.data.status==='signed'?`<button type="button" class="rel-link" data-doc-evidence="${esc(item.id)}">Relatório de evidências</button>`:`<button type="button" class="btn primary" data-doc-sign="${esc(item.id)}">Assinar presencial</button><button type="button" class="btn secondary" data-doc-remote="${esc(item.id)}">Enviar link remoto</button>`}</div></article>`).join('')||'<p class="rel-muted">Nenhum documento nesta sessão.</p>'}${allSigned?'<p class="rel-notice">Todos os documentos desta sessão foram assinados.</p>':''}<div class="rel-form-actions"><button type="button" class="btn secondary" data-doc-session-close="${esc(row.id)}" ${allSigned?'':'disabled'}>Concluir sessão</button></div></div>`)===false)return;
+  if(ctx.modal('Sessão de assinatura — '+d.title,`<div>${docs.map(item=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(item.data.title)}</h4><p>${esc(D.documentCategoryLabel(item.data.category))}</p></div><div class="chart-record-actions">${docStatusChip(item)}</div></header><div class="chart-row-actions">${item.data.status==='signed'?`<button type="button" class="rel-link" data-doc-evidence="${esc(item.id)}">Relatório de evidências</button>`:`<button type="button" class="btn primary" data-doc-sign="${esc(item.id)}">Assinar presencial</button><button type="button" class="btn secondary" data-doc-remote="${esc(item.id)}">Enviar no WhatsApp da paciente</button>`}</div></article>`).join('')||'<p class="rel-muted">Nenhum documento nesta sessão.</p>'}${allSigned?'<p class="rel-notice">Todos os documentos desta sessão foram assinados.</p>':''}<div class="rel-form-actions"><button type="button" class="btn secondary" data-doc-session-close="${esc(row.id)}" ${allSigned?'':'disabled'}>Concluir sessão</button></div></div>`)===false)return;
   // O modal vive no editor, fora do listener de cliques da ficha:
   // liga os botões da sessão ao mesmo handleClick dos documentos.
   ctx.editor?.querySelectorAll('[data-doc-evidence],[data-doc-sign],[data-doc-remote],[data-doc-session-close]').forEach(button=>button.addEventListener('click',()=>handleClick(button)));

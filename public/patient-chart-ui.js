@@ -1724,7 +1724,7 @@ function financeStatementEditor(){
   ${data.refunds.length?`<h5>Devoluções no período</h5><ul class="fin-list">${data.refunds.map(refund=>`<li>${fmt(refund.on)} · <strong>${money(refund.amount)}</strong> · ${esc(refund.method||'')} · ${esc(refund.source)}</li>`).join('')}</ul>`:''}
   <p class="rel-muted">Extrato gerado pela Clínica Geane. Valores sujeitos a conferência. Dúvidas: fale com a clínica.</p></div>`;
   const text=`Extrato financeiro — ${person().name}\nPeríodo: ${fmt(form.elements.fromOn.value)} a ${fmt(form.elements.toOn.value)}\nTotal contratado: ${money(s.total)}\nTotal pago: ${money(s.paid)}\nSaldo devedor: ${money(s.balance)}\nPagamentos no período: ${money(paidTotal)}\nClínica Geane`;
-  wa.href='https://wa.me/?text='+encodeURIComponent(text);
+  const digits=String(person().phone||'').replace(/\D/g,'');const phone=[10,11].includes(digits.length)?'55'+digits:digits;wa.href=/^55\d{10,11}$/.test(phone)?'https://wa.me/'+phone+'?text='+encodeURIComponent(text):'#';wa.textContent=/^55\d{10,11}$/.test(phone)?'Enviar no WhatsApp da paciente':'Paciente sem telefone válido';
  };
  form.addEventListener('input',render);render();
  form.querySelector('[data-statement-print]').addEventListener('click',()=>{

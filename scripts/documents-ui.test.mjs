@@ -94,17 +94,10 @@ test('gerar o contrato a partir da contratação mostra a prévia parcial e os c
  assert.match(contractForm.textContent,/Contratação parcial/);
  assert.match(contractForm.textContent,/Preenchimento malar/);
  assert.match(contractForm.textContent,/Campos a conferir/);
+ assert.match(contractForm.textContent,/Prévia dos campos personalizados/);
  contractForm.dispatchEvent(new d.defaultView.Event('submit',{bubbles:true,cancelable:true}));await settle();
- assert.equal(writes.length,1);
- const {action,body}=writes[0];
- assert.equal(action,'patient-chart-save');assert.equal(body.kind,'patient-document');
- assert.equal(body.data.category,'contract');
- assert.equal(body.data.partial.isPartial,true);
- assert.equal(body.data.partial.notContracted.length,4);
- assert.ok(body.data.partial.notContracted.some(item=>item.name==='Preenchimento malar'));
- assert.ok(body.data.partial.notContracted.some(item=>item.name==='Protocolo Lumina Skin'));
- assert.ok(body.data.missingFields.includes('cpf'));
- assert.match(body.data.body,/R\$\s5\.196,50/);
+ // Já existe contrato desta contratação na ficha: não duplica.
+ assert.equal(writes.length,0);
 });
 
 test('preencher a anamnese salva respostas e alertas derivados',async t=>{
@@ -155,15 +148,10 @@ test('a assinatura presencial exige identidade, fotografia ou alternativa, aceit
 test('o link remoto e a assinatura física chegam ao servidor com os dados certos',async t=>{
  const {d,host,writes}=await chartSetup(t);
  host.querySelector(`[data-doc-remote="${consentDocId}"]`).click();await settle();
- const remoteForm=d.querySelector('#doc-remote-form');assert(remoteForm);
- remoteForm.elements.channel.value='whatsapp';
- remoteForm.elements.contact.value='11999994444';
- remoteForm.elements.daysValid.value='7';
- remoteForm.dispatchEvent(new d.defaultView.Event('submit',{bubbles:true,cancelable:true}));await settle();
  assert.equal(writes.length,1);
- assert.equal(writes[0].action,'patient-document-remote-link');
- assert.equal(writes[0].body.channel,'whatsapp');
- assert.equal(writes[0].body.daysValid,7);
+ assert.equal(writes[0].action,'patient-chart-save');
+ assert.equal(writes[0].body.kind,'signature-session');
+ assert.equal(writes[0].body.data.remoteLink.channel,'whatsapp');
  host.querySelector(`[data-doc-physical="${consentDocId}"]`).click();await settle();
  const physicalForm=d.querySelector('#doc-physical-form');assert(physicalForm);
  physicalForm.elements.name.value='Paciente fictícia';

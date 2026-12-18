@@ -177,6 +177,14 @@ test('na ficha, o ciclo fácil gera contrato, TCLE e termo de imagem e envia no 
  render();
  assert.match(host.textContent,/Conferir documentos/);
  assert.match(host.textContent,/Enviar para assinar no WhatsApp/);
+ // Sem aprovar a prévia, não envia.
+ ui.handleClick(host.querySelector('[data-doc-cycle-send-wa]'));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.ok(!entries.some(row=>row.kind==='signature-session'&&row.data.purpose==='documents'),'bloqueia envio sem prévia aprovada');
+ const contractEntry=entries.find(row=>row.kind==='patient-document'&&row.data.category==='contract');
+ assert.equal(contractEntry.data.status,'awaiting-review');
+ contractEntry.data={...contractEntry.data,status:'awaiting-signature',previewApprovedOn:today};
+ render();
  ui.handleClick(host.querySelector('[data-doc-cycle-send-wa]'));
  await new Promise(resolve=>setTimeout(resolve,0));
  await new Promise(resolve=>setTimeout(resolve,0));

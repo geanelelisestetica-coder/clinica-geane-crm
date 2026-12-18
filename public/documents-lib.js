@@ -359,6 +359,27 @@ function defaultSessionValidity(contractedOn){
  const day=Math.min(Number(match[3]),lastDay);
  return `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
 }
+
+// Contrato único do dia (Geane, 17/12/2026): procedimentos contratados
+// juntos no mesmo dia entram num contrato só, com todos os itens.
+function groupContractControlsByDay(controls=[]){
+ const groups=new Map();
+ for(const control of controls||[]){
+  const on=String(control.purchaseOn||control.contractedOn||control.startOn||'').slice(0,10)||'sem-data';
+  if(!groups.has(on))groups.set(on,{contractedOn:on==='sem-data'?'':on,controls:[],items:[],total:0});
+  const group=groups.get(on);group.controls.push(control);
+  group.total=Math.round((group.total+Number(control.total||0))*100)/100;
+  for(const item of control.items||[])group.items.push({...item,id:(control.targetId||control.title||'contratacao')+':'+(item.id||item.name)});
+ }
+ return [...groups.values()];
+}
+// WhatsApp sempre no número da paciente; sem telefone válido, sem link
+// genérico wa.me/?text (que abre escolha de contato).
+function whatsappHref(phone,message=''){
+ let digits=String(phone||'').replace(/\D/g,'');
+ if([10,11].includes(digits.length))digits='55'+digits;
+ return /^55\d{10,11}$/.test(digits)?'https://wa.me/'+digits+'?text='+encodeURIComponent(message):'';
+}
 function buildContractDocument({patient={},clinic={},contract={},planning=null,ledger=null,template=null,today}={}){
  const plannedItems=(planning?.items||[]).map(item=>({id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||1),unit:item.unit||'un.',unitPrice:Number(item.unitPrice||0)}));
  const contractedItems=(contract?.items||contract?.terms?.items||[]).map(item=>{const planned=(planning?.items||[]).find(row=>String(row.id||row.planItemId||row.name)===String(item.id||item.planItemId||item.name)||row.name===item.name);return {id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||planned?.quantity||1),unit:item.unit||planned?.unit||'un.',unitPrice:Number(item.unitPrice||item.quotedAmount||0)};});
@@ -383,12 +404,12 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
    executionDeadline,
    sessionValidity,
    total:contract.total??contract.amount??null,discount:contract.discount??0,
-   finalAmount:contract.finalAmount??contract.amount??null,
-   paymentMethod:contract.plannedPaymentMethod||ledger?.data?.paymentMethod||'',
-   installments:ledger?.data?.installments??contract.installments??null,
-   installmentAmount:ledger?.data?.installmentAmount??null,
-   dueDates:ledger?.data?.dueDates||[],
-   downPayment:ledger?.data?.downPayment??contract.downPayment??null,
+   finalAmount:contract.finalAmount??contract.amount??contract.total??null,
+   paymentMethod:contract.paymentSummary||contract.plannedPaymentMethod||ledger?.data?.paymentMethod||'',
+   installments:contract.installmentsSummary??ledger?.data?.installments??contract.installments??null,
+   installmentAmount:contract.installmentAmount??ledger?.data?.installmentAmount??null,
+   dueDates:contract.dueDates||ledger?.data?.dueDates||[],
+   downPayment:contract.downPayment??ledger?.data?.downPayment??null,
    courtesies:(contract.courtesies||[]).map(item=>typeof item==='string'?item:item.name||''),
    notContractedItems:notContracted,objectives:planning?.objectives||[],
   },
@@ -405,7 +426,7 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
  return {
   category:'contract',title:`Contrato — ${context.contract.contractTitle}`,
   templateId:template?.id||null,templateVersion:template?.version||null,
-  status:'awaiting-review',contractId:contract.id||null,
+  status:'awaiting-review',contractId:contract.id||null,contractIds:contract.contractIds||(contract.id?[contract.id]:[]),contractedOn:contractedOn||null,
   fields:Object.fromEntries(Object.entries(context.contract).map(([key,value])=>[key,formatFieldValue(key,value)])),
   body:rendered.body,missingFields:rendered.missing,
   clauses:templateClauses.map(clause=>({id:clause.id,title:clause.title,text:fillFields(clause.text),included:!clause.optional})),
@@ -788,6 +809,9 @@ function validatePatientDocument(data){
  if(d.templateId!==undefined&&d.templateId!==null&&!required(d.templateId,100))fail('Confira o modelo do documento.');
  if(d.templateVersion!==undefined&&d.templateVersion!==null&&(!Number.isInteger(d.templateVersion)||d.templateVersion<1))fail('Confira a versão do modelo.');
  if(d.contractId!==undefined&&d.contractId!==null&&!uuid(d.contractId))fail('Confira o vínculo da contratação.');
+ if(d.contractIds!==undefined&&(!Array.isArray(d.contractIds)||d.contractIds.length>50||d.contractIds.some(id=>!uuid(id))))fail('Confira os vínculos das contratações do contrato.');
+ if(d.contractedOn!==undefined&&d.contractedOn!==null&&!day(d.contractedOn))fail('Confira a data da contratação.');
+ if(d.previewApprovedOn!==undefined&&d.previewApprovedOn!==null&&!day(d.previewApprovedOn))fail('Confira a data de aprovação da prévia.');
  if(d.procedureIds!==undefined&&(!Array.isArray(d.procedureIds)||d.procedureIds.some(id=>!uuid(id))))fail('Confira os procedimentos vinculados.');
  if(d.procedureKeys!==undefined&&(!Array.isArray(d.procedureKeys)||d.procedureKeys.length>20||d.procedureKeys.some(key=>typeof key!=='string'||!key.trim()||key.length>60)))fail('Confira os procedimentos deste termo de consentimento.');
  if(d.appointmentId!==undefined&&d.appointmentId!==null&&!uuid(d.appointmentId))fail('Confira o agendamento vinculado.');
@@ -848,7 +872,7 @@ function validatePatientDocument(data){
  return {
   title:d.title.trim(),category:d.category,status:d.status||'draft',
   ...(d.templateId?{templateId:d.templateId}:{}),...(d.templateVersion?{templateVersion:d.templateVersion}:{}),
-  ...(d.contractId?{contractId:d.contractId}:{}),
+  ...(d.contractId?{contractId:d.contractId}:{}),...(d.contractIds?.length?{contractIds:[...new Set(d.contractIds)]}:{}),...(d.contractedOn?{contractedOn:d.contractedOn}:{}),...(d.previewApprovedOn?{previewApprovedOn:d.previewApprovedOn}:{}),...(d.previewApprovedBy?{previewApprovedBy:String(d.previewApprovedBy).trim()}:{}),
   ...(d.procedureIds?{procedureIds:d.procedureIds}:{}),
   ...(d.procedureKeys?.length?{procedureKeys:[...new Set(d.procedureKeys.map(key=>key.trim()))]}:{}),
   ...(d.appointmentId?{appointmentId:d.appointmentId}:{}),
@@ -1758,7 +1782,7 @@ async function extractModelFileText(file){
     defaultDocumentTemplates,
     extractModelFileText,
     MODEL_FILE_LIMIT,
-    buildContractDocument,
+    buildContractDocument,groupContractControlsByDay,whatsappHref,
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,
     suggestConsentTerms,
