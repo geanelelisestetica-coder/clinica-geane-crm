@@ -169,7 +169,10 @@ test('na ficha, o ciclo fácil gera contrato, TCLE e termo de imagem e envia no 
  const anamnesisWa=editor.querySelector('[data-doc-cycle-open-wa]');
  assert.ok(anamnesisWa,'botão Abrir WhatsApp visível depois de gerar o link');
  assert.match(anamnesisWa.getAttribute('href'),/^https:\/\/wa\.me\/5531999990000\?text=/);
- assert.match(decodeURIComponent(anamnesisWa.getAttribute('href')),/preencha sua anamnese/);
+ assert.match(decodeURIComponent(anamnesisWa.getAttribute('href')),/Oi, [^!]+! Aqui é a Dra\. Geane/);
+assert.match(decodeURIComponent(anamnesisWa.getAttribute('href')),/preenche sua anamnese pra mim/);
+assert.match(decodeURIComponent(anamnesisWa.getAttribute('href')),/Seu código pra concluir é: \d{6}/);
+assert.doesNotMatch(decodeURIComponent(anamnesisWa.getAttribute('href')),/Aqui é da clínica da Dra\. Geane\. Para adiantar/);
  assert.match(decodeURIComponent(anamnesisWa.getAttribute('href')),/assinar\.html\?t=/);
  assert.equal(opened.length,0,'não depende de window.open assíncrono');
  const created=await ui.generateCycleDocuments({quiet:true});

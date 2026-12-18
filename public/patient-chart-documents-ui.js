@@ -320,7 +320,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const link=location.origin+'/assinar.html?t='+token;
   const firstName=String(patientFields().name||'').trim().split(/\s+/)[0]||'';
   const message=purpose==='anamnesis'
-   ?'Olá'+(firstName?', '+firstName:'')+'! Aqui é da clínica da Dra. Geane. Para adiantar seu atendimento, preencha sua anamnese neste link: '+link+'\nSeu código para concluir é: '+code+'\nQualquer dúvida, me chama por aqui.'
+   ?'Oi'+(firstName?', '+firstName:'')+'! Aqui é a Dra. Geane 💛\nAntes do seu atendimento, preenche sua anamnese pra mim neste link: '+link+'\nÉ rapidinho e me ajuda a cuidar de você do jeitinho certo.\nSeu código pra concluir é: '+code+'\nTravou em alguma pergunta? Me chama aqui que eu te ajudo.'
    :'Olá'+(firstName?', '+firstName:'')+'! Aqui é da clínica da Dra. Geane. Preparei seus documentos ('+docs.map(row=>row.data.title).join(', ')+') para você ler e assinar neste link: '+link+'\nSeu código para concluir é: '+code+'\nQualquer dúvida, me chama por aqui.';
   ctx.setTab('documentos');
   // Não usar window.open depois das gravações assíncronas: o navegador
