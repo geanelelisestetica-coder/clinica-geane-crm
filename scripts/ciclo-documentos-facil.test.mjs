@@ -40,6 +40,7 @@ function sessionEntry(documentIds,purpose='documents'){
  return {id:sessionId,person_id:personId,kind:'signature-session',version:1,data:{title:'Documentos para assinar',mode:'remote',status:'open',purpose,documentIds,signatory:{name:patient.name,document:patient.cpf,role:'patient'},remoteLink:{token,code:'123456',expiresOn:'2999-12-31',channel:'whatsapp',contact:patient.phone,status:'active',createdOn:today},events:[]}};
 }
 const signatureData='data:image/png;base64,'+'A'.repeat(200);
+const selfieData='data:image/jpeg;base64,'+'S'.repeat(3000);
 
 test('sessão remota guarda a finalidade e o termo reassinala destinos',()=>{
  const session=validateSignatureSession({title:'Anamnese pelo WhatsApp',mode:'remote',purpose:'anamnesis',documentIds:[docId(1)],signatory:{name:patient.name}});
@@ -69,13 +70,15 @@ test('página pública: abrir o link mostra os documentos, código errado não a
  assert.equal(opened.documents.length,2);
  assert.ok(opened.documents[1].imagePurposes.length>=5);
  await assert.rejects(
-  publicDocumentRoute(db,'public-documents-sign',request({token,code:'000000',name:patient.name,document:patient.cpf,signatureData,acceptedIds:[docId(1),docId(2)]})),
+  publicDocumentRoute(db,'public-documents-sign',request({token,code:'000000',name:patient.name,document:patient.cpf,signatureData,selfieData,acceptedIds:[docId(1),docId(2)]})),
   /Código incorreto/);
  assert.equal(entries[1].data.status,'awaiting-signature');
- const result=await publicDocumentRoute(db,'public-documents-sign',request({token,code:'123456',name:patient.name,document:patient.cpf,signatureData,acceptedIds:[docId(1),docId(2)],imagePurposes:{clinical:'refused',social:'granted',website:'refused','before-after':'refused',advertising:'refused',classes:'refused',scientific:'refused'}}));
+ const result=await publicDocumentRoute(db,'public-documents-sign',request({token,code:'123456',name:patient.name,document:patient.cpf,signatureData,selfieData,acceptedIds:[docId(1),docId(2)],imagePurposes:{clinical:'refused',social:'granted',website:'refused','before-after':'refused',advertising:'refused',classes:'refused',scientific:'refused'}}));
  assert.equal(result.signed.length,2);
  assert.equal(entries[1].data.status,'partially-signed');
  assert.equal(entries[1].data.signatures[0].modality,'estetiksign-remote');
+ assert.equal(entries[1].data.signatures[0].selfieData,selfieData);
+ assert.match(entries[1].data.signatures[0].selfieHash,/^[a-f0-9]{64}$/);
  assert.match(entries[2].data.body,/Instagram da clínica.*\(X\) Sim/);
  assert.match(entries[2].data.body,/Registro e acompanhamento clínico \(prontuário\) — obrigatório/);
  assert.equal(entries[3].data.purposes.clinical,'granted');
@@ -104,7 +107,7 @@ test('página pública: anamnese pelo WhatsApp preenche, gera alertas e assina',
   else answer=question.required?'Resposta fictícia':'';
   return {questionId:question.id,answer};
  });
- const result=await publicDocumentRoute(db,'public-documents-sign',request({token,code:'123456',name:patient.name,document:patient.cpf,signatureData,acceptedIds:[docId(1)],anamnesisResponses:responses}));
+ const result=await publicDocumentRoute(db,'public-documents-sign',request({token,code:'123456',name:patient.name,document:patient.cpf,signatureData,selfieData,acceptedIds:[docId(1)],anamnesisResponses:responses}));
  assert.equal(result.signed.length,1);
  assert.equal(entries[1].data.status,'signed');
  assert.ok(entries[1].data.responses.length>10);

@@ -147,9 +147,9 @@ test('a autorização de imagem é independente por finalidade e a recusa public
 
 test('a assinatura presencial exige conferência de identidade, foto ou alternativa, desenho e aceite',()=>{
  const doc=validatePatientDocument({...buildContractDocument({patient,clinic,contract,planning,template:contractTemplate,today}),status:'awaiting-signature'});
- const base={name:'Carla Fictícia',document:'12345678901',professionalName:'Dra. Geane Lelis',signatureData:'data:image/png;base64,'+'A'.repeat(200),acceptance:true};
+ const base={name:'Carla Fictícia',document:'12345678901',professionalName:'Dra. Geane Lelis',selfieData:'data:image/jpeg;base64,'+'S'.repeat(3000),signatureData:'data:image/png;base64,'+'A'.repeat(200),acceptance:true};
  assert.throws(()=>applyDocumentSignature(doc,{...base,identityConfirmed:false,photoCaptured:true},{today}),/conferência presencial/);
- assert.throws(()=>applyDocumentSignature(doc,{...base,identityConfirmed:true,photoCaptured:false},{today}),/fotografia de identificação/);
+ assert.throws(()=>applyDocumentSignature(doc,{...base,identityConfirmed:true,selfieData:undefined},{today}),/selfie da paciente/);
  assert.throws(()=>applyDocumentSignature(doc,{...base,identityConfirmed:true,photoCaptured:true,acceptance:false},{today}),/manifestação expressa/);
  assert.throws(()=>applyDocumentSignature(doc,{...base,identityConfirmed:true,photoCaptured:true,signatureData:''},{today}),/Assine na área/);
  const {data,evidence}=applyDocumentSignature(doc,{...base,identityConfirmed:true,photoCaptured:true},{today,ip:'127.0.0.1',userAgent:'tablet-clinica'});
@@ -167,7 +167,7 @@ test('a assinatura presencial exige conferência de identidade, foto ou alternat
 
 test('a assinatura antiga nunca é reutilizada: cada documento pede o desenho de novo',()=>{
  const doc=validatePatientDocument({...buildContractDocument({patient,clinic,contract,planning,template:contractTemplate,today}),status:'awaiting-signature'});
- assert.throws(()=>applyDocumentSignature(doc,{name:'Carla Fictícia',document:'12345678901',identityConfirmed:true,photoCaptured:true,professionalName:'Dra. Geane Lelis',acceptance:true},{today}),/Assine na área/);
+ assert.throws(()=>applyDocumentSignature(doc,{name:'Carla Fictícia',document:'12345678901',identityConfirmed:true,selfieData:'data:image/jpeg;base64,'+'S'.repeat(3000),professionalName:'Dra. Geane Lelis',acceptance:true},{today}),/Assine na área/);
 });
 
 test('o hash é determinístico e o código de verificação deriva dele',()=>{
@@ -181,7 +181,7 @@ test('o hash é determinístico e o código de verificação deriva dele',()=>{
 
 test('a verificação pública não expõe foto, dados clínicos nem CPF completo',()=>{
  const doc=validatePatientDocument({...buildContractDocument({patient,clinic,contract,planning,template:contractTemplate,today}),status:'awaiting-signature'});
- const signed=applyDocumentSignature({...doc,id:'doc-1'},{name:'Carla Fictícia',document:'12345678901',identityConfirmed:true,photoCaptured:true,professionalName:'Dra. Geane Lelis',signatureData:'data:image/png;base64,'+'A'.repeat(200),acceptance:true},{today});
+ const signed=applyDocumentSignature({...doc,id:'doc-1'},{name:'Carla Fictícia',document:'12345678901',identityConfirmed:true,selfieData:'data:image/jpeg;base64,'+'S'.repeat(3000),professionalName:'Dra. Geane Lelis',signatureData:'data:image/png;base64,'+'A'.repeat(200),acceptance:true},{today});
  const professional=applyDocumentSignature(signed.data,{name:'Dra. Geane Lelis',document:'CRBM-MG 12345',role:'professional',identityConfirmed:true,photoCaptured:true,professionalName:'Dra. Geane Lelis',signatureData:'data:image/png;base64,'+'B'.repeat(200),acceptance:true},{today});
  const result=verifyDocumentCode(professional.data.verificationCode,[{id:'doc-1',data:professional.data}]);
  assert.equal(result.title,'Contrato — Rejuvenescimento Global — mandíbula e lábios');

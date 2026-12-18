@@ -490,7 +490,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   document.body.append(frame);
   const doc=frame.contentDocument;
   doc.open();
-  doc.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>${esc(d.title)}</title><link rel="stylesheet" href="/patient-chart.css"><body class="chart-print-body"><h1>Clínica Geane · EstetikHub</h1><h2>${esc(d.title)}</h2><p>Paciente: ${esc(person()?.name||'')}</p><p>Categoria: ${esc(D.documentCategoryLabel(d.category))} · Situação: ${esc(D.documentStatusLabel(d.status))}</p><div class="doc-print-body">${esc(d.body||'')}</div>${(d.clauses||[]).filter(clause=>clause.included).map(clause=>`<h3>${esc(clause.title)}</h3><p>${esc(clause.text)}</p>`).join('')}${d.partial?.isPartial?`<h3>Contratação parcial</h3><p>${esc(d.partial.clause||'')}</p>`:''}${(d.signatures||[]).length?`<h3>Assinaturas</h3>${d.signatures.map(signature=>`<p>${esc(signature.name)} · ${esc(D.signatureModalityLabel(signature.modality))} · ${fmt(signature.signedOn)}</p>`).join('')}`:''}${d.verificationCode?`<p>Código de verificação EstetikSign: <strong>${esc(d.verificationCode)}</strong></p>`:''}${d.hash?`<p>Hash SHA-256: ${esc(d.hash)}</p>`:''}<p>Documento gerado pelo EstetikHub. A versão assinada é a preservada no sistema.</p></body></html>`);
+  doc.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>${esc(d.title)}</title><link rel="stylesheet" href="/patient-chart.css"><body class="chart-print-body"><h1>Clínica Geane · EstetikHub</h1><h2>${esc(d.title)}</h2><p>Paciente: ${esc(person()?.name||'')}</p><p>Categoria: ${esc(D.documentCategoryLabel(d.category))} · Situação: ${esc(D.documentStatusLabel(d.status))}</p><div class="doc-print-body">${esc(d.body||'')}</div>${(d.clauses||[]).filter(clause=>clause.included).map(clause=>`<h3>${esc(clause.title)}</h3><p>${esc(clause.text)}</p>`).join('')}${d.partial?.isPartial?`<h3>Contratação parcial</h3><p>${esc(d.partial.clause||'')}</p>`:''}${(d.signatures||[]).length?`<h3>Assinaturas</h3>${d.signatures.map(signature=>`<p>${esc(signature.name)} · ${esc(D.signatureModalityLabel(signature.modality))} · ${fmt(signature.signedOn)}${signature.selfieData?' · selfie registrada ao assinar':''}</p>${signature.signatureData?`<img class="doc-signature-proof" src="${signature.signatureData}" alt="Assinatura de ${esc(signature.name)}">`:''}${signature.selfieData?`<img class="doc-selfie-proof" src="${signature.selfieData}" alt="Selfie de ${esc(signature.name)} ao assinar">`:''}`).join('')}`:''}${d.verificationCode?`<p>Código de verificação EstetikSign: <strong>${esc(d.verificationCode)}</strong></p>`:''}${d.hash?`<p>Hash SHA-256: ${esc(d.hash)}</p>`:''}<p>Documento gerado pelo EstetikHub. A versão assinada é a preservada no sistema.</p></body></html>`);
   doc.close();frame.contentWindow.focus();setTimeout(()=>frame.contentWindow.print(),100);
  }
  function viewDocumentModal(row){
@@ -811,10 +811,54 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   $('doc-signature-clear')?.addEventListener('click',()=>currentPad.clear());
   return currentPad;
  }
+
+ // Selfie da paciente no momento de assinar (Geane, 17/12/2026): foto de
+ // verdade, não caixinha. Abre a câmera da frente, mostra a prévia, ela
+ // tira e pode tirar outra; sem câmera, escolhe/tirar foto pelo aparelho.
+ // A foto é reduzida aqui (até 640px, JPEG) e guardada junto da
+ // assinatura como prova — não é divulgação nem reconhecimento facial.
+ function selfieFields(){
+  return `<section class="doc-selfie"><h4>Selfie da paciente ao assinar *</h4><p class="rel-muted">Foto tirada agora, para comprovar que foi a paciente quem assinou. Fica guardada no documento, só a clínica vê — não é divulgação.</p><video id="doc-selfie-video" class="doc-selfie-media" autoplay playsinline muted hidden></video><img id="doc-selfie-preview" class="doc-selfie-media" alt="Selfie da paciente" hidden><div class="chart-row-actions"><button type="button" class="btn secondary" id="doc-selfie-open">Abrir câmera</button><button type="button" class="btn primary" id="doc-selfie-shoot" hidden>Tirar selfie</button><label class="btn secondary doc-selfie-file">Tirar/escolher foto<input type="file" id="doc-selfie-file" accept="image/*" capture="user" hidden></label></div><p class="rel-muted" id="doc-selfie-status" role="status">Nenhuma selfie ainda — sem ela não assina.</p></section>`;
+ }
+ function shrinkSelfie(source,width,height){
+  const scale=Math.min(1,640/Math.max(width,height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+  canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+  return canvas.toDataURL('image/jpeg',0.72);
+ }
+ function bindSelfieCapture(form){
+  const video=$('doc-selfie-video'),preview=$('doc-selfie-preview'),openBtn=$('doc-selfie-open'),shootBtn=$('doc-selfie-shoot'),file=$('doc-selfie-file'),status=$('doc-selfie-status');
+  if(!video||!preview)return {data:()=>form._selfieData||null};
+  let stream=null;
+  const stop=()=>{stream?.getTracks?.().forEach(track=>track.stop());stream=null;video.hidden=true;shootBtn.hidden=true;openBtn.textContent=form._selfieData?'Tirar outra selfie':'Abrir câmera';};
+  const setSelfie=dataUrl=>{form._selfieData=dataUrl;preview.src=dataUrl;preview.hidden=false;status.textContent='Selfie registrada ✓ Pode tirar outra se ficou ruim.';stop();};
+  openBtn.addEventListener('click',async()=>{
+   if(!navigator.mediaDevices?.getUserMedia){status.textContent='Este aparelho não abriu a câmera aqui — use “Tirar/escolher foto”.';return;}
+   try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
+    video.srcObject=stream;video.hidden=false;preview.hidden=true;shootBtn.hidden=false;openBtn.textContent='Câmera aberta';
+    status.textContent='Enquadre o rosto e toque em “Tirar selfie”.';
+    const watcher=setInterval(()=>{if(!document.contains(video)){stop();clearInterval(watcher);}},1000);
+   }catch(error){status.textContent='Câmera não autorizada — use “Tirar/escolher foto” aqui embaixo.';}
+  });
+  shootBtn.addEventListener('click',()=>{
+   if(!video.videoWidth)return;
+   setSelfie(shrinkSelfie(video,video.videoWidth,video.videoHeight));
+  });
+  file.addEventListener('change',()=>{
+   const chosen=file.files?.[0];if(!chosen)return;
+   const url=URL.createObjectURL(chosen),image=new Image();
+   image.onload=()=>{setSelfie(shrinkSelfie(image,image.naturalWidth,image.naturalHeight));URL.revokeObjectURL(url);};
+   image.onerror=()=>{status.textContent='Não consegui ler essa foto — tente outra.';URL.revokeObjectURL(url);};
+   image.src=url;file.value='';
+  });
+  return {data:()=>form._selfieData||null,stop};
+ }
  function signatureFormFields(row,role='patient'){
   const fields=patientFields();
   const professional=role==='professional';
-  return `${field('Nome completo *',input('signatoryName',professional?CLINIC_DEFAULTS.professionalName:fields.name,'text','required maxlength="240"'))}${field(professional?'Registro profissional *':'CPF ou documento *',input('signatoryDocument',professional?CLINIC_DEFAULTS.professionalRegistration:fields.cpf,'text','required maxlength="60"'))}${field('Profissional acompanhante *',input('professionalName',CLINIC_DEFAULTS.professionalName,'text','required maxlength="240"'))}<label class="finance-check"><input type="checkbox" name="identityConfirmed" required> Conferi a identidade da paciente no atendimento (nome, CPF ou documento e foto do documento, quando disponível).</label><label class="finance-check"><input type="checkbox" name="photoCaptured"> Fotografia de identificação capturada no momento da assinatura.</label><label class="finance-check"><input type="checkbox" name="documentAlternative"> Alternativa documental registrada (fotografia não foi possível).</label><label class="finance-check"><input type="checkbox" name="acceptance" required> A paciente leu o documento integral e aceita expressamente este documento.</label><label>Assinatura (dedo, mouse ou caneta) *</label><canvas id="doc-signature-canvas" class="doc-signature-canvas" aria-label="Área de assinatura"></canvas><div class="chart-row-actions"><button type="button" class="btn secondary" id="doc-signature-clear">Limpar assinatura</button></div>`;
+  return `${field('Nome completo *',input('signatoryName',professional?CLINIC_DEFAULTS.professionalName:fields.name,'text','required maxlength="240"'))}${field(professional?'Registro profissional *':'CPF ou documento *',input('signatoryDocument',professional?CLINIC_DEFAULTS.professionalRegistration:fields.cpf,'text','required maxlength="60"'))}${field('Profissional acompanhante *',input('professionalName',CLINIC_DEFAULTS.professionalName,'text','required maxlength="240"'))}<label class="finance-check"><input type="checkbox" name="identityConfirmed" required> Conferi a identidade de quem assina (nome, CPF ou documento e foto do documento, quando disponível).</label>${professional?'<p class="rel-muted">A selfie da paciente já foi registrada na assinatura dela — não precisa repetir.</p>':selfieFields()}<label class="finance-check"><input type="checkbox" name="acceptance" required> ${professional?'Li o documento integral e aceito expressamente este documento.':'A paciente leu o documento integral e aceita expressamente este documento.'}</label><label>Assinatura (dedo, mouse ou caneta) *</label><canvas id="doc-signature-canvas" class="doc-signature-canvas" aria-label="Área de assinatura"></canvas><div class="chart-row-actions"><button type="button" class="btn secondary" id="doc-signature-clear">Limpar assinatura</button></div>`;
  }
  // Termo de imagem na assinatura presencial (Geane, 17/12/2026): o texto
  // sozinho não basta — a paciente responde Sim ou Não em cada destino de
@@ -847,14 +891,15 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function signModal(row,role='patient'){
   const d=row.data;
   if(ctx.modal((role==='professional'?'Assinar como profissional — ':'Assinar presencialmente — ')+d.title,`<form id="doc-sign-form"><div class="doc-body">${esc(d.body||'')}</div>${imagePurposeSignFields(row,role)}${signatureFormFields(row,role)}<div class="rel-form-actions"><button class="btn primary">Assinar com EstetikSign</button></div></form>`,{force:true})===false)return;
-  const form=$('doc-sign-form');let pad=bindSignaturePad();(globalThis.requestAnimationFrame||((callback)=>setTimeout(callback,0)))(()=>{pad=bindSignaturePad()||pad;});
+  const form=$('doc-sign-form');let pad=bindSignaturePad();const selfie=bindSelfieCapture(form);(globalThis.requestAnimationFrame||((callback)=>setTimeout(callback,0)))(()=>{pad=bindSignaturePad()||pad;});
   form.onsubmit=event=>{event.preventDefault();
    const imagePurposes=readImagePurposes(form,row,role);
    if(d.category==='image-authorization'&&role==='patient'&&!imagePurposes)return ctx.toast('Responda Sim ou Não em cada pergunta de divulgação do termo de uso de imagem.');
    if(!form.elements.identityConfirmed.checked)return ctx.toast('Confirme a conferência de identidade antes de assinar.');
-   if(!form.elements.photoCaptured.checked&&!form.elements.documentAlternative.checked)return ctx.toast('Registre a fotografia no momento ou a alternativa documental.');
+   if(role==='patient'&&!selfie.data())return ctx.toast('Tire a selfie da paciente no momento de assinar para concluir.');
    if(!pad?.hasStrokes())return ctx.toast('Desenhe a assinatura na área indicada. Não reutilizamos assinaturas antigas.');
-   ctx.submit(form,'patient-document-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,...(imagePurposes?{imagePurposes}:{}),signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role,identityConfirmed:true,photoCaptured:form.elements.photoCaptured.checked,documentAlternative:form.elements.documentAlternative.checked,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},role==='professional'?'Assinatura da profissional registrada. Documento concluído.':'Documento assinado com EstetikSign.');};
+   selfie.stop?.();
+   ctx.submit(form,'patient-document-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,...(imagePurposes?{imagePurposes}:{}),signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role,identityConfirmed:true,photoCaptured:!!selfie.data(),documentAlternative:false,selfieData:selfie.data()||undefined,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},role==='professional'?'Assinatura da profissional registrada. Documento concluído.':'Documento assinado com EstetikSign, com selfie registrada.');};
  }
  function remoteModal(row){
   const d=row.data;
@@ -865,13 +910,15 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const link=row.data.remoteLink;
   if(!link||link.status!=='active')return ctx.toast('Este documento não tem link remoto ativo. Envie o link primeiro.');
   if(ctx.modal('Simular assinatura remota — EstetikSign',`<form id="doc-remote-sign-form"><p><strong>${esc(row.data.title)}</strong></p><p class="rel-muted">Link válido até ${fmt(link.expiresOn)} · canal ${esc(link.channel)}. Na prévia, o código gerado aparece aqui apenas para simular o recebimento pela paciente — na versão definitiva, o código só chega ao contato validado da paciente.</p><p>Código de uso único (prévia): <strong>${esc(link.code)}</strong></p>${field('Link (token) *',`<input name="token" value="${esc(link.token)}" readonly>`)}${field('Código de 6 dígitos *',input('code','','text','required maxlength="6" inputmode="numeric" placeholder="000000"'))}${imagePurposeSignFields(row,'patient')}${signatureFormFields(row)}<div class="rel-form-actions"><button class="btn primary">Assinar remotamente</button></div></form>`)===false)return;
-  const form=$('doc-remote-sign-form'),pad=bindSignaturePad();
+  const form=$('doc-remote-sign-form'),pad=bindSignaturePad(),selfie=bindSelfieCapture(form);
   form.onsubmit=event=>{event.preventDefault();
    const imagePurposes=readImagePurposes(form,row,'patient');
    if(row.data.category==='image-authorization'&&!imagePurposes)return ctx.toast('Responda Sim ou Não em cada pergunta de divulgação do termo de uso de imagem.');
    if(!form.elements.identityConfirmed.checked)return ctx.toast('Confirme a conferência de identidade antes de assinar.');
+   if(!selfie.data())return ctx.toast('Tire a selfie da paciente no momento de assinar para concluir.');
    if(!pad?.hasStrokes())return ctx.toast('Desenhe a assinatura na área indicada.');
-   ctx.submit(form,'patient-document-remote-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,token:form.elements.token.value,code:form.elements.code.value.trim(),...(imagePurposes?{imagePurposes}:{}),signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role:'patient',identityConfirmed:true,photoCaptured:false,documentAlternative:true,signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},'Documento assinado remotamente com EstetikSign.');};
+   selfie.stop?.();
+   ctx.submit(form,'patient-document-remote-sign',{personId:person().id,documentId:row.id,documentVersion:row.version,token:form.elements.token.value,code:form.elements.code.value.trim(),...(imagePurposes?{imagePurposes}:{}),signature:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role:'patient',identityConfirmed:true,photoCaptured:true,documentAlternative:false,selfieData:selfie.data(),signatureData:pad.data(),acceptance:true,professionalName:form.elements.professionalName.value.trim()},requestId:uuid()},'Documento assinado remotamente com EstetikSign, com selfie registrada.');};
  }
  function physicalModal(row){
   const d=row.data;
@@ -882,8 +929,10 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  }
  function evidenceModal(row){
   const d=row.data;
-  const signature=d.signatures?.at(-1);
-  if(ctx.modal('Relatório de evidências — EstetikSign',`<div><p><strong>${esc(d.title)}</strong> · identificador <code>${esc(row.id)}</code></p><dl class="doc-evidence">${signature?`<div><dt>Signatário</dt><dd>${esc(signature.name)} · ${esc(signature.document||'documento a conferir')}</dd></div><div><dt>Modalidade</dt><dd>${esc(D.signatureModalityLabel(signature.modality))} · ${esc(signature.method||'')}</dd></div><div><dt>Data e hora</dt><dd>${fmt(signature.signedOn)} · ${esc(signature.signedAt||'')}</dd></div><div><dt>Profissional acompanhante</dt><dd>${esc(signature.professional||'—')}</dd></div><div><dt>Autenticação</dt><dd>${signature.identityConfirmed?'Identidade conferida pela profissional':'A conferir'} · ${signature.photoCaptured?'fotografia capturada no momento':signature.documentAlternative?'alternativa documental':''}</dd></div><div><dt>Aceite</dt><dd>${signature.acceptance?'Aceite expresso registrado':'A conferir'}</dd></div><div><dt>IP e dispositivo</dt><dd>${esc(signature.ip||'—')} · ${esc(signature.userAgent||'—')}</dd></div><div><dt>Hash SHA-256</dt><dd><code>${esc(signature.hash||d.hash||'—')}</code></dd></div><div><dt>Código de verificação</dt><dd><strong>${esc(d.verificationCode||'—')}</strong></dd></div>`:'<p class="rel-muted">Nenhuma assinatura registrada neste documento.</p>'}</dl><h4>Cronologia</h4><ol>${(d.audit||[]).map(event=>`<li>${event.on?fmt(event.on):'Sem data'} · ${esc(event.by||'')} · ${esc(event.action||'')} — ${esc(event.note||'')}</li>`).join('')||'<li>Sem eventos registrados.</li>'}</ol><p class="rel-muted">IP, fotografia e assinatura desenhada, isoladamente, não comprovam definitivamente a identidade. O EstetikSign não é certificado ICP-Brasil.</p></div>`)===false)return;
+  const signatures=d.signatures||[];
+  const signature=signatures.at(-1);
+  const signatureBlocks=signatures.map(sig=>`<article class="doc-signature-evidence"><h4>${esc(sig.name)} · ${esc(D.signatoryRoleLabel(sig.role||'patient'))}</h4><dl class="doc-evidence"><div><dt>Modalidade</dt><dd>${esc(D.signatureModalityLabel(sig.modality))} · ${esc(sig.method||'')}</dd></div><div><dt>Data e hora</dt><dd>${fmt(sig.signedOn)} · ${esc(sig.signedAt||'')}</dd></div><div><dt>Selfie ao assinar</dt><dd>${sig.selfieData?'Registrada ✓ (foto abaixo, só a clínica vê)':sig.photoCaptured?'Fotografia registrada (sem a foto guardada — assinatura antiga)':'Sem selfie registrada'}</dd></div>${sig.selfieHash?`<div><dt>Hash da selfie</dt><dd><code>${esc(sig.selfieHash)}</code></dd></div>`:''}<div><dt>IP e dispositivo</dt><dd>${esc(sig.ip||'—')} · ${esc(sig.userAgent||'—')}</dd></div></dl>${sig.selfieData?`<img class="doc-selfie-proof" src="${sig.selfieData}" alt="Selfie de ${esc(sig.name)} no momento da assinatura">`:''}${sig.signatureData?`<img class="doc-signature-proof" src="${sig.signatureData}" alt="Assinatura desenhada de ${esc(sig.name)}">`:''}</article>`).join('');
+  if(ctx.modal('Relatório de evidências — EstetikSign',`<div><p><strong>${esc(d.title)}</strong> · identificador <code>${esc(row.id)}</code></p>${signature?`<dl class="doc-evidence"><div><dt>Hash SHA-256</dt><dd><code>${esc(signature.hash||d.hash||'—')}</code></dd></div><div><dt>Código de verificação</dt><dd><strong>${esc(d.verificationCode||'—')}</strong></dd></div></dl>${signatureBlocks}`:'<p class="rel-muted">Nenhuma assinatura registrada neste documento.</p>'}<h4>Cronologia</h4><ol>${(d.audit||[]).map(event=>`<li>${event.on?fmt(event.on):'Sem data'} · ${esc(event.by||'')} · ${esc(event.action||'')} — ${esc(event.note||'')}</li>`).join('')||'<li>Sem eventos registrados.</li>'}</ol><p class="rel-muted">Selfie, IP e assinatura desenhada, juntos, são a prova de quem assinou e quando. Isoladamente, nenhum deles comprova definitivamente a identidade, e o EstetikSign não é certificado ICP-Brasil.</p></div>`)===false)return;
  }
  function verifyModal(){
   if(ctx.modal('Verificar autenticidade — EstetikSign',`<form id="doc-verify-form"><p class="rel-muted">Informe o código único do documento (formato EST-XXXX-XXXX-XXXX). A verificação mostra apenas dados públicos de autenticidade — sem foto, sem dados clínicos, sem CPF completo e sem o conteúdo do documento.</p>${field('Código de verificação *',input('code','','text','required maxlength="20" placeholder="EST-0000-0000-0000"'))}<div class="rel-form-actions"><button class="btn primary">Verificar documento</button></div><div id="doc-verify-result"></div></form>`)===false)return;

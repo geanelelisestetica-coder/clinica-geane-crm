@@ -902,6 +902,8 @@ function validatePatientDocument(data){
   for(const signature of d.signatures){
    if(!own(signature)||!required(signature.name,240)||!required(signature.hash,64)||!SIGNATURE_MODALITIES.some(([id])=>id===signature.modality))fail('Confira as evidências de assinatura.');
    if(!day(signature.signedOn))fail('Confira a data da assinatura.');
+   if(signature.selfieData!==undefined&&(typeof signature.selfieData!=='string'||signature.selfieData.length<2000||signature.selfieData.length>900000||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(signature.selfieData)))fail('Confira a selfie registrada na assinatura.');
+   if(signature.selfieHash!==undefined&&!/^[a-f0-9]{64}$/.test(signature.selfieHash))fail('Confira o hash da selfie da assinatura.');
   }
  }
  if(d.modality!==undefined&&d.modality!==null&&!SIGNATURE_MODALITIES.some(([id])=>id===d.modality))fail('Confira a modalidade de assinatura.');

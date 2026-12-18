@@ -121,7 +121,7 @@ test('preencher a anamnese salva respostas e alertas derivados',async t=>{
  assert.ok(body.data.alerts.medications.includes('Losartana 50 mg, 1x ao dia'));
 });
 
-test('a assinatura presencial exige identidade, fotografia ou alternativa, aceite e desenho',async t=>{
+test('a assinatura presencial exige identidade, selfie da paciente, aceite e desenho',async t=>{
  const {d,w,host,render,writes}=await chartSetup(t);
  host.querySelector(`[data-doc-sign="${contractDocId}"]`).click();await settle();
  const form=d.querySelector('#doc-sign-form');assert(form);
@@ -129,7 +129,7 @@ test('a assinatura presencial exige identidade, fotografia ou alternativa, aceit
  form.dispatchEvent(new d.defaultView.Event('submit',{bubbles:true,cancelable:true}));await settle();
  assert.equal(writes.length,0);
  form.elements.identityConfirmed.checked=true;
- form.elements.photoCaptured.checked=true;
+ form._selfieData='data:image/jpeg;base64,'+'S'.repeat(3000);
  form.elements.acceptance.checked=true;
  const canvas=d.querySelector('#doc-signature-canvas');
  canvas.dispatchEvent(new w.MouseEvent('pointerdown',{clientX:10,clientY:20,bubbles:true}));
@@ -142,6 +142,7 @@ test('a assinatura presencial exige identidade, fotografia ou alternativa, aceit
  assert.equal(body.documentId,contractDocId);
  assert.equal(body.signature.identityConfirmed,true);
  assert.equal(body.signature.photoCaptured,true);
+ assert.match(body.signature.selfieData,/^data:image\/jpeg;base64,S+$/);
  assert.equal(body.signature.signatureData,'data:image/png;base64,assinatura');
 });
 

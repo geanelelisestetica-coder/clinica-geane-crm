@@ -50,3 +50,10 @@ body{margin:0;background:#F9F6F2;color:#3A3230;font-family:Montserrat,system-ui,
 .pub-error-spaced{margin-top:12px}
 .pub-btn-spaced{margin-top:14px}
 .pub-valid-until{text-align:center;margin-bottom:0}
+/* Selfie ao assinar (17/12/2026) */
+.pub-selfie{border:1px solid #E9DDD1;border-radius:14px;padding:13px 14px;margin:12px 0;background:#FDF9F3}
+.pub-selfie-media{display:block;width:min(320px,100%);aspect-ratio:4/3;object-fit:cover;border-radius:12px;border:1px solid #D8C9B8;background:#51463C;margin:10px 0}
+video.pub-selfie-media{transform:scaleX(-1)}
+.pub-selfie-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pub-selfie-actions .pub-btn{width:auto}
+.pub-selfie-file{cursor:pointer;display:inline-flex;align-items:center}

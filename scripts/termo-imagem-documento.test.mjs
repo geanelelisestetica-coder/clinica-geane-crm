@@ -63,7 +63,7 @@ test('registro sem documento assinado continua pendente na ficha; termo assinado
 
 test('assinar o termo preserva destinos assinalados nas evidências',()=>{
  const doc=validatePatientDocument(buildImageAuthorizationDocument({patient,clinic,template,purposes,term:'1',today}));
- const base={name:patient.name,document:patient.cpf,professionalName:'Dra. Geane Lelis',identityConfirmed:true,photoCaptured:true,acceptance:true,signatureData:'data:image/png;base64,'+'A'.repeat(200)};
+ const base={name:patient.name,document:patient.cpf,professionalName:'Dra. Geane Lelis',identityConfirmed:true,selfieData:'data:image/jpeg;base64,'+'S'.repeat(3000),acceptance:true,signatureData:'data:image/png;base64,'+'A'.repeat(200)};
  const first=applyDocumentSignature({...doc,id:'doc-img'},base,{today});
  assert.equal(first.data.status,'partially-signed');
  assert.equal(first.data.imageAuthorization.purposes.social,'granted');
@@ -248,7 +248,7 @@ test('assinatura presencial do termo: clínico marcado obrigatório e Sim/Não p
  assert.match(form.textContent,/Você autoriza o uso da sua imagem no Instagram/);
  // Sem responder, não assina.
  form.elements.identityConfirmed.checked=true;
- form.elements.photoCaptured.checked=true;
+ form._selfieData='data:image/jpeg;base64,'+'S'.repeat(3000);
  form.elements.acceptance.checked=true;
  const canvas=d.querySelector('#doc-signature-canvas');
  canvas.dispatchEvent(new w.MouseEvent('pointerdown',{clientX:10,clientY:20,bubbles:true}));

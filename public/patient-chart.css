@@ -818,3 +818,12 @@ body:not(.luxury-dark) .ficha-timeline-item.ficha-timeline-item-new{background:#
 @media(max-width:560px){.fin-detail-head{flex-direction:column;align-items:start}.fin-detail-head p{text-align:left}}
 .fin-history-details>summary{cursor:pointer;font-weight:700;color:var(--chart-brown,#51463c);padding:8px 2px}
 .fin-history-details .fin-history{margin:6px 0 2px;padding-left:20px;display:grid;gap:6px}
+/* Selfie ao assinar (17/12/2026) */
+.doc-selfie{border:1px solid var(--line,#E9DDD1);border-radius:12px;padding:14px 16px;margin:14px 0;background:#FDF9F3}
+.doc-selfie h4{margin:0 0 6px;font-size:13px;color:var(--navy,#3A3230)}
+.doc-selfie-media{display:block;width:min(320px,100%);aspect-ratio:4/3;object-fit:cover;border-radius:12px;border:1px solid #D8C9B8;background:#51463C;margin:10px 0}
+video.doc-selfie-media{transform:scaleX(-1)}
+.doc-selfie-file{cursor:pointer;display:inline-flex;align-items:center}
+.doc-signature-evidence{border-top:1px solid #EFE3D2;padding:12px 0}
+.doc-selfie-proof{display:block;width:min(240px,100%);border-radius:12px;border:1px solid #D8C9B8;margin:10px 0}
+.doc-signature-proof{display:block;width:min(320px,100%);border-radius:8px;border:1px solid #E9DDD1;background:#fff;margin:10px 0}
