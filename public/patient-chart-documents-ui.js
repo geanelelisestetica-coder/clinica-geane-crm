@@ -17,7 +17,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  const canWrite=()=>ctx.canWrite?.()!==false;
  let view={mode:'overview',category:'',status:'',query:''};
  let templates=null,templatesError='',templatesLoading=false,templatesPromise=null;
- let currentPad=null,currentSessionDocs=[],whatsappSending=false;
+ let currentPad=null,currentSessionDocs=[],whatsappSending=false,generatingDocuments=false,documentSaving=false;
  // Identidade da clínica nos documentos (harmonizada em 13/12/2026 a
  // partir do contrato e do termo de uso de imagem da Geane).
  const CLINIC_DEFAULTS={name:'Geane Lelis Estética Avançada e Saúde LTDA',tradeName:'EstetikHub',cnpj:'59.430.636/0001-16',address:'Avenida Bernardes Filho, nº 155, Bairro Lourdes, CEP 36572-016 – Viçosa/MG',phone:'(31) 99312-6906',email:'geane.biomed@yahoo.com',clinicName:'Geane Lelis Estética Avançada e Saúde LTDA',clinicTradeName:'EstetikHub',clinicCnpj:'59.430.636/0001-16',clinicAddress:'Avenida Bernardes Filho, nº 155, Bairro Lourdes, CEP 36572-016 – Viçosa/MG',clinicPhone:'(31) 99312-6906',clinicEmail:'geane.biomed@yahoo.com',professionalName:'Dra. Geane Aparecida Simões Lelis',professionalRegistration:'CRBM 3ª região nº 13923'};
@@ -86,7 +86,17 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   return {...first,contract:{id:group.controls[0].targetId,contractIds:group.controls.map(control=>control.targetId),title:group.items.map(item=>item.name).join(' + ')||group.controls.map(control=>control.title).join(' + '),contractedOn:group.contractedOn||today(),amount:group.total,total:group.total,items:group.items.map(item=>({id:item.id,name:item.name,quantity:item.quantity,unit:item.unit||'un.',unitPrice:item.unitPrice||0})),terms:{endOn:group.controls.map(control=>control.endOn).filter(Boolean).sort().at(-1)||null},plannedPaymentMethod:single?.method||'',paymentSummary:summaries.map(row=>row.text).join('; '),installmentsSummary:single?(single.installments||null):summaries.map(row=>row.installments>1?row.control.title+': '+row.installments+' parcelas':'').filter(Boolean).join('; ')||null,installmentAmount:single?.amount||null,downPayment:summaries.reduce((sum,row)=>sum+row.down,0)||null,dueDates:summaries.map(row=>row.ledger?.data?.firstDueOn).filter(Boolean)},ledger:single?.ledger?first.ledger:null};
  }
  const contractGroups=()=>D.groupContractControlsByDay([...new Map((ctx.contractControls?.()||[]).map(row=>[row.targetId,row])).values()]);
- const contractDocExists=group=>documents().some(row=>row.data.category==='contract'&&!['cancelled','superseded','archived'].includes(row.data.status)&&([row.data.contractId,...(row.data.contractIds||[])].some(id=>group.controls.some(control=>control.targetId===id))));
+ const contractDocExists=group=>{const key=D.duplicateDocumentKey({category:'contract',contractedOn:group.contractedOn,contractIds:group.controls.map(control=>control.targetId),title:group.items.map(item=>item.name).join(' + ')});return documents().some(row=>row.data.category==='contract'&&!['cancelled','superseded','archived'].includes(row.data.status)&&(D.duplicateDocumentKey(row.data)===key||[row.data.contractId,...(row.data.contractIds||[])].some(id=>group.controls.some(control=>control.targetId===id))));};
+ const duplicateGroups=()=>D.duplicateDocumentGroups(documents());
+ const duplicateArchiveCount=()=>duplicateGroups().reduce((sum,group)=>sum+group.archive.length,0);
+ async function archiveDuplicateDocuments(){
+  if(documentSaving)return ctx.toast('Arquivando duplicados, aguarde um instante.');
+  const extras=duplicateGroups().flatMap(group=>group.archive);
+  if(!extras.length)return ctx.toast('Nenhum documento duplicado nesta ficha.');
+  if(!(await ctx.askConfirm?.('Arquivar '+extras.length+' documento(s) duplicado(s) ainda sem assinatura, mantendo um único de cada? O histórico é preservado.','Arquivar duplicados')))return;
+  documentSaving=true;
+  try{for(const row of extras){const data={...row.data,status:'archived',audit:[...(row.data.audit||[]),{on:today(),by:'Equipe',action:'arquivamento-duplicado',note:'Documento duplicado arquivado; mantido um único documento aguardando assinatura. Histórico preservado.'}]};await ctx.saved('patient-chart-save',{personId:person().id,id:row.id,version:row.version,kind:'patient-document',data,requestId:uuid()});}ctx.toast(extras.length+' duplicado(s) arquivado(s). Ficou um único de cada.');ctx.setTab('documentos');}finally{documentSaving=false;}
+ }
  const previewFieldsHtml=doc=>doc.fields&&Object.keys(doc.fields).length?'<h4>Prévia dos campos personalizados</h4><dl>'+Object.entries(doc.fields).filter(([,value])=>String(value||'').trim()).map(([key,value])=>`<div><dt>${esc(D.DOCUMENT_FIELD_LABELS[key]||key)}</dt><dd>${esc(String(value))}</dd></div>`).join('')+'</dl>':'';
  function contractedProcedureKeys(){
   const keys=new Set();
@@ -225,10 +235,15 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  // paciente assinar no WhatsApp (link individual + código) ou assinar
  // presencial. Documento assinado válido nunca é duplicado.
  const waPhone=(phone=patientFields().phone)=>D.normalizeWhatsappPhone?D.normalizeWhatsappPhone(phone):'';
- const cycleDocuments=()=>documents().filter(row=>['contract','consent','image-authorization'].includes(row.data.category)&&!['cancelled','superseded','archived'].includes(row.data.status));
+ const cycleDocuments=()=>D.dedupedCycleDocuments(documents().filter(row=>['contract','consent','image-authorization'].includes(row.data.category)&&!['cancelled','superseded','archived'].includes(row.data.status)));
  const unsignedCycleDocuments=()=>cycleDocuments().filter(row=>row.data.status!=='signed');
  const professionalPending=()=>documents().filter(row=>row.data.status==='partially-signed'&&(row.data.signatories||[]).some(signatory=>signatory.role==='professional'&&signatory.status!=='signed'));
  async function generateCycleDocuments({quiet=false}={}){
+  if(generatingDocuments)return 0;
+  generatingDocuments=true;
+  try{return await generateCycleDocumentsNow({quiet});}finally{generatingDocuments=false;}
+ }
+ async function generateCycleDocumentsNow({quiet=false}={}){
   await loadTemplates();
   if(templatesError)throw Error('Não consegui carregar os modelos de documento: '+templatesError);
   let created=0;const failures=[];
@@ -241,8 +256,11 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data:doc,requestId:uuid()});
    created++;}catch(error){failures.push('contrato: '+error.message);}
   }
-  try{created+=await prepareConsentTerms();}catch(error){failures.push('TCLE: '+error.message);}
-  if(controls.length&&!documents().some(row=>row.data.category==='consent'&&!['cancelled','superseded','archived'].includes(row.data.status))){
+  let consentCreated=0;
+  try{consentCreated=await prepareConsentTerms();created+=consentCreated;}catch(error){failures.push('TCLE: '+error.message);}
+  // documents() ainda é a lista de antes de gerar: sem esta trava o
+  // segundo passe criava o mesmo TCLE de novo.
+  if(controls.length&&!consentCreated&&!documents().some(row=>row.data.category==='consent'&&!['cancelled','superseded','archived'].includes(row.data.status))){
    try{created+=await prepareConsentTerms({forceRenew:true});}catch(error){failures.push('TCLE: '+error.message);}
   }
   const imageStatus=D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()});
@@ -381,7 +399,8 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const notes=ctx.entries('fiscal-note');
   return docNav('overview')
   +cycleEasySection()
-  +section('Documentos da paciente',`<div class="chart-row-actions">${button('Novo documento','data-doc-new',true)}${button('Preparar documentos','data-doc-prepare')}</div>`,
+  +section('Documentos da paciente',`<div class="chart-row-actions">${duplicateArchiveCount()?button('Arquivar duplicados ('+duplicateArchiveCount()+')','data-doc-archive-duplicates',true):''}${button('Novo documento','data-doc-new',true)}${button('Preparar documentos','data-doc-prepare')}</div>`,
+   (duplicateArchiveCount()?`<p class="chart-record-review" role="status">Há ${duplicateArchiveCount()} documento(s) duplicado(s) ainda sem assinatura nesta ficha. O ciclo acima já mostra um único de cada; toque em <strong>Arquivar duplicados</strong> para limpar a lista mantendo um só.</p>`:'')+
    `<div class="chart-totals"><div><span>Total de documentos</span><strong>${docs.length}</strong></div><div><span>Assinados</span><strong>${signed}</strong></div><div><span>Pendentes</span><strong>${pending.length}</strong></div><div><span>Precisam de atualização</span><strong>${needsUpdate}</strong></div></div>
    <p class="rel-muted">Contratos, anamneses, termos, autorizações, orientações e documentos financeiros num só lugar. Emitir um documento não cria movimentação financeira; um documento assinado só muda por nova versão ou termo aditivo.</p>`)
   +migratedDocumentsSection()
@@ -539,6 +558,8 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(ctx.modal('Criar termos',`<form id="doc-consent-form"><p class="rel-muted">Marque os termos que quer criar para esta paciente. Os <strong>sugeridos</strong> (procedimento contratado sem termo vigente) já vêm marcados; os demais você marca se quiser. Termo vigente assinado não precisa ser recriado.</p>${items.map((item,index)=>`<label class="finance-check"><input type="checkbox" name="term-${index}" ${item.suggested?'checked':''}> <strong>${esc(item.templateName)}</strong>${item.procedureKey?` · procedimento ${esc(item.procedureKey)}`:''}${item.kind==='image-authorization'?' · documento com destinos assinalados':''}${item.suggested?' · <em>sugerido</em>':''}</label>`).join('')}<div class="rel-form-actions"><button class="btn primary">Criar termos selecionados</button></div></form>`)===false)return;
   const form=$('doc-consent-form');
   form.onsubmit=async event=>{event.preventDefault();
+   if(documentSaving)return;documentSaving=true;
+   try{
    const selected=items.filter((item,index)=>form.elements['term-'+index]?.checked);
    if(!selected.length)return ctx.toast('Marque ao menos um termo para criar.');
    let wantsImage=false;
@@ -546,12 +567,13 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
     if(item.kind==='image-authorization'){wantsImage=true;continue;}
     const template=(templates||[]).find(row=>row.id===item.templateId);
     if(!template)continue;
+    if(documents().some(row=>row.data.category==='consent'&&D.DOCUMENT_DEDUP_UNSIGNED_STATUSES.includes(row.data.status)&&D.duplicateDocumentKey(row.data)===D.duplicateDocumentKey({category:'consent',templateId:item.templateId,procedureKeys:item.procedureKey?[item.procedureKey]:[]})))continue;
     const data={category:'consent',title:item.procedureKey?`${template.name} — ${item.procedureKey}`:template.name,templateId:item.templateId,templateVersion:template.version||null,status:'awaiting-signature',procedureKeys:item.procedureKey?[item.procedureKey]:[],body:renderTemplateBody(template),clauses:(template.clauses||[]).map(clause=>({title:clause.title,text:clause.text,included:!clause.optional})),signatories:templateSignatories(template),signatures:[],modality:null,verificationCode:null,hash:null,versionHistory:[],audit:[{on:today(),by:'Sistema',action:'gerado',note:item.suggested?'Termo sugerido conforme os procedimentos contratados.':'Termo criado manualmente pela equipe.'}]};
     await ctx.saved('patient-chart-save',{personId:person().id,version:0,kind:'patient-document',data,requestId:uuid()});
    }
    ctx.editor.close();
    if(wantsImage){authEditorModal();return;}
-   ctx.setTab('documentos');};
+   ctx.setTab('documentos');}finally{documentSaving=false;}};
  }
  function prepareModal(){
   const controls=(ctx.contractControls?.()||[]);
@@ -716,16 +738,21 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(ctx.modal('Gerar termo de uso de imagem',`<form id="doc-auth-form" class="doc-anamnesis-form"><p class="rel-muted">Acompanhamento clínico é <strong>obrigatório</strong> (respaldo, prontuário, sem divulgação). Divulgação vem como <strong>pergunta de Sim ou Não</strong> por destino — a paciente responde ao assinar, e responder Não nunca impede o atendimento.</p>${D.IMAGE_PURPOSES.map(purposeField).join('')}${field('Prazo da autorização de divulgação *',`<select name="term" required>${D.IMAGE_TERM_OPTIONS.map(([id,label])=>`<option value="${id}" ${String(st.term||'until-revoked')===id?'selected':''}>${esc(label)}</option>`).join('')}</select>`)}${field('Observações',textarea('notes',existing?.data?.notes||'',2))}${template?'':'<p class="rel-notice error">Nenhum modelo de termo de uso de imagem ativo — crie um em Modelos antes de gerar.</p>'}<div class="rel-form-actions"><button class="btn primary" ${template?'':'disabled'}>Gerar termo para assinatura</button></div></form>`)===false)return;
   const form=$('doc-auth-form');
   form.onsubmit=async event=>{event.preventDefault();
-   if(!template)return;
+   if(!template||documentSaving)return;
+   documentSaving=true;
+   try{
    const nextPurposes={};for(const [id]of D.IMAGE_PURPOSES)nextPurposes[id]=id==='clinical'?'granted':form.elements['purpose-'+id].value;
    const term=form.elements.term.value;
-   const documentId=uuid();
+   // Termo de imagem aguardando assinatura é um só: gerar de novo
+   // atualiza o mesmo documento, nunca cria outro.
+   const pendingImage=documents().filter(row=>row.data.category==='image-authorization'&&D.DOCUMENT_DEDUP_UNSIGNED_STATUSES.includes(row.data.status)).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0]||null;
+   const documentId=pendingImage?.id||uuid();
    const doc=D.buildImageAuthorizationDocument({patient:patientFields(),clinic:CLINIC_DEFAULTS,template,purposes:nextPurposes,term,today:today(),notes:form.elements.notes.value});
-   await ctx.saved('patient-chart-save',{personId:person().id,id:documentId,version:0,kind:'patient-document',data:doc,requestId:uuid()});
+   await ctx.saved('patient-chart-save',{personId:person().id,id:documentId,version:pendingImage?.version||0,kind:'patient-document',data:pendingImage?{...doc,audit:[...(pendingImage.data.audit||[]),...doc.audit]}:doc,requestId:uuid()});
    const decided=Object.values(nextPurposes).filter(value=>value!=='pending');
    const data={purposes:nextPurposes,term,notes:form.elements.notes.value,signedOn:null,expiresOn:null,signedBy:patientFields().name,documentId,status:'pending',revokedOn:null,revokedReason:null,audit:[...(existing?.data?.audit||[]),{on:today(),by:'Equipe',action:'termo-imagem-gerado',note:'Termo de uso de imagem gerado como documento: acompanhamento clínico obrigatório e divulgação como pergunta de Sim ou Não; aguardando assinatura.'}]};
    await ctx.saved('patient-chart-save',{personId:person().id,id:existing?.id,version:existing?.version||0,kind:'image-authorization',data,requestId:uuid()},'Termo de uso de imagem gerado. Agora colha a assinatura da paciente.');
-   ctx.editor.close();setView('authorizations');};
+   ctx.editor.close();setView('authorizations');}finally{documentSaving=false;}};
  }
  function authRevokeModal(){
   const auth=latestAuthorization();
@@ -942,6 +969,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const sessionDoc=findDoc('session-open');if(sessionDoc){sessionOpenModal(sessionDoc);return true;}
   if(byAttr('new')){newDocumentModal();return true;}
   if(byAttr('new-consent')){consentModal();return true;}
+  if(byAttr('archive-duplicates')){archiveDuplicateDocuments().catch(error=>ctx.toast(error.message));return true;}
   if(byAttr('cycle-generate')){generateCycleDocuments().then(()=>ctx.setTab('documentos')).catch(error=>ctx.toast(error.message));return true;}
   if(byAttr('cycle-confer')){conferModal();return true;}
   if(byAttr('cycle-send-wa')){sendWhatsAppSession(unsignedCycleDocuments(),'documents').catch(error=>ctx.toast(error.message));return true;}

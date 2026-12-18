@@ -529,6 +529,64 @@ function suggestConsentTerms({contractedProcedureKeys=[],plannedProcedureKeys=[]
   .flatMap(template=>(template.procedureKeys||[]).filter(key=>needed.has(key)&&!covered.has(template.id+':'+key)).map(key=>({templateId:template.id,templateVersion:template.version||null,procedureKey:key,templateName:template.name})));
 }
 
+
+// Anti-duplicação de documentos (Geane, 17/12/2026: "olha o tanto de
+// contrato" + termo de imagem duplicado na Maria Eduarda). Vale para
+// TODAS as fichas: contrato é único por dia de contratação (ou pelos
+// vínculos da contratação), termo de imagem aguardando assinatura é um
+// só, TCLE é um por modelo+procedimento, anamnese aguardando
+// preenchimento/assinatura é uma por modelo. Documento assinado nunca
+// entra na limpeza — só duplicados ainda sem assinatura são arquivados,
+// mantendo o mais avançado (parcial > aguardando > prévia > rascunho) e,
+// no empate, o mais recente.
+const DOCUMENT_DEDUP_UNSIGNED_STATUSES=['draft','awaiting-review','awaiting-fill','filled','reviewed','awaiting-signature','partially-signed','sent','needs-update'];
+function normalizeDocumentTitle(title){return String(title||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();}
+function duplicateDocumentKey(data){
+ if(!data||typeof data!=='object')return null;
+ if(data.category==='contract'){
+  if(data.contractedOn)return 'contract-day:'+String(data.contractedOn).slice(0,10);
+  const ids=[...(data.contractIds||[]),data.contractId].filter(Boolean).sort();
+  if(ids.length)return 'contract-ids:'+ids.join(',');
+  return 'contract-title:'+normalizeDocumentTitle(data.title);
+ }
+ if(data.category==='image-authorization')return 'image-authorization';
+ if(data.category==='consent'){
+  const keys=[...(data.procedureKeys||[])].sort();
+  return 'consent:'+(data.templateId||normalizeDocumentTitle(data.title))+':'+keys.join(',');
+ }
+ if(data.category==='anamnesis')return 'anamnesis:'+(data.templateId||normalizeDocumentTitle(data.title));
+ if(['pre-guidance','post-guidance'].includes(data.category)&&data.appointmentId)return data.category+':'+data.appointmentId;
+ return null;
+}
+function duplicateDocumentRank(row){
+ const data=row?.data||row||{};
+ const base={'partially-signed':50,'awaiting-signature':40,'sent':40,'awaiting-review':30,'reviewed':30,'filled':30,'draft':20,'awaiting-fill':10,'needs-update':10}[data.status]||0;
+ return base+(data.previewApprovedOn?5:0)+Math.min((data.signatures||[]).length,4);
+}
+function duplicateDocumentGroups(rows=[],{preferId=null}={}){
+ const groups=new Map();
+ for(const row of rows||[]){
+  const data=row?.data||row;
+  if(!data||row?.archived||!DOCUMENT_DEDUP_UNSIGNED_STATUSES.includes(data.status))continue;
+  const key=duplicateDocumentKey(data);
+  if(!key)continue;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(row);
+ }
+ return [...groups.entries()].filter(([,group])=>group.length>1).map(([key,group])=>{
+  const sorted=[...group].sort((a,b)=>
+   (String(b.id)===String(preferId))-(String(a.id)===String(preferId))
+   ||duplicateDocumentRank(b)-duplicateDocumentRank(a)
+   ||String(b.created_at||'').localeCompare(String(a.created_at||''))
+   ||String(b.id||'').localeCompare(String(a.id||'')));
+  return {key,keep:sorted[0],archive:sorted.slice(1)};
+ });
+}
+function dedupedCycleDocuments(rows=[]){
+ const archiveIds=new Set(duplicateDocumentGroups(rows).flatMap(group=>group.archive.map(row=>row.id)));
+ return (rows||[]).filter(row=>!archiveIds.has(row.id));
+}
+
 // §11 — anamnese: respostas preservadas, declarado × complementação
 // profissional, atualização parcial com histórico, alertas sem diagnóstico
 // ou contraindicação automática.
@@ -1794,7 +1852,7 @@ async function extractModelFileText(file){
     buildContractDocument,groupContractControlsByDay,whatsappHref,normalizeWhatsappPhone,
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,
-    suggestConsentTerms,
+    suggestConsentTerms,duplicateDocumentKey,duplicateDocumentGroups,dedupedCycleDocuments,DOCUMENT_DEDUP_UNSIGNED_STATUSES,
     addOneYear,
     documentSignedOn,
     annualDocumentStatus,
