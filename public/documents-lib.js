@@ -546,6 +546,18 @@ function suggestConsentTerms({contractedProcedureKeys=[],plannedProcedureKeys=[]
 // mantendo o mais avançado (parcial > aguardando > prévia > rascunho) e,
 // no empate, o mais recente.
 const DOCUMENT_DEDUP_UNSIGNED_STATUSES=['draft','awaiting-review','awaiting-fill','filled','reviewed','awaiting-signature','partially-signed','sent','needs-update'];
+// Exclusão DEFINITIVA (Geane, 17/12/2026, caso Maria Eduarda em teste:
+// apagar os documentos gerados errados e deixar só a anamnese, sem
+// arquivar). Só documento ainda sem nenhuma assinatura pode sumir de
+// vez — assinado e parcialmente assinado nunca — e a anamnese nunca
+// entra na lista. A chave de exclusão é exigida no servidor.
+const DOCUMENT_DELETE_UNSIGNED_STATUSES=['draft','awaiting-review','awaiting-fill','filled','reviewed','awaiting-signature','sent','needs-update','refused','cancelled','superseded','archived'];
+function deletableUnsignedDocument(row){
+ const data=row?.data||row||{};
+ return data.category!=='anamnesis'
+  &&DOCUMENT_DELETE_UNSIGNED_STATUSES.includes(data.status)
+  &&!(data.signatures||[]).length;
+}
 function normalizeDocumentTitle(title){return String(title||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();}
 function duplicateDocumentKey(data){
  if(!data||typeof data!=='object')return null;
@@ -1130,6 +1142,14 @@ function validateDocumentAction(action,body){
  }
  if(action==='patient-document-addendum'){
   if(!uuid(body.originalDocumentId)||!Array.isArray(body.changes)||!body.changes.length)fail('Descreva as alterações do termo aditivo.');
+  return {};
+ }
+ if(action==='patient-document-delete-unsigned'){
+  const documents=body.documents;
+  if(!Array.isArray(documents)||!documents.length||documents.length>100
+   ||documents.some(row=>!own(row)||!uuid(row.id)||!Number.isInteger(row.version)||row.version<1)
+   ||new Set(documents.map(row=>row.id)).size!==documents.length)fail('Confira os documentos sem assinatura que serão excluídos.');
+  if(!required(body.key,80))fail('Informe a chave de exclusão.');
   return {};
  }
  fail('Operação de documentos não encontrada.',404);
@@ -1860,7 +1880,7 @@ async function extractModelFileText(file){
     buildContractDocument,groupContractControlsByDay,whatsappHref,normalizeWhatsappPhone,
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,
-    suggestConsentTerms,duplicateDocumentKey,duplicateDocumentGroups,dedupedCycleDocuments,DOCUMENT_DEDUP_UNSIGNED_STATUSES,
+    suggestConsentTerms,duplicateDocumentKey,duplicateDocumentGroups,dedupedCycleDocuments,DOCUMENT_DEDUP_UNSIGNED_STATUSES,DOCUMENT_DELETE_UNSIGNED_STATUSES,deletableUnsignedDocument,
     addOneYear,
     documentSignedOn,
     annualDocumentStatus,

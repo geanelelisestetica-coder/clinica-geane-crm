@@ -97,6 +97,26 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   documentSaving=true;
   try{for(const row of extras){const data={...row.data,status:'archived',audit:[...(row.data.audit||[]),{on:today(),by:'Equipe',action:'arquivamento-duplicado',note:'Documento duplicado arquivado; mantido um único documento aguardando assinatura. Histórico preservado.'}]};await ctx.saved('patient-chart-save',{personId:person().id,id:row.id,version:row.version,kind:'patient-document',data,requestId:uuid()});}ctx.toast(extras.length+' duplicado(s) arquivado(s). Ficou um único de cada.');ctx.setTab('documentos');}finally{documentSaving=false;}
  }
+ // Exclusão DEFINITIVA sem assinatura (Geane, 17/12/2026, Maria
+ // Eduarda em teste: apagar os gerados errados, deixar só a anamnese,
+ // sem arquivar). Lista tudo que vai sumir, anamnese e assinados
+ // ficam, e pede a chave de exclusão — conferida no servidor.
+ const deletableDocuments=()=>documents().filter(row=>D.deletableUnsignedDocument(row));
+ function deleteUnsignedDocumentsModal(){
+  const rows=deletableDocuments();
+  if(!rows.length)return ctx.toast('Nenhum documento sem assinatura para excluir nesta ficha.');
+  const kept=documents().filter(row=>!rows.includes(row));
+  const groups=new Map();
+  for(const row of rows){
+   const key=row.data.title+'|'+row.data.status;
+   groups.set(key,{title:row.data.title,status:row.data.status,count:(groups.get(key)?.count||0)+1});
+  }
+  const list=[...groups.values()].map(group=>`<li><strong>${esc(group.title)}</strong> · ${esc(D.documentStatusLabel(group.status))}${group.count>1?' · '+group.count+' documentos':''}</li>`).join('');
+  if(ctx.modal('Excluir definitivamente sem assinatura',`<form id="doc-delete-unsigned-form"><p>Estes <strong>${rows.length} documento(s)</strong> ainda sem assinatura vão <strong>sumir de vez</strong> da ficha e do histórico. Não é arquivar e não dá para desfazer:</p><ul>${list}</ul><p class="rel-muted">Ficam na ficha: ${kept.length?kept.map(row=>esc(row.data.title)).join(', '):'nenhum outro documento'}. Anamnese e documento assinado nunca são excluídos por aqui.</p>${field('Chave de exclusão *',input('key','','password','required maxlength="80" autocomplete="off" placeholder="Digite a chave de exclusão"'))}<div class="rel-form-actions"><button class="btn primary">Excluir definitivamente (${rows.length})</button></div></form>`)===false)return;
+  const form=$('doc-delete-unsigned-form');
+  form.onsubmit=event=>{event.preventDefault();
+   ctx.submit(form,'patient-document-delete-unsigned',{personId:person().id,documents:rows.map(row=>({id:row.id,version:row.version})),key:form.elements.key.value,requestId:uuid()},rows.length+' documento(s) excluído(s) definitivamente. Ficou só a anamnese e o que já estava assinado.');};
+ }
  const previewFieldsHtml=doc=>doc.fields&&Object.keys(doc.fields).length?'<h4>Prévia dos campos personalizados</h4><dl>'+Object.entries(doc.fields).filter(([,value])=>String(value||'').trim()).map(([key,value])=>`<div><dt>${esc(D.DOCUMENT_FIELD_LABELS[key]||key)}</dt><dd>${esc(String(value))}</dd></div>`).join('')+'</dl>':'';
  const editableFieldsHtml=doc=>doc.fields&&Object.keys(doc.fields).length?'<h4>Campos personalizados — pode editar</h4>'+Object.entries(doc.fields).filter(([,value])=>String(value||'').trim()).map(([key,value])=>field(D.DOCUMENT_FIELD_LABELS[key]||key,textarea('field-'+key,String(value),String(value).length>90?3:1))).join(''):'';
  const readEditedFields=(form,d)=>{const fields={...(d.fields||{})};let body=d.body||'';let clauses=(d.clauses||[]).map(c=>({...c}));for(const key of Object.keys(fields)){const el=form.elements['field-'+key];if(!el)continue;const old=String(fields[key]||''),next=el.value.trim();fields[key]=next;if(old&&next&&old!==next){body=body.split(old).join(next);clauses=clauses.map(c=>({...c,text:String(c.text||'').split(old).join(next)}));}}return {fields,body,clauses};};
@@ -401,7 +421,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const notes=ctx.entries('fiscal-note');
   return docNav('overview')
   +cycleEasySection()
-  +section('Documentos da paciente',`<div class="chart-row-actions">${duplicateArchiveCount()?button('Arquivar duplicados ('+duplicateArchiveCount()+')','data-doc-archive-duplicates',true):''}${button('Novo documento','data-doc-new',true)}${button('Preparar documentos','data-doc-prepare')}</div>`,
+  +section('Documentos da paciente',`<div class="chart-row-actions">${duplicateArchiveCount()?button('Arquivar duplicados ('+duplicateArchiveCount()+')','data-doc-archive-duplicates',true):''}${button('Novo documento','data-doc-new',true)}${button('Preparar documentos','data-doc-prepare')}${deletableDocuments().length?button('Excluir definitivamente sem assinatura ('+deletableDocuments().length+')','data-doc-delete-unsigned'):''}</div>`,
    (duplicateArchiveCount()?`<p class="chart-record-review" role="status">Há ${duplicateArchiveCount()} documento(s) duplicado(s) ainda sem assinatura nesta ficha. O ciclo acima já mostra um único de cada; toque em <strong>Arquivar duplicados</strong> para limpar a lista mantendo um só.</p>`:'')+
    `<div class="chart-totals"><div><span>Total de documentos</span><strong>${docs.length}</strong></div><div><span>Assinados</span><strong>${signed}</strong></div><div><span>Pendentes</span><strong>${pending.length}</strong></div><div><span>Precisam de atualização</span><strong>${needsUpdate}</strong></div></div>
    <p class="rel-muted">Contratos, anamneses, termos, autorizações, orientações e documentos financeiros num só lugar. Emitir um documento não cria movimentação financeira; um documento assinado só muda por nova versão ou termo aditivo.</p>`)
@@ -1027,6 +1047,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(byAttr('new')){newDocumentModal();return true;}
   if(byAttr('new-consent')){consentModal();return true;}
   if(byAttr('archive-duplicates')){archiveDuplicateDocuments().catch(error=>ctx.toast(error.message));return true;}
+  if(byAttr('delete-unsigned')){deleteUnsignedDocumentsModal();return true;}
   if(byAttr('cycle-generate')){generateCycleDocuments().then(()=>ctx.setTab('documentos')).catch(error=>ctx.toast(error.message));return true;}
   if(byAttr('cycle-confer')){conferModal();return true;}
   if(byAttr('cycle-send-wa')){sendWhatsAppSession(unsignedCycleDocuments(),'documents').catch(error=>ctx.toast(error.message));return true;}
