@@ -538,7 +538,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    const doc=D.buildContractDocument({...contractGroupContext(group,template),template});
    ctx.submit(form,'patient-chart-save',ctx.request(null,'patient-document',doc),'Contrato único do dia gerado. Aprove a prévia antes de enviar para a paciente.');};
  }
- async function consentModal(){
+ async function consentModal(preselectedTemplateId){
   // Geane, 14/12/2026: a tela de criar termos vinha vazia porque só
   // listava os sugeridos pelos procedimentos contratados. Agora lista
   // TODOS os termos de consentimento ativos (sugeridos pré-marcados) e o
@@ -551,7 +551,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const items=[];
   for(const template of consentTemplates){
    const keys=(template.procedureKeys||[]).length?template.procedureKeys:[null];
-   for(const key of keys)items.push({kind:'consent',templateId:template.id,templateName:template.name,procedureKey:key,suggested:suggestedKeys.has(template.id+':'+key)});
+   for(const key of keys)items.push({kind:'consent',templateId:template.id,templateName:template.name,procedureKey:key,suggested:suggestedKeys.has(template.id+':'+key)||template.id===preselectedTemplateId});
   }
   if(imageTemplate)items.unshift({kind:'image-authorization',templateId:imageTemplate.id,templateName:imageTemplate.name,procedureKey:null,suggested:!['active','refused','revoked'].includes(D.imageAuthorizationStatus({authorizations:authorizations(),documents:documents(),today:today()}).state)});
   if(!items.length)return ctx.toast('Nenhum modelo de termo ativo. Crie um modelo em Documentos → Modelos.');
@@ -972,13 +972,17 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(!templates){loadTemplates().then(()=>newDocumentModal());return;}
   if(ctx.modal('Novo documento',`<form id="doc-new-form">${field('Categoria *',`<select name="category" required>${options(D.DOCUMENT_CATEGORIES,'contract')}</select>`)}${field('Modelo *',`<select name="templateId" required id="doc-new-template"></select>`)}${field('Título *',input('title','','text','required maxlength="240"'))}<div class="rel-form-actions"><button class="btn primary">Criar rascunho</button></div></form>`)===false)return;
   const form=$('doc-new-form');
-  const refreshTemplates=()=>{const rows=templateOptions(form.elements.category.value);form.elements.templateId.innerHTML=rows.map(template=>`<option value="${esc(template.id)}">${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')||'<option value="">Nenhum modelo nesta categoria</option>';const selected=(templates||[]).find(row=>row.id===form.elements.templateId.value);if(selected&&!form.elements.title.value)form.elements.title.value=selected.name;};
-  form.elements.category.addEventListener('change',()=>{form.elements.title.value='';refreshTemplates();});form.elements.templateId.addEventListener('change',()=>{form.elements.title.value='';refreshTemplates();});refreshTemplates();
+  // Trocar o modelo NÃO pode reconstruir a lista: innerHTML novo volta
+  // para a primeira opção (bioestimulador) e apaga a escolha dela.
+  const refreshTemplates=()=>{const previous=form.elements.templateId.value;const rows=templateOptions(form.elements.category.value);form.elements.templateId.innerHTML=rows.map(template=>`<option value="${esc(template.id)}">${esc(template.name)} · v${esc(template.version||1)}</option>`).join('')||'<option value="">Nenhum modelo nesta categoria</option>';if(rows.some(template=>template.id===previous))form.elements.templateId.value=previous;const selected=(templates||[]).find(row=>row.id===form.elements.templateId.value);if(selected)form.elements.title.value=selected.name;};
+  form.elements.category.addEventListener('change',()=>{form.elements.templateId.value='';refreshTemplates();});
+  form.elements.templateId.addEventListener('change',()=>{const selected=(templates||[]).find(row=>row.id===form.elements.templateId.value);if(selected)form.elements.title.value=selected.name;});
+  refreshTemplates();
   form.onsubmit=event=>{event.preventDefault();
    const category=form.elements.category.value;
    if(category==='contract'){ctx.editor.close();contractModal();return;}
    if(category==='anamnesis'){ctx.editor.close();anamnesisFillModal();return;}
-   if(category==='consent'){ctx.editor.close();consentModal();return;}
+   if(category==='consent'){const chosen=form.elements.templateId.value;ctx.editor.close();consentModal(chosen);return;}
    if(category==='image-authorization'){ctx.editor.close();authEditorModal();return;}
    const template=(templates||[]).find(row=>row.id===form.elements.templateId.value);
    if(!template)return ctx.toast('Escolha um modelo para criar o documento.');
