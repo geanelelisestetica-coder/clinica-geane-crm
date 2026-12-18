@@ -1808,13 +1808,15 @@ body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-danger,body.dense-
 body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-blocked,body.dense-workspace[data-screen]:not(.luxury-dark) .campaign-notice.error,body.dense-workspace[data-screen]:not(.luxury-dark) .rel-notice.error{background:#FBEAE6}
 
 /* Item 1 (15/12/2026): botão Mensagem enviada nos lembretes */
-/* Nome nunca vertical (print Geane 17/12/2026, Iaritycia): o texto tem
-   largura mínima e os botões descem para a linha de baixo quando o
-   grupo está estreito, em vez de espremer o nome letra por letra. */
-.eh-reminder-row{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;row-gap:7px}
-.eh-reminder-row>div:first-child{flex:1 1 180px;min-width:min(180px,100%)}
-.eh-reminder-row strong,.eh-reminder-row span{overflow-wrap:break-word;word-break:normal;hyphens:none}
-.eh-reminder-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+/* Nome nunca vertical (print Geane 17/12/2026, Iaritycia): texto em
+   largura total e botões abaixo dele, sempre. Os seletores repetem o
+   tema porque a grade antiga (body:not(.luxury-dark) .eh-reminder-row,
+   display:grid 1fr auto) tem especificidade maior que a classe sozinha
+   e espremia o nome letra por letra ao lado dos dois botões. */
+body:not(.luxury-dark) .eh-reminder-row,body.luxury-dark .eh-reminder-row{display:flex;flex-direction:column;align-items:stretch;row-gap:7px}
+body:not(.luxury-dark) .eh-reminder-row>div:first-child,body.luxury-dark .eh-reminder-row>div:first-child{flex:none;width:100%;min-width:0}
+body:not(.luxury-dark) .eh-reminder-row strong,body:not(.luxury-dark) .eh-reminder-row span,body.luxury-dark .eh-reminder-row strong,body.luxury-dark .eh-reminder-row span{overflow-wrap:break-word;word-break:normal;hyphens:none}
+body:not(.luxury-dark) .eh-reminder-actions,body.luxury-dark .eh-reminder-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-start;margin-left:0;width:100%}
 .eh-sent-toggle{padding:7px 11px;font-size:12px;border-radius:9px;min-height:32px}
 .eh-reminder-sent strong,.eh-reminder-sent span{opacity:.55;text-decoration:line-through}
 .eh-reminder-sent .eh-sent-toggle{opacity:1;text-decoration:none}
