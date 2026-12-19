@@ -150,7 +150,7 @@ function showError(text){$('banner').textContent=text;$('banner').classList.remo
 async function load(options={}){
  const generation=++loadGeneration,data=await api('list&compact=1');if(generation!==loadGeneration)return;if(options.background&&!canRefresh()){sharedDataStale=true;syncRequested=true;return;}
  sharedDataStale=false;if(data.session)setSession(data.session);globalThis.GeaneLoginUI?.onSignedIn?.();revision=data.revision||'';records=data.records||[];sources=data.sources||[];lists=data.lists||[];workflowState=data.workflow||null;assignableUsers=data.users||[];
- $('startup').classList.add('hidden');$('app').classList.remove('hidden');$('banner').classList.add('hidden');$('connection').textContent='Conectado';render();if(relationshipUI?.canRefresh?.())await relationshipUI.refresh().catch(()=>{});
+ $('startup').classList.add('hidden');$('app').classList.remove('hidden');$('banner').classList.add('hidden');$('connection').textContent='Conectado';render();/* Otimização 19/12/2026: relationship-state só quando a tela de relacionamento está aberta (antes: a cada load, em qualquer tela). */if(relationshipViews.includes(view)&&relationshipUI?.canRefresh?.())await relationshipUI.refresh().catch(()=>{});
 }
 function render(){
  if(!workspaceState)return;if(view==='backup'&&!can('manage'))view='settings';for(const id of ['priority-dashboard','recovery-section','relationship-section','finance-section','campaign-section','clinic-settings-section','pricing-section','avisos-section'])$(id)?.classList.add('hidden');
@@ -183,7 +183,7 @@ function openPatient(id,tab='summary'){
 function canRefresh(){return Boolean(workspaceState&&!document.hidden&&!$('app').classList.contains('hidden')&&controllers().every(ui=>!ui?.canRefresh||ui.canRefresh()));}
 async function pollSync(force=false){
  if(syncBusy||!canRefresh()){if(force)syncRequested=true;return;}syncBusy=true;syncRequested=false;
- try{const next=await api('sync');if(next.session)setSession(next.session);if(next.revision!==revision||sharedDataStale){invalidateViews();await load({background:true});}else if(canRefresh()){if(view==='gestao'){await dashboardUI?.refresh?.();await financeUI?.refresh?.();await pricingUI?.refresh?.();}else{const ui=view==='backup'?recoveryUI:view==='finance'?financeUI:view==='campaigns'?campaignUI:view==='settings'?settingsUI:view==='avisos'?avisosUI:relationshipViews.includes(view)?relationshipUI:['dashboard','agenda','metrics'].includes(view)?dashboardUI:null;await ui?.refresh?.();}$('connection').textContent='Conectado';}}
+ try{const next=await api('sync');if(next.session)setSession(next.session);if(next.revision!==revision||sharedDataStale){invalidateViews();await load({background:true});}else{$('connection').textContent='Conectado';}/* Otimização 19/12/2026: revisão igual = nada mudou no banco; antes, a cada 60s a tela aberta recarregava relationship-state/finance-state inteiros sem necessidade. Mudança real muda a revisão e recarrega acima. */}
  catch(error){if(error.status===401||error.status===428){globalThis.GeaneLoginUI?.showLogin(error.status===428?'password-change':'login');}else if(error.status!==499)showError(error.message);}finally{syncBusy=false;if(syncRequested&&canRefresh())requestSync();}
 }
 const uiState=()=>({workflow:workflowState,records,sources,lists,users:assignableUsers,session:workspaceState});
@@ -200,7 +200,7 @@ const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchr
    A ordem dos scripts de cada pacote respeita as dependências lidas na
    instalação (ex.: receipt/finance antes de relationship; offer-editor
    antes de procedure-pricing; proposta e simulador antes da ficha). */
-const ASSET_VERSION='2026-12-17.20';
+const ASSET_VERSION='2026-12-19.1';
 const assetUrl=path=>path+'?v='+ASSET_VERSION;
 const loadedStyles=new Set(),loadedScripts=new Set(),loadingBundles=new Map();
 function loadStyle(path){
