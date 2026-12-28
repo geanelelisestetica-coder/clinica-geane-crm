@@ -196,6 +196,71 @@ globalThis.GeanePricingUI = { install(B) {
         <button type="button" class="btn secondary" data-supply-add="${esc(draft.id)}">Adicionar insumo</button>
       </section>`;
   }
+  // Composição do clube/pacote pelos avulsos (28/12/2026): ela adiciona os
+  // procedimentos avulsos com quantidade, vê a soma no avulso, o preço do
+  // clube/pacote e o desconto/economia — e pode digitar o desconto % para
+  // o preço se ajustar sozinho. O preço avulso exibido é o atual do
+  // catálogo; o guardado na linha é só retrato de reserva.
+  const componentsOf = draft => (draft.components || []).map(row => {
+    const current = drafts.get(row.catalogId);
+    const liveCents = current && current.price != null ? Math.round(Number(current.price) * 100) : null;
+    return { ...row, name: current?.name || row.name, unitPriceCents: liveCents ?? row.unitPriceCents, priceChanged: liveCents !== null && liveCents !== row.unitPriceCents };
+  });
+  function componentsTotals(draft) {
+    const lib = L();
+    const priceCents = draft.price != null ? Math.round(Number(draft.price) * 100) : null;
+    if (lib?.catalogComponentsTotals) {
+      try { return lib.catalogComponentsTotals(componentsOf(draft), priceCents); } catch { /* cai no cálculo local */ }
+    }
+    const rows = componentsOf(draft).map(row => ({ ...row, subtotalCents: row.quantity * row.unitPriceCents }));
+    const avulsoCents = rows.reduce((sum, row) => sum + row.subtotalCents, 0);
+    const discountCents = priceCents === null ? null : avulsoCents - priceCents;
+    return { rows, sessions: rows.reduce((sum, row) => sum + row.quantity, 0), avulsoCents, priceCents, discountCents, discountPercent: discountCents === null || !avulsoCents ? null : Math.round((discountCents / avulsoCents) * 1000) / 10 };
+  }
+  function componentsSummaryHtml(draft) {
+    const totals = componentsTotals(draft);
+    if (!totals.rows.length) return '<p class="pricing-help">Adicione os procedimentos avulsos para ver a soma, o desconto e precificar certo.</p>';
+    const isPlan = classificationOf(draft) === 'plano-recorrencia';
+    const months = planOf(draft).validityMonths || 12;
+    const pct = totals.discountPercent == null ? '—' : String(totals.discountPercent).replace('.', ',') + '%';
+    const line = (label, value, strong = false) => `<li${strong ? ' class="strong"' : ''}><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`;
+    return `<ul class="pricing-calc" data-components-summary>
+      ${line(`Soma no avulso (${totals.sessions} ${totals.sessions === 1 ? 'sessão' : 'sessões'})`, money(totals.avulsoCents), true)}
+      ${line(isPlan ? 'Preço do plano (total cobrado)' : 'Preço do pacote', totals.priceCents === null ? 'Não informado' : money(totals.priceCents), true)}
+      ${isPlan && totals.priceCents !== null ? line(`Equivale a ${months}× de`, money(Math.round(totals.priceCents / months)) + '/mês') : ''}
+      ${line(totals.discountCents != null && totals.discountCents < 0 ? 'Acréscimo sobre o avulso' : 'Desconto / economia da paciente', totals.discountCents === null ? 'Informe o preço acima' : `${money(Math.abs(totals.discountCents))} · ${pct}`, true)}
+    </ul>
+    <label class="pricing-field"><span>Quero dar este desconto sobre o avulso (%)</span><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-item="${esc(draft.id)}" data-field="componentsDiscountPercent" value="${totals.discountPercent == null ? '' : esc(String(totals.discountPercent))}" placeholder="Ex.: 15"></label>
+    <p class="pricing-help">Digitar o desconto ajusta o preço ${isPlan ? 'do plano e o valor mensal' : 'do pacote'} na hora. Salvar grava a composição junto ${isPlan ? 'do plano' : 'do pacote'}.</p>`;
+  }
+  function componentsHtml(draft) {
+    const classification = classificationOf(draft);
+    if (classification === 'avulso') return '';
+    const isPlan = classification === 'plano-recorrencia';
+    const chosen = new Set((draft.components || []).map(row => row.catalogId));
+    const options = [...drafts.values()]
+      .filter(item => item.id !== draft.id && classificationOf(item) === 'avulso' && item.active !== false)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    const totals = componentsTotals(draft);
+    return `<section class="pricing-components" aria-label="Procedimentos avulsos ${isPlan ? 'do plano' : 'do pacote'}"><header><h4>Procedimentos avulsos ${isPlan ? 'do plano' : 'do pacote'}</h4><span data-components-total="${esc(draft.id)}">${esc(money(totals.avulsoCents))}</span></header>
+      <div class="pricing-supply-head"><span>Procedimento avulso</span><span>Qtd.</span><span>Preço avulso</span><span>Subtotal</span><span></span></div>
+      ${totals.rows.map((row, index) => `<div class="pricing-supply-row" data-component-row="${esc(draft.id)}:${index}">
+        <span>${esc(row.name)}${row.priceChanged ? ' <small>(preço atual do catálogo)</small>' : ''}</span>
+        <input type="number" min="1" max="1000" step="1" inputmode="numeric" aria-label="Quantidade de ${esc(row.name)}" data-item="${esc(draft.id)}" data-field="componentQuantity" data-index="${index}" value="${esc(row.quantity)}">
+        <span>${esc(money(row.unitPriceCents))}</span>
+        <strong data-component-subtotal="${esc(draft.id)}:${index}">${esc(money(row.subtotalCents))}</strong>
+        <button type="button" class="btn secondary" data-component-remove="${esc(draft.id)}:${index}" aria-label="Remover ${esc(row.name)}">✕</button>
+      </div>`).join('') || '<p class="pricing-help">Nenhum procedimento avulso adicionado ainda.</p>'}
+      <div class="pricing-component-add">
+        <select aria-label="Escolher procedimento avulso" data-component-select="${esc(draft.id)}">
+          <option value="">Escolher procedimento avulso…</option>
+          ${options.map(item => `<option value="${esc(item.id)}" ${chosen.has(item.id) ? 'disabled' : ''}>${esc(item.name)}${item.price != null ? ' · ' + esc(money(Math.round(Number(item.price) * 100))) : ' · sem preço'}${chosen.has(item.id) ? ' (já adicionado)' : ''}</option>`).join('')}
+        </select>
+        <button type="button" class="btn secondary" data-component-add="${esc(draft.id)}">Adicionar avulso</button>
+      </div>
+      <div data-components-summary-host="${esc(draft.id)}">${componentsSummaryHtml(draft)}</div>
+    </section>`;
+  }
   // O catálogo do painel chama os planos de "Clube 2x" e "Clube 3x"; a
   // exibição para a Geane usa "2 aplicações", "3 aplicações" e "Full face".
   const clubPlanDisplayName=name=>({'Clube 2x':'2 aplicações','Clube 3x':'3 aplicações','Clube Full Face':'Full face'}[name]||name);
@@ -241,6 +306,7 @@ globalThis.GeanePricingUI = { install(B) {
       </div>
       ${isPlan ? `<fieldset class="pricing-plan-methods"><legend>Formas de pagamento aceitas</legend><div class="pricing-method-row">${methods.map(method => `<label class="pricing-method"><input type="checkbox" data-item="${esc(draft.id)}" data-field="paymentMethod" value="${esc(method)}" ${(plan.paymentMethods || []).includes(method) ? 'checked' : ''}> ${esc(method)}</label>`).join('')}</div>
       <p class="pricing-help">Mudar o plano vale para as novas contratações; quem já contratou continua nas condições combinadas.</p></fieldset>` : ''}
+      ${componentsHtml(draft)}
       ${suppliesHtml(draft)}
       ${isPlan ? `<section class="pricing-benefits" aria-label="Benefícios do plano"><header><h4>Benefícios do plano</h4></header>
         <h5>Crédito de aniversário</h5>
@@ -465,6 +531,14 @@ globalThis.GeanePricingUI = { install(B) {
       const cadence = card.querySelector('.pricing-cadence header span');
       if (cadence) cadence.textContent = cadenceText(draft);
     }
+    const compHost = section.querySelector(`[data-components-summary-host="${CSS.escape(id)}"]`);
+    if (compHost && document.activeElement?.dataset?.field !== 'componentsDiscountPercent') compHost.innerHTML = componentsSummaryHtml(draft);
+    const compTotal = section.querySelector(`[data-components-total="${CSS.escape(id)}"]`);
+    if (compTotal) compTotal.textContent = money(componentsTotals(draft).avulsoCents);
+    componentsTotals(draft).rows.forEach((row, index) => {
+      const sub = section.querySelector(`[data-component-subtotal="${CSS.escape(id)}:${index}"]`);
+      if (sub) sub.textContent = money(row.subtotalCents);
+    });
     const review = section.querySelector('[data-pricing-review]');
     if (review) review.innerHTML = reviewBanner();
     const simulator = section.querySelector('[data-pricing-simulator]');
@@ -505,6 +579,7 @@ globalThis.GeanePricingUI = { install(B) {
       description: draft.description || '', active: draft.active !== false,
       minutes: draft.minutes ?? null, marginPercent: draft.marginPercent ?? null,
       otherCostsCents: draft.otherCostsCents ?? null, insumos: draft.insumos || [], cadencia: draft.cadencia ?? null,
+      components: classification === 'avulso' ? [] : componentsOf(draft).map(({ catalogId, name, quantity, unitPriceCents }) => ({ catalogId, name, quantity, unitPriceCents })),
       plan: classification === 'avulso' ? null : planOf(draft),
       benefits: classification === 'plano-recorrencia' ? { birthdayCredit: birthdayOf(draft) } : null,
     };
@@ -649,6 +724,31 @@ globalThis.GeanePricingUI = { install(B) {
     }
     else if (field === 'marginPercent') draft.marginPercent = target.value === '' ? null : Number(target.value);
     else if (field === 'otherCostsCents') draft.otherCostsCents = parseMoney(target.value);
+    else if (field === 'componentQuantity' && index !== null && draft.components?.[index]) {
+      const quantity = Number(target.value);
+      if (Number.isInteger(quantity) && quantity >= 1 && quantity <= 1000) {
+        draft.components[index].quantity = quantity;
+        draft.sessions = componentsTotals(draft).sessions || draft.sessions;
+        const sessionsInput = section.querySelector(`[data-item="${CSS.escape(itemId)}"][data-field="sessions"]`);
+        if (sessionsInput) sessionsInput.value = draft.sessions;
+      }
+    }
+    else if (field === 'componentsDiscountPercent') {
+      const percent = Number(String(target.value).replace(',', '.'));
+      const totals = componentsTotals(draft);
+      if (Number.isFinite(percent) && percent >= 0 && percent <= 100 && totals.avulsoCents > 0) {
+        const priceCents = Math.round(totals.avulsoCents * (1 - percent / 100));
+        draft.price = priceCents / 100;
+        const priceInput = section.querySelector(`[data-item="${CSS.escape(itemId)}"][data-field="price"]`);
+        if (priceInput) priceInput.value = moneyText(priceCents);
+        if (classificationOf(draft) === 'plano-recorrencia') {
+          const months = planOf(draft).validityMonths || 12;
+          draft.plan = { ...planOf(draft), monthlyPriceCents: Math.round(priceCents / months) };
+          const monthlyInput = section.querySelector(`[data-item="${CSS.escape(itemId)}"][data-field="monthlyPrice"]`);
+          if (monthlyInput) monthlyInput.value = moneyText(draft.plan.monthlyPriceCents);
+        }
+      }
+    }
     else if (field === 'supplyName' && index !== null) draft.insumos[index].name = target.value;
     else if (field === 'supplyQuantity' && index !== null) draft.insumos[index].quantity = target.value === '' ? 0 : Number(target.value);
     else if (field === 'supplyUnit' && index !== null) draft.insumos[index].unit = target.value;
@@ -797,6 +897,28 @@ globalThis.GeanePricingUI = { install(B) {
     const save = event.target.closest('[data-pricing-save]');
     if (save) { await saveItem(save.dataset.pricingSave); return; }
     if (event.target.closest('[data-basis-save]')) { await saveBasis(); return; }
+    const addComponent = event.target.closest('[data-component-add]');
+    if (addComponent) {
+      const draft = drafts.get(addComponent.dataset.componentAdd);
+      const select = section.querySelector(`[data-component-select="${CSS.escape(addComponent.dataset.componentAdd)}"]`);
+      const chosen = select?.value ? drafts.get(select.value) : null;
+      if (!draft || !chosen) { notice('Escolha um procedimento avulso para adicionar.', true); return; }
+      if ((draft.components || []).some(row => row.catalogId === chosen.id)) { notice('Esse procedimento já está na composição; ajuste a quantidade.', true); return; }
+      draft.components = [...(draft.components || []), { catalogId: chosen.id, name: chosen.name, quantity: 1, unitPriceCents: chosen.price != null ? Math.round(Number(chosen.price) * 100) : 0 }];
+      draft.sessions = componentsTotals(draft).sessions || draft.sessions;
+      paint(); refreshCalc(draft.id);
+      return;
+    }
+    const removeComponent = event.target.closest('[data-component-remove]');
+    if (removeComponent) {
+      const [id, rawIndex] = removeComponent.dataset.componentRemove.split(':');
+      const draft = drafts.get(id);
+      if (!draft) return;
+      draft.components = (draft.components || []).filter((_, i) => i !== Number(rawIndex));
+      if (draft.components.length) draft.sessions = componentsTotals(draft).sessions;
+      paint(); refreshCalc(id);
+      return;
+    }
     const addSupply = event.target.closest('[data-supply-add]');
     if (addSupply) {
       const draft = drafts.get(addSupply.dataset.supplyAdd);

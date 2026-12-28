@@ -315,6 +315,43 @@ export function normalizeBirthdayCredit(value, item = {}) {
   return { enabled: value.enabled !== false, amountCents, validity, excludedProcedures: [...new Set(excluded.map(row => row.trim()))] };
 }
 
+// Composição do clube/pacote a partir dos procedimentos avulsos
+// (28/12/2026, pedido da Geane para precificar certo): cada linha guarda o
+// avulso escolhido, a quantidade (sessões daquele procedimento) e o preço
+// avulso no momento de montar. A tela resolve o preço atual do catálogo
+// quando o avulso ainda existe; o valor guardado é o retrato de reserva.
+export function normalizeCatalogComponents(value) {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > 40) fail('Confira os procedimentos avulsos do clube ou pacote.');
+  const seen = new Set();
+  return value.map(row => {
+    if (!own(row) || !slug(row.catalogId) || seen.has(row.catalogId)) fail('Confira os procedimentos avulsos do clube ou pacote.');
+    seen.add(row.catalogId);
+    const quantity = Number(row.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) fail('Informe a quantidade de cada procedimento avulso (1 a 1000).');
+    const unitPriceCents = cents(row.unitPriceCents);
+    if (unitPriceCents === null) fail('Confira o preço avulso de cada procedimento do clube ou pacote.');
+    const name = String(row.name ?? '').trim();
+    if (!name || name.length > 240) fail('Confira o nome de cada procedimento avulso do clube ou pacote.');
+    return { catalogId: row.catalogId, name, quantity, unitPriceCents };
+  });
+}
+
+// A conta que ela pediu ver: soma no avulso x preço do clube/pacote =
+// desconto/economia em R$ e %. Preço acima da soma aparece como acréscimo
+// (desconto negativo), sem esconder.
+export function catalogComponentsTotals(components = [], priceCents = null) {
+  const rows = normalizeCatalogComponents(components).map(row => ({ ...row, subtotalCents: row.quantity * row.unitPriceCents }));
+  const avulsoCents = rows.reduce((sum, row) => sum + row.subtotalCents, 0);
+  const sessions = rows.reduce((sum, row) => sum + row.quantity, 0);
+  const charged = priceCents == null ? null : cents(priceCents);
+  const discountCents = charged === null ? null : avulsoCents - charged;
+  return {
+    rows, sessions, avulsoCents, priceCents: charged, discountCents,
+    discountPercent: discountCents === null || !avulsoCents ? null : Math.round((discountCents / avulsoCents) * 1000) / 10,
+  };
+}
+
 // Campos do plano/pacote persistidos no próprio item do catálogo (sem
 // cadastro duplicado): vigência, valor mensal, formas aceitas e benefícios.
 // Relacionamento/Início leem daqui (clinic-settings → items[].benefits).
@@ -330,8 +367,10 @@ export function normalizeCatalogPlanFields(value = {}, item = {}) {
   const methods = plan.paymentMethods ?? null;
   if (methods != null && (!Array.isArray(methods) || methods.length > PLAN_PAYMENT_METHODS.length || methods.some(row => !PLAN_PAYMENT_METHODS.includes(row)))) fail('Confira as formas de pagamento aceitas no plano.');
   const benefits = own(value.benefits) ? value.benefits : own(item.benefits) ? item.benefits : null;
+  const components = classification === 'avulso' ? [] : normalizeCatalogComponents(value.components ?? item.components ?? []);
   return {
     classification,
+    components,
     plan: classification === 'avulso' ? null : {
       validityMonths: classification === 'plano-recorrencia' ? validityMonths : (plan.validityMonths == null ? null : validityMonths),
       monthlyPriceCents: classification === 'plano-recorrencia' ? monthlyPriceCents : null,
@@ -518,6 +557,7 @@ if (typeof globalThis !== 'undefined') {
     catalogClassificationOf, inferredPlanSessions, defaultBirthdayCredit,
     normalizeBirthdayCredit, normalizeCatalogPlanFields,
     withCatalogClassification, birthdayCreditRule, planPricingForProcedure,
+    normalizeCatalogComponents, catalogComponentsTotals,
     procedureCostCents, checkPriceAgainstCost, applySupplyUnitCost, applySupplyEdit, removeSupply, supplyUnitCostFromPackage, aggregateSupplies,
   };
 }

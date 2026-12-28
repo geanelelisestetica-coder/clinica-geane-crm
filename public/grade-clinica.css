@@ -317,6 +317,16 @@ body.grade-drawer-open{overflow:hidden}
 .pricing-supply-row{display:grid;grid-template-columns:minmax(0,2fr) 70px 70px minmax(0,1.2fr) 40px;gap:8px;margin-bottom:8px}
 .pricing-supply-row input{min-width:0}
 .pricing-supply-row .btn{min-width:40px;min-height:44px;padding:0}
+.pricing-components{border:1px solid #EFE3D2;border-radius:12px;padding:14px;margin:0 0 14px;background:#FDFBF8}
+.pricing-components>header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+.pricing-components h4{font-size:14px;margin:0;color:var(--ink)}
+.pricing-components header span{font-size:13px;font-weight:700;color:var(--navy)}
+.pricing-components .pricing-supply-head,.pricing-components .pricing-supply-row{grid-template-columns:minmax(0,2fr) 80px 120px 120px 40px}
+.pricing-components .pricing-supply-row{align-items:center;font-size:13px;white-space:nowrap}
+.pricing-components .pricing-supply-row>span{min-width:0;overflow-wrap:break-word}
+.pricing-component-add{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.pricing-component-add select{flex:1 1 260px;min-height:44px;min-width:0}
+.pricing-components .pricing-field{max-width:320px;margin-top:10px}
 .pricing-help{font-size:12px;line-height:1.6;color:var(--muted);margin:8px 0 0}
 .pricing-cadence{margin-bottom:14px}
 .pricing-cadence .pricing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
