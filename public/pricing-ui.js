@@ -66,6 +66,15 @@ globalThis.GeanePricingUI = { install(B) {
         otherCostsCents: draft.otherCostsCents ?? null,
         currentPriceCents: draft.price != null ? Math.round(Number(draft.price) * 100) : null,
       };
+      // Com composição de avulsos, a precificação acompanha a composição
+      // (28/12/2026): tempo, insumos e outros de cada avulso x quantidade.
+      if (classificationOf(draft) !== 'avulso' && (draft.components || []).length && lib.componentsPlanPricing) {
+        const rows = (draft.components || []).map(row => {
+          const item = drafts.get(row.catalogId);
+          return { name: item?.name || row.name, quantity: row.quantity, minutes: item?.minutes ?? null, insumos: item?.insumos || [], otherCostsCents: item?.otherCostsCents ?? null };
+        });
+        return lib.componentsPlanPricing(rows, { marginPercent: draft.marginPercent ?? 0, otherCostsCents: draft.otherCostsCents ?? null, currentPriceCents: input.currentPriceCents }, basisDraft);
+      }
       // Pacote e plano: tempo e insumos são POR SESSÃO; a conta multiplica
       // pelas sessões e mostra custo das sessões x preço cobrado e margem.
       const sessions = Number(draft.sessions);
@@ -82,8 +91,9 @@ globalThis.GeanePricingUI = { install(B) {
     const line = (label, value, strong = false) => `<li${strong ? ' class="strong"' : ''}><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`;
     return `<ul class="pricing-calc">
       ${line('Hora clínica', money(pricing.clinicalHourCents))}
-      ${line(`Custo do tempo (C) · ${pricing.minutes} min`, money(pricing.timeCostCents))}
-      ${line('Insumos (G)', money(pricing.insumosCostCents))}
+      ${pricing.fromComponents ? pricing.breakdown.map(row => line(`${row.quantity}× ${row.name} · ${row.minutes} min + insumos`, money(row.baseCents))).join('') : ''}
+      ${line(`Custo do tempo (C)${pricing.fromComponents ? ' da composição' : ''} · ${pricing.minutes} min`, money(pricing.timeCostCents))}
+      ${line(pricing.fromComponents ? 'Insumos da composição (G)' : 'Insumos (G)', money(pricing.insumosCostCents))}
       ${line('Outros custos (O)', money(pricing.otherCostsCents))}
       ${pricing.taxParts.map(part => line(part.label + ' (' + Math.round(part.rate * 100) + '% de K)', money(part.amountCents))).join('')}
       ${line('Custo total (H)', money(pricing.totalCostCents), true)}

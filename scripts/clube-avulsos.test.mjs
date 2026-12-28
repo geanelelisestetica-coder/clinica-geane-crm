@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { JSDOM } from 'jsdom';
-import { catalogComponentsTotals, normalizeCatalogComponents } from '../lib/procedure-costing.js';
+import { catalogComponentsTotals, componentsPlanPricing, defaultPricingBasis, normalizeCatalogComponents } from '../lib/procedure-costing.js';
 import { validateClinicCatalogItem } from '../lib/clinic-settings.js';
 
 // 28/12/2026 — Geane precificando: "Tipo o clube do botox: são 1 full face
@@ -25,6 +25,21 @@ test('a conta da composição: soma no avulso, preço do clube e desconto', () =
     { catalogId: 'x', name: 'X', quantity: 1, unitPriceCents: 100 },
     { catalogId: 'x', name: 'X', quantity: 1, unitPriceCents: 100 },
   ]), /avulsos/);
+});
+
+test('precificação acompanha a composição: insumos, tempo, imposto e margem', () => {
+  // Insumos reais lidos da precificação dela em 18/12/2026.
+  const pricing = componentsPlanPricing([
+    { name: 'Botox full face', quantity: 1, minutes: 60, insumos: [{ name: 'Insumos full face', quantity: 1, unit: 'un', unitCostCents: 46754 }], otherCostsCents: 0 },
+    { name: 'Botox terço superior completo', quantity: 2, minutes: 60, insumos: [{ name: 'Insumos terço superior', quantity: 1, unit: 'un', unitCostCents: 26504 }], otherCostsCents: 0 },
+  ], { marginPercent: 0, currentPriceCents: 295200 }, defaultPricingBasis());
+  assert.equal(pricing.insumosCostCents, 99762);
+  assert.equal(pricing.timeCostCents, 37701);
+  assert.equal(pricing.sessionsBaseCents, 137463);
+  assert.equal(pricing.suggestedPriceCents, 171829);
+  assert.equal(pricing.currentProfitCents, 98697);
+  assert.equal(pricing.chargedMarginPercent, 33.4);
+  assert.deepEqual(pricing.taxParts.map(part => part.amountCents), [10310, 3437, 20619]);
 });
 
 test('salvar o clube persiste a composição; avulso não guarda composição', () => {
@@ -60,9 +75,9 @@ test('tela: adicionar avulsos, mudar quantidade, desconto % e salvar persiste', 
   w.eval(pricingLib.replace(/^export /gm, '').replace(/export \{[^}]*\};?/g, ''));
   w.eval(pricingUi);
   let items = [
-    { id: 'botox-full-face', name: 'Botox full face', type: 'procedure', procedureKey: 'botox', price: 1500, sessions: null, clubKind: null, active: true, version: 1, minutes: 60, marginPercent: 30, otherCostsCents: 0, insumos: [], cadencia: null },
-    { id: 'botox-superior', name: 'Botox terço superior completo', type: 'procedure', procedureKey: 'botox', price: 990, sessions: null, clubKind: null, active: true, version: 1, minutes: 60, marginPercent: 30, otherCostsCents: 0, insumos: [], cadencia: null },
-    { id: 'club-botox', name: 'Glow 365 · Clube do Botox', type: 'annual-club', procedureKey: 'botox', price: 2952, sessions: 3, clubKind: 'botox', active: true, version: 1, minutes: 60, marginPercent: 30, otherCostsCents: 0, insumos: [], cadencia: null },
+    { id: 'botox-full-face', name: 'Botox full face', type: 'procedure', procedureKey: 'botox', price: 1500, sessions: null, clubKind: null, active: true, version: 1, minutes: 60, marginPercent: 30, otherCostsCents: 0, insumos: [{ id: 'ins-ff', name: 'Insumos full face', quantity: 1, unit: 'un', unitCostCents: 46754 }], cadencia: null },
+    { id: 'botox-superior', name: 'Botox terço superior completo', type: 'procedure', procedureKey: 'botox', price: 990, sessions: null, clubKind: null, active: true, version: 1, minutes: 60, marginPercent: 30, otherCostsCents: 0, insumos: [{ id: 'ins-ts', name: 'Insumos terço superior', quantity: 1, unit: 'un', unitCostCents: 26504 }], cadencia: null },
+    { id: 'club-botox', name: 'Glow 365 · Clube do Botox', type: 'annual-club', procedureKey: 'botox', price: 2952, sessions: 3, clubKind: 'botox', active: true, version: 1, minutes: 60, marginPercent: 0, otherCostsCents: 0, insumos: [], cadencia: null },
   ];
   const writes = [];
   const ui = w.GeanePricingUI.install({
@@ -103,6 +118,14 @@ test('tela: adicionar avulsos, mudar quantidade, desconto % e salvar persiste', 
   assert.match(text(), /Desconto \/ economia da paciente\s*R\$ 528,00 · 15,2%/);
   assert.match(text(), /Equivale a 12× de\s*R\$ 246,00\/mês/);
   assert.equal(d.querySelector('[data-field="sessions"]').value, '3');
+  // Precificação acompanha a composição (foto dela 28/12): insumos e tempo
+  // dos avulsos, não os campos vazios do clube.
+  assert.match(text(), /Insumos da composição \(G\)\s*R\$ 997,62/);
+  assert.match(text(), /Custo do tempo \(C\) da composição · 180 min\s*R\$ 377,01/);
+  assert.match(text(), /Custo das 3 sessões\s*R\$ 1\.374,63/);
+  assert.match(text(), /Preço sugerido \(K\)\s*R\$ 1\.718,29/);
+  assert.match(text(), /Lucro atual \(Q\)\s*R\$ 986,97/);
+  assert.match(text(), /Margem do plano sobre o preço cobrado\s*R\$ 986,97 · 33,4%/);
 
   // Digitar desconto de 20% ajusta preço total e mensal.
   const pct = d.querySelector('[data-field="componentsDiscountPercent"]');
@@ -137,6 +160,8 @@ test('tela: adicionar avulsos, mudar quantidade, desconto % e salvar persiste', 
   d.querySelector('[data-component-remove="club-botox:0"]').click();
   await settle();
   assert.match(text(), /Soma no avulso \(2 sessões\)\s*R\$ 1\.980,00/);
+  assert.match(text(), /Insumos da composição \(G\)\s*R\$ 530,08/);
+  assert.match(text(), /Custo das 2 sessões\s*R\$ 781,42/);
   // Remover também não mexe nas sessões do clube.
   assert.equal(d.querySelector('[data-field="sessions"]').value, '3');
 });

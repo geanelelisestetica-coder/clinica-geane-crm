@@ -446,6 +446,59 @@ export function planPricingForProcedure(input = {}, basis = defaultPricingBasis(
   };
 }
 
+// Precificação do clube/pacote a partir da composição de avulsos
+// (28/12/2026, foto da Geane: a conta abaixo não acompanhava a composição).
+// Soma, por avulso x quantidade: tempo (hora clínica), insumos e outros
+// custos daquele procedimento. Imposto/inadimplência/cartão (20%) e a
+// margem do clube/pacote incidem sobre o total, igual à fórmula de sempre.
+// rows: [{name, quantity, minutes, insumos, otherCostsCents}]
+export function componentsPlanPricing(rows = [], input = {}, basis = defaultPricingBasis()) {
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const hour = clinicalHourCents(basis);
+  if (hour === null) return { ready: false, reason: 'Complete a base da hora clínica (custos fixos, lucro desejado, dias e horas).' };
+  const marginPercent = Number(input.marginPercent ?? 0);
+  if (!Number.isFinite(marginPercent) || marginPercent < 0 || marginPercent > 100) return { ready: false, reason: 'Informe a margem do clube ou pacote (0 a 100%).' };
+  const breakdown = [];
+  let minutes = 0, timeCostCents = 0, insumosCostCents = 0, otherCostsCents = 0, sessions = 0;
+  for (const row of rows) {
+    const quantity = Number(row.quantity);
+    const rowMinutes = Number(row.minutes);
+    if (!Number.isInteger(quantity) || quantity < 1 || !Number.isFinite(rowMinutes) || rowMinutes <= 0) {
+      return { ready: false, reason: `Confira o tempo de "${row.name || 'procedimento avulso'}" para a precificação acompanhar a composição.` };
+    }
+    const rowTime = Math.round((hour * rowMinutes) / 60) * quantity;
+    const rowInsumos = suppliesCostCents(row.insumos || []) * quantity;
+    const rowOther = (cents(row.otherCostsCents ?? 0) ?? 0) * quantity;
+    breakdown.push({ name: row.name || '', quantity, minutes: rowMinutes * quantity, timeCostCents: rowTime, insumosCostCents: rowInsumos, otherCostsCents: rowOther, baseCents: rowTime + rowInsumos + rowOther });
+    minutes += rowMinutes * quantity; timeCostCents += rowTime; insumosCostCents += rowInsumos; otherCostsCents += rowOther; sessions += quantity;
+  }
+  // Outros custos próprios do clube/pacote (por sessão do campo) somam à parte.
+  const ownOther = (cents(input.otherCostsCents ?? 0) ?? 0) * sessions;
+  otherCostsCents += ownOther;
+  const baseCents = timeCostCents + insumosCostCents + otherCostsCents;
+  const marginRate = marginPercent / 100;
+  const suggestedPriceCents = Math.round((baseCents * (1 + marginRate)) / (1 - PRICING_TAX_RATE * (1 + marginRate)));
+  const taxParts = PRICING_TAX_PARTS.map(part => ({ ...part, amountCents: Math.round(part.rate * suggestedPriceCents) }));
+  const taxTotalCents = taxParts.reduce((t, part) => t + part.amountCents, 0);
+  const totalCostCents = baseCents + taxTotalCents;
+  const chargedCents = input.currentPriceCents != null ? cents(input.currentPriceCents)
+    : input.currentPrice != null ? Math.round(Number(input.currentPrice) * 100) : null;
+  const taxOnChargedCents = chargedCents == null ? null : Math.round(chargedCents * PRICING_TAX_RATE);
+  const profitCents = chargedCents == null ? null : chargedCents - baseCents - taxOnChargedCents;
+  return {
+    ready: true, fromComponents: true, breakdown,
+    clinicalHourCents: hour, minutes, timeCostCents, insumosCostCents, otherCostsCents,
+    baseCents, sessions, perSessionBaseCents: Math.round(baseCents / sessions), sessionsBaseCents: baseCents,
+    suggestedPriceCents, taxParts, taxTotalCents, totalCostCents,
+    marginPercent, marginCents: suggestedPriceCents - totalCostCents,
+    currentPriceCents: chargedCents, currentProfitCents: profitCents,
+    chargedMarginCents: profitCents,
+    chargedMarginPercent: chargedCents ? Math.round((profitCents / chargedCents) * 1000) / 10 : null,
+    taxOnChargedCents,
+    needsReview: chargedCents != null && suggestedPriceCents > chargedCents,
+  };
+}
+
 
 // ---- Preço de custo e trava de cobrança (13/12/2026) ----
 // Preço de custo = o valor que empata a conta: (tempo + insumos + outros)
@@ -557,7 +610,7 @@ if (typeof globalThis !== 'undefined') {
     catalogClassificationOf, inferredPlanSessions, defaultBirthdayCredit,
     normalizeBirthdayCredit, normalizeCatalogPlanFields,
     withCatalogClassification, birthdayCreditRule, planPricingForProcedure,
-    normalizeCatalogComponents, catalogComponentsTotals,
+    normalizeCatalogComponents, catalogComponentsTotals, componentsPlanPricing,
     procedureCostCents, checkPriceAgainstCost, applySupplyUnitCost, applySupplyEdit, removeSupply, supplyUnitCostFromPackage, aggregateSupplies,
   };
 }
