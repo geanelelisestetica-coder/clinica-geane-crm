@@ -90,6 +90,9 @@ test('tela: adicionar avulsos, mudar quantidade, desconto % e salvar persiste', 
     await settle();
   };
   await add('botox-full-face');
+  // Regressão 28/12: adicionar avulso NÃO sobrescreve as 3 sessões do clube.
+  assert.equal(d.querySelector('[data-field="sessions"]').value, '3');
+  assert.match(text(), /o campo “Sessões em 1 ano de cuidado” segue 3/);
   await add('botox-superior');
   // Quantidade do terço superior: 1 → 2, recalcula na hora.
   const qty = d.querySelector('[data-field="componentQuantity"][data-index="1"]');
@@ -103,11 +106,16 @@ test('tela: adicionar avulsos, mudar quantidade, desconto % e salvar persiste', 
 
   // Digitar desconto de 20% ajusta preço total e mensal.
   const pct = d.querySelector('[data-field="componentsDiscountPercent"]');
+  pct.focus();
   pct.value = '20';
   pct.dispatchEvent(new w.Event('input', { bubbles: true }));
   await settle();
   assert.equal(d.querySelector('[data-field="price"]').value, '2784,00');
   assert.equal(d.querySelector('[data-field="monthlyPrice"]').value, '232,00');
+  // Regressão 28/12: o resumo acompanha o desconto digitado, sem repintar.
+  assert.match(text(), /Preço do plano \(total cobrado\)\s*R\$ 2\.784,00/);
+  assert.match(text(), /Desconto \/ economia da paciente\s*R\$ 696,00 · 20%/);
+  assert.match(text(), /Equivale a 12× de\s*R\$ 232,00\/mês/);
   // Volta para o preço dela antes de salvar.
   const price = d.querySelector('[data-field="price"]');
   price.value = '2952,00';
@@ -129,4 +137,50 @@ test('tela: adicionar avulsos, mudar quantidade, desconto % e salvar persiste', 
   d.querySelector('[data-component-remove="club-botox:0"]').click();
   await settle();
   assert.match(text(), /Soma no avulso \(2 sessões\)\s*R\$ 1\.980,00/);
+  // Remover também não mexe nas sessões do clube.
+  assert.equal(d.querySelector('[data-field="sessions"]').value, '3');
+});
+
+test('tela: pacote com 2 avulsos diferentes salva e persiste', async t => {
+  const dom = new JSDOM('<!doctype html><body><div id="records-section"></div></body>', { runScripts: 'outside-only' });
+  t.after(() => dom.window.close());
+  const w = dom.window, d = w.document;
+  w.structuredClone = structuredClone;
+  w.eval(pricingLib.replace(/^export /gm, '').replace(/export \{[^}]*\};?/g, ''));
+  w.eval(pricingUi);
+  let items = [
+    { id: 'limpeza', name: 'Limpeza de pele', type: 'procedure', procedureKey: 'botox', price: 210, sessions: null, clubKind: null, active: true, version: 1, minutes: 60, marginPercent: 30, otherCostsCents: 0, insumos: [], cadencia: null },
+    { id: 'peeling', name: 'Peeling químico', type: 'procedure', procedureKey: 'botox', price: 350, sessions: null, clubKind: null, active: true, version: 1, minutes: 45, marginPercent: 30, otherCostsCents: 0, insumos: [], cadencia: null },
+    { id: 'pacote-pele', name: 'Pacote Pele Renovada', type: 'combo', classification: 'pacote', procedureKey: 'botox', price: 1400, sessions: 6, clubKind: null, active: true, version: 1, minutes: 60, marginPercent: 30, otherCostsCents: 0, insumos: [], cadencia: null },
+  ];
+  const writes = [];
+  const ui = w.GeanePricingUI.install({
+    esc: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
+    toast: () => {},
+    api: async (action, body) => {
+      if (action === 'clinic-settings') return { items, notice: '', pricingBasis: w.GeanePricingLib.defaultPricingBasis(), pricingBasisVersion: 1 };
+      writes.push({ action, body });
+      const data = validateClinicCatalogItem(body.data);
+      items = items.map(item => item.id === body.id ? { ...item, ...data, version: item.version + 1 } : item);
+      return { state: { items, notice: '', pricingBasis: w.GeanePricingLib.defaultPricingBasis(), pricingBasisVersion: 1 } };
+    },
+  });
+  ui.render('gestao');
+  await settle(); await settle();
+  d.querySelector('[data-pricing-open="pacote-pele"]').click();
+  await settle();
+  const text = () => d.querySelector('[data-pricing-card="pacote-pele"]').textContent.replace(/\s+/g, ' ');
+  for (const id of ['limpeza', 'peeling']) {
+    d.querySelector('[data-component-select="pacote-pele"]').value = id;
+    d.querySelector('[data-component-add="pacote-pele"]').click();
+    await settle();
+  }
+  assert.equal(d.querySelector('[data-field="sessions"]').value, '6');
+  assert.match(text(), /Soma no avulso \(2 sessões\)\s*R\$ 560,00/);
+  d.querySelector('[data-pricing-save="pacote-pele"]').click();
+  await settle(); await settle();
+  assert.equal(writes[0].body.data.sessions, 6);
+  assert.equal(writes[0].body.data.components.length, 2);
+  assert.match(d.querySelector('#pricing-notice').textContent, /salvo/i);
+  assert.match(text(), /Soma no avulso \(2 sessões\)\s*R\$ 560,00/);
 });

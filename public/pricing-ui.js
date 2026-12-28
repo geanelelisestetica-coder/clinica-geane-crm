@@ -223,13 +223,15 @@ globalThis.GeanePricingUI = { install(B) {
     const isPlan = classificationOf(draft) === 'plano-recorrencia';
     const months = planOf(draft).validityMonths || 12;
     const pct = totals.discountPercent == null ? '—' : String(totals.discountPercent).replace('.', ',') + '%';
-    const line = (label, value, strong = false) => `<li${strong ? ' class="strong"' : ''}><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`;
+    const line = (key, label, value, strong = false) => `<li${strong ? ' class="strong"' : ''}><span data-summary-label="${key}">${esc(label)}</span><strong data-summary-value="${key}">${esc(value)}</strong></li>`;
+    const sessionsHint = draft.sessions != null && Number(draft.sessions) !== totals.sessions
+      ? `<p class="pricing-help" data-summary-sessions-hint>A composição soma ${totals.sessions} ${totals.sessions === 1 ? 'sessão' : 'sessões'}; o campo “${isPlan ? 'Sessões em 1 ano de cuidado' : 'Número de sessões'}” segue ${esc(draft.sessions)} — ajuste lá se quiser igualar.</p>` : '';
     return `<ul class="pricing-calc" data-components-summary>
-      ${line(`Soma no avulso (${totals.sessions} ${totals.sessions === 1 ? 'sessão' : 'sessões'})`, money(totals.avulsoCents), true)}
-      ${line(isPlan ? 'Preço do plano (total cobrado)' : 'Preço do pacote', totals.priceCents === null ? 'Não informado' : money(totals.priceCents), true)}
-      ${isPlan && totals.priceCents !== null ? line(`Equivale a ${months}× de`, money(Math.round(totals.priceCents / months)) + '/mês') : ''}
-      ${line(totals.discountCents != null && totals.discountCents < 0 ? 'Acréscimo sobre o avulso' : 'Desconto / economia da paciente', totals.discountCents === null ? 'Informe o preço acima' : `${money(Math.abs(totals.discountCents))} · ${pct}`, true)}
-    </ul>
+      ${line('avulso', `Soma no avulso (${totals.sessions} ${totals.sessions === 1 ? 'sessão' : 'sessões'})`, money(totals.avulsoCents), true)}
+      ${line('price', isPlan ? 'Preço do plano (total cobrado)' : 'Preço do pacote', totals.priceCents === null ? 'Não informado' : money(totals.priceCents), true)}
+      ${isPlan && totals.priceCents !== null ? line('monthly', `Equivale a ${months}× de`, money(Math.round(totals.priceCents / months)) + '/mês') : ''}
+      ${line('discount', totals.discountCents != null && totals.discountCents < 0 ? 'Acréscimo sobre o avulso' : 'Desconto / economia da paciente', totals.discountCents === null ? 'Informe o preço acima' : `${money(Math.abs(totals.discountCents))} · ${pct}`, true)}
+    </ul>${sessionsHint}
     <label class="pricing-field"><span>Quero dar este desconto sobre o avulso (%)</span><input type="number" min="0" max="100" step="0.5" inputmode="decimal" data-item="${esc(draft.id)}" data-field="componentsDiscountPercent" value="${totals.discountPercent == null ? '' : esc(String(totals.discountPercent))}" placeholder="Ex.: 15"></label>
     <p class="pricing-help">Digitar o desconto ajusta o preço ${isPlan ? 'do plano e o valor mensal' : 'do pacote'} na hora. Salvar grava a composição junto ${isPlan ? 'do plano' : 'do pacote'}.</p>`;
   }
@@ -533,6 +535,19 @@ globalThis.GeanePricingUI = { install(B) {
     }
     const compHost = section.querySelector(`[data-components-summary-host="${CSS.escape(id)}"]`);
     if (compHost && document.activeElement?.dataset?.field !== 'componentsDiscountPercent') compHost.innerHTML = componentsSummaryHtml(draft);
+    else if (compHost) {
+      // Desconto em digitação: atualizar as linhas do resumo no lugar,
+      // sem repintar (repintar perderia o foco) — resumo e campos juntos.
+      const totals = componentsTotals(draft);
+      const isPlan = classificationOf(draft) === 'plano-recorrencia';
+      const months = planOf(draft).validityMonths || 12;
+      const pct = totals.discountPercent == null ? '—' : String(totals.discountPercent).replace('.', ',') + '%';
+      const set = (key, label, value) => { const l = compHost.querySelector(`[data-summary-label="${key}"]`); const v = compHost.querySelector(`[data-summary-value="${key}"]`); if (l && label != null) l.textContent = label; if (v && value != null) v.textContent = value; };
+      set('avulso', `Soma no avulso (${totals.sessions} ${totals.sessions === 1 ? 'sessão' : 'sessões'})`, money(totals.avulsoCents));
+      set('price', null, totals.priceCents === null ? 'Não informado' : money(totals.priceCents));
+      set('monthly', null, totals.priceCents === null ? null : money(Math.round(totals.priceCents / months)) + '/mês');
+      set('discount', totals.discountCents != null && totals.discountCents < 0 ? 'Acréscimo sobre o avulso' : 'Desconto / economia da paciente', totals.discountCents === null ? 'Informe o preço acima' : `${money(Math.abs(totals.discountCents))} · ${pct}`);
+    }
     const compTotal = section.querySelector(`[data-components-total="${CSS.escape(id)}"]`);
     if (compTotal) compTotal.textContent = money(componentsTotals(draft).avulsoCents);
     componentsTotals(draft).rows.forEach((row, index) => {
@@ -728,9 +743,9 @@ globalThis.GeanePricingUI = { install(B) {
       const quantity = Number(target.value);
       if (Number.isInteger(quantity) && quantity >= 1 && quantity <= 1000) {
         draft.components[index].quantity = quantity;
-        draft.sessions = componentsTotals(draft).sessions || draft.sessions;
-        const sessionsInput = section.querySelector(`[data-item="${CSS.escape(itemId)}"][data-field="sessions"]`);
-        if (sessionsInput) sessionsInput.value = draft.sessions;
+        // Sessões do clube/pacote NÃO são sobrescritas pela soma dos
+        // avulsos (28/12: 3 sessões viravam 1 ao adicionar). O resumo
+        // só sugere; quem muda o campo é ela.
       }
     }
     else if (field === 'componentsDiscountPercent') {
@@ -905,7 +920,6 @@ globalThis.GeanePricingUI = { install(B) {
       if (!draft || !chosen) { notice('Escolha um procedimento avulso para adicionar.', true); return; }
       if ((draft.components || []).some(row => row.catalogId === chosen.id)) { notice('Esse procedimento já está na composição; ajuste a quantidade.', true); return; }
       draft.components = [...(draft.components || []), { catalogId: chosen.id, name: chosen.name, quantity: 1, unitPriceCents: chosen.price != null ? Math.round(Number(chosen.price) * 100) : 0 }];
-      draft.sessions = componentsTotals(draft).sessions || draft.sessions;
       paint(); refreshCalc(draft.id);
       return;
     }
@@ -915,7 +929,6 @@ globalThis.GeanePricingUI = { install(B) {
       const draft = drafts.get(id);
       if (!draft) return;
       draft.components = (draft.components || []).filter((_, i) => i !== Number(rawIndex));
-      if (draft.components.length) draft.sessions = componentsTotals(draft).sessions;
       paint(); refreshCalc(id);
       return;
     }

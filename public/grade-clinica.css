@@ -481,6 +481,9 @@ body.luxury-dark .avisos-item[data-severity="info"] .avisos-severity{background:
   .pricing-supply-head{display:none}
   .pricing-supply-row{grid-template-columns:minmax(0,1fr) 70px 64px;grid-template-rows:auto auto}
   .pricing-supply-row input[data-field="supplyName"]{grid-column:1/4}
+  .pricing-components .pricing-supply-head{display:none}
+  .pricing-components .pricing-supply-row{grid-template-columns:64px minmax(0,1fr) minmax(0,1fr) 40px;white-space:normal}
+  .pricing-components .pricing-supply-row>span:first-child{grid-column:1/5;overflow-wrap:break-word}
   .routine-agenda-controls{margin:0 0 12px}
   .avisos-item .btn{width:100%}
   .grade-modal{padding:20px}
