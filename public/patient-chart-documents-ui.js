@@ -310,16 +310,16 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(!quiet)ctx.toast(failures.length?created+' documento(s) gerado(s). Falhou: '+failures.join(' · '):created?created+' documento(s) gerado(s). Aprove a prévia do contrato antes de enviar para assinar.':controls.length?'Nada novo para gerar: contrato, termos e autorização já estão na ficha.':'Sem contratação lançada nesta ficha ainda: lance a contratação para gerar contrato e TCLE. O termo de imagem é gerado mesmo sem contratação.');
   return created;
  }
- async function sendWhatsAppSession(docs,purpose){
+ async function sendWhatsAppSession(docs,purpose,options={}){
   if(whatsappSending)return ctx.toast('Gerando o link, aguarde um instante.');
   const pendingPreview=docs.filter(row=>row.data.category==='contract'&&['draft','awaiting-review'].includes(row.data.status));
   if(pendingPreview.length){ctx.toast('Aprove a prévia do contrato antes de enviar para a paciente.');conferModal();return;}
   docs=docs.filter(row=>purpose==='anamnesis'||['awaiting-signature','partially-signed'].includes(row.data.status));
   if(!docs.length)return ctx.toast('Nenhum documento liberado aguardando assinatura para enviar.');
   whatsappSending=true;
-  try{return await sendWhatsAppSessionNow(docs,purpose);}finally{whatsappSending=false;}
+  try{return await sendWhatsAppSessionNow(docs,purpose,null,options);}finally{whatsappSending=false;}
  }
- async function sendWhatsAppSessionNow(docs,purpose,phoneOverride){
+ async function sendWhatsAppSessionNow(docs,purpose,phoneOverride,options={}){
   const phone=waPhone(phoneOverride||patientFields().phone);
   const token=uuid(),code=String(Math.floor(100000+Math.random()*900000));
   const expires=new Date(today()+'T12:00:00');expires.setDate(expires.getDate()+7);
@@ -338,7 +338,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const intro=phone
    ?'<p><strong>Link pronto.</strong> Toque em <strong>Abrir WhatsApp da paciente</strong> — abre direto na conversa dela, com a mensagem preenchida.</p>'
    :'<p>Telefone inválido ou faltando na ficha. Copie a mensagem e envie pelo WhatsApp, ou corrija o telefone da paciente e gere de novo:</p>';
-  if(ctx.modal(purpose==='anamnesis'?'Enviar anamnese no WhatsApp':'Enviar documentos no WhatsApp',`${intro}${field('Mensagem',textarea('waMessage',message,6))}<div class="rel-form-actions">${whatsappHref?`<a class="btn doc-wa-btn" data-doc-cycle-open-wa href="${esc(whatsappHref)}" target="_blank" rel="noopener">Abrir WhatsApp da paciente</a>`:''}<button type="button" class="btn secondary" data-doc-cycle-copy>Copiar mensagem</button></div>`)!==false){
+  if(ctx.modal(purpose==='anamnesis'?'Enviar anamnese no WhatsApp':'Enviar documentos no WhatsApp',`${intro}${field('Mensagem',textarea('waMessage',message,6))}<div class="rel-form-actions">${whatsappHref?`<a class="btn doc-wa-btn" data-doc-cycle-open-wa href="${esc(whatsappHref)}" target="_blank" rel="noopener">Abrir WhatsApp da paciente</a>`:''}<button type="button" class="btn secondary" data-doc-cycle-copy>Copiar mensagem</button></div>`,options.force?{force:true}:undefined)!==false){
    const copyButton=document.querySelector('[data-doc-cycle-copy]');
    if(copyButton)copyButton.onclick=async()=>{try{await navigator.clipboard.writeText(message);ctx.toast('Mensagem copiada.');}catch{const area=document.querySelector('[name="waMessage"]');area?.focus();area?.select();ctx.toast('Selecione e copie a mensagem.');}};
   }
@@ -528,7 +528,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(ctx.modal('Ver documento',`<div class="doc-view"><p><strong>${esc(D.documentCategoryLabel(d.category))}</strong> · ${docStatusChip(row)}</p><div class="doc-body">${esc(d.body||'Sem texto registrado.')}</div>${(d.clauses||[]).length?`<h4>Cláusulas</h4><ul>${d.clauses.map(clause=>`<li><strong>${esc(clause.title)}</strong> — ${clause.included?'incluída':'não incluída'}<br>${esc(clause.text)}</li>`).join('')}</ul>`:''}${d.fields&&Object.keys(d.fields).length?`<h4>Campos</h4><dl>${Object.entries(d.fields).map(([key,value])=>`<div><dt>${esc(D.DOCUMENT_FIELD_LABELS[key]||key)}</dt><dd>${esc(String(value))}</dd></div>`).join('')}</dl>`:''}<h4>Signatários</h4><ul>${(d.signatories||[]).map(signatory=>`<li>${esc(signatory.name||'A definir')} · ${esc(D.signatoryRoleLabel(signatory.role))} · ${signatory.status==='signed'?'assinou':'pendente'}</li>`).join('')}</ul>${(d.signatures||[]).length?`<h4>Assinaturas registradas</h4><ul>${d.signatures.map(signature=>`<li>${esc(signature.name)} · ${esc(D.signatureModalityLabel(signature.modality))} · ${fmt(signature.signedOn)} · ${esc(signature.professional||'')}</li>`).join('')}</ul>`:''}${missingFieldsNote(row)}${divergencesNote(row)}</div>`)===false)return;
  }
  function editDocumentModal(row){
-  const d=row.data;
+  const d=D.refreshLegacyContract?D.refreshLegacyContract(row.data):row.data;
   if(!['draft','awaiting-review'].includes(d.status))return ctx.toast('Documentos assinados ou em assinatura só mudam por nova versão ou termo aditivo.');
   if(ctx.modal('Editar rascunho',`<form id="doc-edit-form">${field('Título *',input('title',d.title,'text','required maxlength="240"'))}${field('Validade das sessões (conforme procedimento/plano contratado)',input('executionDeadline',d.executionDeadline||'','date'))}${d.category==='contract'?editableFieldsHtml(d):''}${field(d.category==='contract'?'Texto integral do contrato *':'Texto do documento *',textarea('body',d.body||'',18))}${(d.clauses||[]).map((clause,index)=>`<label class="finance-check"><input type="checkbox" name="clause-${index}" ${clause.included?'checked':''}> Incluir cláusula: ${esc(clause.title)}</label>`).join('')}${field('Observações internas (não vão no contrato)',textarea('notes',d.notes||'',2))}<div class="rel-form-actions"><button class="btn primary">Salvar rascunho</button></div></form>`)===false)return;
   const form=$('doc-edit-form');
@@ -540,7 +540,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    ctx.submit(form,'patient-chart-save',ctx.request(row,'patient-document',data),'Rascunho salvo.');};
  }
  function reviewDocumentModal(row,{resend=false}={}){
-  const d=row.data;
+  const d=D.refreshLegacyContract?D.refreshLegacyContract(row.data):row.data;
   if(resend&&((d.signatures||[]).length||['signed','partially-signed'].includes(d.status)))return ctx.toast('Contrato já assinado não muda. Correção só por novo documento ou termo aditivo.');
   const missing=(d.missingFields||[]).filter(key=>!String(d.fields?.[key]||'').trim()).map(key=>D.DOCUMENT_FIELD_LABELS[key]||key);
   const title=resend?'Editar e reenviar contrato':'Conferir contrato inteiro antes de enviar';
@@ -554,12 +554,19 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    const body=D.applyContractFieldLines?D.applyContractFieldLines(form.elements.body.value,edited.fields):form.elements.body.value;
    const data={...d,fields:edited.fields,body,clauses:edited.clauses,partial:{isPartial:!!d.partial?.isPartial,notContracted:d.partial?.notContracted||[],clause:null,motive:null},status:'awaiting-signature',previewApprovedOn:today(),previewApprovedBy:CLINIC_DEFAULTS.professionalName,reviewedOn:today(),reviewedBy:CLINIC_DEFAULTS.professionalName,notes:form.elements.notes.value,missingFields:(d.missingFields||[]).filter(key=>!String(edited.fields[key]||'').trim()),audit:[...(d.audit||[]),{on:today(),by:'Equipe',action:resend?'editar-e-reenviar':'previa-aprovada',note:resend?'Contrato corrigido antes da assinatura, conferido inteiro e aprovado para reenviar em nova versão.':'Contrato conferido inteiro e aprovado; liberado para enviar à paciente.'}]};
    if(!resend){ctx.submit(form,'patient-chart-save',ctx.request(row,'patient-document',data),'Contrato aprovado. Agora pode enviar para a paciente assinar.');return;}
+   // Salvar uma vez só: a nova versão já nasce aprovada e a tela troca
+   // direto para o WhatsApp — sem deixar o formulário velho aberto
+   // para um segundo salvar cair no conflito de versão.
+   if(form.dataset.saving)return;
+   form.dataset.saving='1';
+   const submitButton=form.querySelector('.rel-form-actions .btn.primary');
+   if(submitButton)submitButton.disabled=true;
    try{
     const result=await ctx.saved('patient-document-edit-resend',{personId:person().id,documentId:row.id,documentVersion:row.version,data,requestId:uuid()},'Nova versão do contrato salva e aprovada. Link anterior invalidado.');
     const newId=result?.result?.id;
     ctx.setTab('documentos');
-    if(newId)await sendWhatsAppSession([{id:newId,data:{...data,contractVersion:(d.contractVersion||1)+1}}],'documents');
-   }catch(error){ctx.toast(error.message);}
+    if(newId)await sendWhatsAppSession([{id:newId,data:{...data,contractVersion:(d.contractVersion||1)+1}}],'documents',{force:true});
+   }catch(error){delete form.dataset.saving;if(submitButton)submitButton.disabled=false;ctx.toast(error.message);}
   };
  }
  function contractModal(){

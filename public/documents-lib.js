@@ -422,6 +422,36 @@ function applyContractFieldLines(body,fields={}){
  }
  return text;
 }
+// Frase que o contrato antigo gravava sozinho no campo manual.
+// Campo manual é da Geane: sem fonte, vazio — essa frase nunca é
+// fonte, então ela é limpa onde aparecer (geração e contrato antigo
+// já gerado aguardando assinatura).
+const INVENTED_SPECIFIC_CONDITIONS=/^sem condi[cç][oõ]es espec[ií]ficas/i;
+const cleanSpecificConditions=value=>INVENTED_SPECIFIC_CONDITIONS.test(String(value||'').trim())?'':String(value||'');
+// Contrato gerado antes do texto consolidado (29/12/2026) continua na
+// ficha com corpo/cláusulas antigos e a anti-duplicação impede gerar
+// outro. Ao conferir/editar um contrato ainda não assinado, o corpo
+// nasce de novo do texto consolidado, com os campos já registrados e
+// os manuais no quadro-resumo. Assinado nunca passa por aqui.
+function refreshLegacyContract(doc,template=null){
+ if(!doc||doc.category!=='contract')return doc;
+ const fields={...(doc.fields||{})};
+ fields.specificConditions=cleanSpecificConditions(fields.specificConditions);
+ if(String(doc.body||'').includes('QUADRO-RESUMO DA CONTRATAÇÃO'))return {...doc,fields};
+ const model=template&&String(template.body||'').includes('QUADRO-RESUMO DA CONTRATAÇÃO')?template:defaultDocumentTemplates().find(row=>row.id==='tpl-contract');
+ if(!model)return {...doc,fields};
+ if(!fields.paymentTerms){
+  const parts=[fields.paymentMethod,
+   Number(fields.installments)>1?fields.installments+'x de '+fields.installmentAmount:'',
+   fields.downPayment&&!/R\$\s*0,00/.test(fields.downPayment)?'entrada de '+fields.downPayment:'',
+   fields.dueDates?'vencimento(s) em '+fields.dueDates:''].filter(Boolean);
+  fields.paymentTerms=parts.join(' · ');
+ }
+ let body=String(model.body).replace(FIELD_PATTERN,(match,key)=>String(fields[key]??''));
+ body=applyContractFieldLines(body,fields);
+ const missingFields=[...new Set([...(doc.missingFields||[]),...CONTRACT_MANUAL_FIELDS])].filter(key=>!String(fields[key]||'').trim());
+ return {...doc,fields,body,clauses:[],templateId:model.id,templateVersion:model.version,missingFields};
+}
 function buildContractDocument({patient={},clinic={},contract={},planning=null,ledger=null,template=null,today}={}){
  const plannedItems=(planning?.items||[]).map(item=>({id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||1),unit:item.unit||'un.',unitPrice:Number(item.unitPrice||0)}));
  const contractedItems=(contract?.items||contract?.terms?.items||[]).map(item=>{const planned=(planning?.items||[]).find(row=>String(row.id||row.planItemId||row.name)===String(item.id||item.planItemId||item.name)||row.name===item.name);return {id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||planned?.quantity||1),unit:item.unit||planned?.unit||'un.',unitPrice:Number(item.unitPrice||item.quotedAmount||planned?.unitPrice||0),region:item.region||planned?.region||''};});
@@ -465,13 +495,25 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
    // Manuais: pré-preenchimento só de fonte rastreável (resumo da
    // forma de pagamento registrada na contratação/financeiro).
    paymentTerms:contract.paymentTerms||contract.paymentSummary||'',
-   specificConditions:contract.specificConditions||'',
+   specificConditions:cleanSpecificConditions(contract.specificConditions),
   },
   finance:{credits:[],barters:[],payerName:ledger?.data?.payerName||'',beneficiaryName:patient.name||''},
  };
  // Campos dinâmicos valem no corpo e nas cláusulas do modelo (ex.:
  // benefícios/cortesias); cláusulas opcionais nascem não incluídas e a
  // revisão do rascunho decide incluí-las.
+ // Valor por item só aparece se fechar com o valor final contratado:
+ // item único recebe o total do contrato; vários itens cuja soma não
+ // fecha (ex.: preço velho do planejamento) saem sem valor, nunca com
+ // número que contradiz o quadro-resumo.
+ const finalValue=Number(context.contract.finalAmount);
+ if(Number.isFinite(finalValue)&&finalValue>0&&contractedItems.length){
+  const itemsSum=contractedItems.reduce((sum,item)=>sum+item.quantity*Number(item.unitPrice||0),0);
+  if(Math.abs(itemsSum-finalValue)>0.01){
+   if(contractedItems.length===1)contractedItems[0].unitPrice=finalValue/contractedItems[0].quantity;
+   else for(const item of contractedItems)item.unitPrice=0;
+  }
+ }
  if(!context.contract.paymentTerms){
   const parts=[context.contract.paymentMethod,
    Number(context.contract.installments)>1?context.contract.installments+'x de '+moneyBRL(context.contract.installmentAmount):'',
@@ -1960,7 +2002,7 @@ async function extractModelFileText(file){
     defaultDocumentTemplates,
     extractModelFileText,
     MODEL_FILE_LIMIT,
-    buildContractDocument,groupContractControlsByDay,whatsappHref,normalizeWhatsappPhone,CONTRACT_MANUAL_FIELDS,applyContractFieldLines,
+    buildContractDocument,groupContractControlsByDay,whatsappHref,normalizeWhatsappPhone,CONTRACT_MANUAL_FIELDS,applyContractFieldLines,refreshLegacyContract,cleanSpecificConditions,
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,
     suggestConsentTerms,duplicateDocumentKey,duplicateDocumentGroups,dedupedCycleDocuments,DOCUMENT_DEDUP_UNSIGNED_STATUSES,DOCUMENT_DELETE_UNSIGNED_STATUSES,deletableUnsignedDocument,

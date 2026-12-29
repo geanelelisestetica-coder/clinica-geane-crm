@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
-import {defaultDocumentTemplates} from '../lib/patient-chart-documents.js';
+import {defaultDocumentTemplates,refreshLegacyContract,buildContractDocument} from '../lib/patient-chart-documents.js';
 import {mutatePatientChart} from '../lib/patient-chart.js';
 import {readDocumentTemplates} from '../lib/document-templates-repository.js';
 
@@ -57,7 +57,7 @@ test('clicando: gerar, conferir inteiro, manuais, aprovar, enviar, editar e reen
  for(const script of scripts)w.eval(script);
  const esc=value=>String(value??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  const editor=d.querySelector('#editor');editor.close=()=>{editor.innerHTML='';};
- const entries=[];const db=fakeDb(entries);const toasts=[];
+ const entries=[];const db=fakeDb(entries);const toasts=[];const modalCalls=[];
  const saved=async(action,body,text)=>mutatePatientChart(db,action,body,{actorName:'Geane (teste)'});
  const ui=w.GeanePatientDocumentsUI.install({
   esc,field:(name,control)=>`<label><span>${name}</span>${control}</label>`,
@@ -68,7 +68,7 @@ test('clicando: gerar, conferir inteiro, manuais, aprovar, enviar, editar e reen
   section:(title,actions,body)=>`<section><h3>${title}</h3>${actions||''}${body||''}</section>`,
   status:(kind,label)=>`<span>${label}</span>`,cardDetails:'',empty:text=>`<p>${text}</p>`,
   money:value=>'R$ '+Number(value||0).toFixed(2),fmt:value=>value||'',today:()=>today,icon:()=>'',
-  modal:(title,html)=>{editor.innerHTML='<h3>'+title+'</h3>'+html;return true;},
+  modal:(title,html,options)=>{modalCalls.push({title,options});if(editor.dataset.dirty&&!options?.force)return false;editor.innerHTML='<h3>'+title+'</h3>'+html;return true;},
   submit:async(form,action,body)=>{await saved(action,body);},
   saved,
   api:async action=>action==='document-templates'?{templates:defaultDocumentTemplates()}:{},
@@ -151,7 +151,11 @@ test('clicando: gerar, conferir inteiro, manuais, aprovar, enviar, editar e reen
  const resendForm=editor.querySelector('#doc-review-form');
  assert.match(editor.textContent,/Editar e reenviar contrato/);
  resendForm.elements['field-paymentTerms'].value='Cartão de crédito em 3x de R$ 800,00, sem juros.';
+ // Formulário "sujo" (ela digitou): salvar não pode pedir para
+ // descartar alterações nem deixar o formulário velho aberto.
+ editor.dataset.dirty='1';
  await resendForm.onsubmit({preventDefault(){}});
+ await resendForm.onsubmit({preventDefault(){}}); // clique duplo não duplica
  await tick();await tick();await tick();
  assert.equal(contracts().length,2,'nova versão + anterior preservada');
  const old=contracts().find(row=>row.id===v1.id);
@@ -168,6 +172,8 @@ test('clicando: gerar, conferir inteiro, manuais, aprovar, enviar, editar e reen
  assert.notEqual(session2.id,session1.id,'reenvio gera link novo');
  assert.notEqual(session2.data.remoteLink.token,token1);
  assert.ok(session2.data.documentIds.includes(v2.id));
+ assert.match(editor.textContent,/Enviar documentos no WhatsApp/,'tela trocou direto para o WhatsApp após salvar');
+ assert.equal(modalCalls.at(-1).options?.force,true,'modal do WhatsApp força a troca, sem confirmar descarte');
  const active=contracts().filter(row=>!['superseded','archived','cancelled'].includes(row.data.status));
  assert.equal(active.length,1,'continua 1 contrato do dia ativo');
 
@@ -187,4 +193,53 @@ test('clicando: gerar, conferir inteiro, manuais, aprovar, enviar, editar e reen
   mutatePatientChart(db,'patient-chart-save',{personId,id:v2.id,version:v2.version,kind:'patient-document',requestId:crypto.randomUUID(),data:{...v2.data,body:v2.data.body+'\nAlteração escondida.'}},{actorName:'Teste'}),
   /já assinado não muda/);
  assert.doesNotMatch(v2.data.body,/Alteração escondida/);
+});
+
+
+test('validação 29/12: contrato antigo regenera no texto consolidado, manual vazio, item coerente',()=>{
+ const template=defaultDocumentTemplates().find(row=>row.id==='tpl-contract');
+ // Contrato gerado antes do texto novo, aguardando assinatura na ficha:
+ // corpo/cláusulas antigos e a frase inventada no campo manual.
+ const legacy={category:'contract',status:'awaiting-signature',templateId:'tpl-contract',templateVersion:3,
+  body:'Contrato antigo\nCLÁUSULA 4ª – Valor e forma de pagamento\nCLÁUSULA 9ª – Riscos',
+  clauses:[{title:'Valor e forma de pagamento',text:'...',included:true}],
+  fields:{name:'Paciente Teste',contractTitle:'Botox',contractedItems:'Botox (1 sessões) — R$ 1,00',finalAmount:'R$ 360,00',
+   paymentMethod:'Pix',specificConditions:'Sem condições específicas além das previstas neste contrato.'},
+  missingFields:[]};
+ const refreshed=refreshLegacyContract(legacy,template);
+ assert.equal(refreshed.fields.specificConditions,'','manual sem fonte = vazio, nunca frase inventada');
+ assert.match(refreshed.body,/QUADRO-RESUMO DA CONTRATAÇÃO/);
+ assert.match(refreshed.body,/CLÁUSULA 4ª – DOS RESULTADOS E LIMITAÇÕES/);
+ assert.match(refreshed.body,/CLÁUSULA 5ª – DO PAGAMENTO E DA LIBERAÇÃO DOS SERVIÇOS/);
+ assert.match(refreshed.body,/CLÁUSULA 9ª – DOS REGISTROS CLÍNICOS/);
+ assert.doesNotMatch(refreshed.body,/Valor e forma de pagamento|CLÁUSULA 9ª – Riscos/);
+ assert.match(refreshed.body,/Forma e condições de pagamento: Pix/,'manual no quadro-resumo');
+ assert.match(refreshed.body,/Condições específicas da contratação \(se houver\): _{10,}/);
+ assert.deepEqual(refreshed.clauses,[]);
+ assert.equal(refreshed.templateVersion,4);
+ // Já consolidado: não regenera, só limpa a frase inventada se voltar.
+ const again=refreshLegacyContract({...refreshed,fields:{...refreshed.fields,specificConditions:'Sem condições específicas além das previstas neste contrato.'}},template);
+ assert.equal(again.body,refreshed.body);
+ assert.equal(again.fields.specificConditions,'');
+
+ // Item único com preço velho do planejamento (R$ 1) x final R$ 360:
+ // o item recebe o total do contrato, sem contradizer o quadro-resumo.
+ const single=buildContractDocument({patient:{name:'Paciente Teste'},clinic:{},template,today,
+  contract:{title:'Botox',contractedOn:today,finalAmount:360,items:[{id:'i1',name:'Botox',quantity:1,unit:'sessões',unitPrice:1}]}});
+ assert.match(single.body,/Botox \(1 sessões\) — R\$\s360,00/);
+ assert.doesNotMatch(single.body,/R\$\s1,00/);
+ // Vários itens cuja soma não fecha: saem sem valor, final manda.
+ const multi=buildContractDocument({patient:{name:'Paciente Teste'},clinic:{},template,today,
+  contract:{title:'Combo',contractedOn:today,finalAmount:360,items:[
+   {id:'i1',name:'Botox',quantity:1,unit:'sessões',unitPrice:1},
+   {id:'i2',name:'Limpeza',quantity:1,unit:'sessões',unitPrice:2}]}});
+ assert.doesNotMatch(multi.body,/— R\$\s[12],00/);
+ assert.match(multi.body,/Valor final contratado: R\$\s360,00/);
+ // Soma fechando: valores por item continuam aparecendo.
+ const coherent=buildContractDocument({patient:{name:'Paciente Teste'},clinic:{},template,today,
+  contract:{title:'Combo',contractedOn:today,finalAmount:360,items:[
+   {id:'i1',name:'Botox',quantity:1,unit:'sessões',unitPrice:200},
+   {id:'i2',name:'Limpeza',quantity:1,unit:'sessões',unitPrice:160}]}});
+ assert.match(coherent.body,/Botox \(1 sessões\) — R\$\s200,00/);
+ assert.match(coherent.body,/Limpeza \(1 sessões\) — R\$\s160,00/);
 });
