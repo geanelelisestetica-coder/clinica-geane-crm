@@ -120,7 +120,7 @@ const signatureModalityLabel=id=>SIGNATURE_MODALITIES.find(([key])=>key===id)?.[
 const DOCUMENT_FIELD_SOURCES={
  patient:['name','cpf','document','birthDate','phone','email','legalGuardian'],
  clinic:['clinicName','clinicTradeName','clinicCnpj','clinicAddress','clinicPhone','clinicEmail','professionalName','professionalRegistration'],
- contract:['contractTitle','contractedItems','contractedOn','executionDeadline','sessionValidity','total','discount','finalAmount','paymentMethod','installments','installmentAmount','dueDates','downPayment','courtesies','notContractedItems','objectives'],
+ contract:['contractTitle','contractedItems','contractedOn','executionDeadline','sessionValidity','total','discount','finalAmount','paymentMethod','installments','installmentAmount','dueDates','downPayment','courtesies','notContractedItems','objectives','paymentTerms','specificConditions'],
  finance:['credits','barters','payerName','beneficiaryName'],
 };
 const DOCUMENT_FIELD_LABELS={
@@ -129,7 +129,8 @@ const DOCUMENT_FIELD_LABELS={
  clinicName:'Razão social da clínica',clinicTradeName:'Nome comercial',clinicCnpj:'CNPJ',
  clinicAddress:'Endereço da clínica',clinicPhone:'Telefone/WhatsApp da clínica',clinicEmail:'E-mail da clínica (canal de privacidade)',professionalName:'Profissional responsável',professionalRegistration:'Registro profissional',
  contractTitle:'Contratação',contractedItems:'Serviços contratados',contractedOn:'Data da contratação',
- executionDeadline:'Validade das sessões (conforme procedimento/plano contratado)',sessionValidity:'Validade das sessões (conforme procedimento/plano contratado)',total:'Valor comercial',discount:'Descontos',finalAmount:'Valor final negociado',
+ executionDeadline:'Validade das sessões (conforme procedimento/plano contratado)',sessionValidity:'Validade das sessões (informar data de término)',total:'Valor total antes dos descontos',discount:'Descontos',finalAmount:'Valor final contratado',
+ paymentTerms:'Forma e condições de pagamento',specificConditions:'Condições específicas da contratação (se houver)',
  paymentMethod:'Forma de pagamento',installments:'Número de parcelas',installmentAmount:'Valor das parcelas',
  dueDates:'Vencimentos',downPayment:'Entrada',courtesies:'Cortesias',notContractedItems:'Não contratados',
  objectives:'Objetivos do tratamento',credits:'Créditos',barters:'Permutas',
@@ -274,7 +275,7 @@ const formatFieldValue=(key,value)=>{
  if(value===null||value===undefined||value==='')return '';
  if(key==='birthDate'||key==='contractedOn'||key==='executionDeadline'||(key==='sessionValidity'&&/^\d{4}-\d{2}-\d{2}/.test(String(value))))return fmtDay(value);
  if(['total','discount','finalAmount','downPayment','installmentAmount'].includes(key))return moneyBRL(value);
- if(key==='contractedItems'||key==='notContractedItems')return (Array.isArray(value)?value:[]).map(item=>`${item.name||item} (${item.quantity??1} ${item.unit||'un.'})`).join('; ');
+ if(key==='contractedItems'||key==='notContractedItems')return (Array.isArray(value)?value:[]).map(item=>{if(!item||typeof item!=='object')return String(item);const quantity=Number(item.quantity??1);const itemValue=Number(item.unitPrice||0)>0?quantity*Number(item.unitPrice):0;return `${item.name||''}${item.region?' — '+item.region:''} (${quantity} ${item.unit||'un.'})${itemValue>0?' — '+moneyBRL(itemValue):''}`;}).join('; ');
  if(key==='dueDates')return (Array.isArray(value)?value:[]).map(date=>fmtDay(date)).join(', ');
  if(Array.isArray(value))return value.join('; ');
  return String(value);
@@ -389,9 +390,41 @@ function whatsappHref(phone,message=''){
  const digits=normalizeWhatsappPhone(phone);
  return digits?'https://wa.me/'+digits+'?text='+encodeURIComponent(message):'';
 }
+// Contrato consolidado (Geane, 29/12/2026): "Forma e condições de
+// pagamento" e "Condições específicas da contratação" são campos
+// manuais por contrato, editáveis na conferência antes de aprovar e
+// enviar. Podem vir pré-preenchidos só de fonte real do sistema
+// (forma/parcelas registradas) e continuam editáveis; sem fonte,
+// ficam vazios — nunca inventados. No texto, vazio vira a linha
+// em branco do modelo.
+const CONTRACT_MANUAL_FIELDS=['paymentTerms','specificConditions'];
+const CONTRACT_FIELD_LINES={
+ name:'Nome',cpf:'CPF',birthDate:'Data de nascimento',phone:'Telefone',email:'E-mail',
+ clinicCnpj:'CNPJ',clinicAddress:'Endereço',clinicPhone:'Telefone/WhatsApp',clinicEmail:'E-mail',
+ contractTitle:'Modalidade e título',objectives:'Objetivos do tratamento',contractedOn:'Data da contratação',
+ sessionValidity:'Validade das sessões (informar data de término)',total:'Valor total antes dos descontos',
+ discount:'Descontos',finalAmount:'Valor final contratado',
+ paymentTerms:'Forma e condições de pagamento',specificConditions:'Condições específicas da contratação (se houver)',
+};
+const escapeRegExp=value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+// Reescreve as linhas "Rótulo: valor" do quadro-resumo a partir dos
+// campos conferidos/editados — inclusive quando o campo nasceu vazio
+// (sem fonte) e ela preenche na revisão. Só mexe na primeira
+// ocorrência de cada rótulo (o quadro-resumo), nunca nas cláusulas.
+function applyContractFieldLines(body,fields={}){
+ let text=String(body||'');
+ for(const [key,label] of Object.entries(CONTRACT_FIELD_LINES)){
+  if(!(key in fields))continue;
+  const value=String(fields[key]??'').trim();
+  const shown=value||(CONTRACT_MANUAL_FIELDS.includes(key)?'______________________________________':'');
+  const pattern=new RegExp('^('+escapeRegExp(label)+':)[^\\n]*','m');
+  if(pattern.test(text))text=text.replace(pattern,'$1 '+(shown||''));
+ }
+ return text;
+}
 function buildContractDocument({patient={},clinic={},contract={},planning=null,ledger=null,template=null,today}={}){
  const plannedItems=(planning?.items||[]).map(item=>({id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||1),unit:item.unit||'un.',unitPrice:Number(item.unitPrice||0)}));
- const contractedItems=(contract?.items||contract?.terms?.items||[]).map(item=>{const planned=(planning?.items||[]).find(row=>String(row.id||row.planItemId||row.name)===String(item.id||item.planItemId||item.name)||row.name===item.name);return {id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||planned?.quantity||1),unit:item.unit||planned?.unit||'un.',unitPrice:Number(item.unitPrice||item.quotedAmount||0)};});
+ const contractedItems=(contract?.items||contract?.terms?.items||[]).map(item=>{const planned=(planning?.items||[]).find(row=>String(row.id||row.planItemId||row.name)===String(item.id||item.planItemId||item.name)||row.name===item.name);return {id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||planned?.quantity||1),unit:item.unit||planned?.unit||'un.',unitPrice:Number(item.unitPrice||item.quotedAmount||planned?.unitPrice||0),region:item.region||planned?.region||''};});
  const plannedById=new Map(plannedItems.map(item=>[String(item.id),item]));
  const normName=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const sameItem=(a,b)=>String(a.id)===String(b.id)||String(a.id).endsWith(':'+String(b.id))||normName(a.name)===normName(b.name);
@@ -418,7 +451,9 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
    contractedItems,contractedOn,
    executionDeadline,
    sessionValidity,
-   total:contract.total??contract.amount??null,discount:contract.discount??0,
+   // Sem fonte real de valor bruto/desconto, ficam vazios e editáveis
+   // na conferência — o valor final é o contratado registrado.
+   total:contract.total??null,discount:contract.discount??null,
    finalAmount:contract.finalAmount??contract.amount??contract.total??null,
    paymentMethod:contract.paymentSummary||contract.plannedPaymentMethod||ledger?.data?.paymentMethod||'',
    installments:contract.installmentsSummary??ledger?.data?.installments??contract.installments??null,
@@ -426,30 +461,44 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
    dueDates:contract.dueDates||ledger?.data?.dueDates||[],
    downPayment:contract.downPayment??ledger?.data?.downPayment??null,
    courtesies:(contract.courtesies||[]).map(item=>typeof item==='string'?item:item.name||''),
-   notContractedItems:notContracted,objectives:planning?.objectives||[],
+   notContractedItems:notContracted,objectives:planning?.objectives||contract.objectives||[],
+   // Manuais: pré-preenchimento só de fonte rastreável (resumo da
+   // forma de pagamento registrada na contratação/financeiro).
+   paymentTerms:contract.paymentTerms||contract.paymentSummary||'',
+   specificConditions:contract.specificConditions||'',
   },
   finance:{credits:[],barters:[],payerName:ledger?.data?.payerName||'',beneficiaryName:patient.name||''},
  };
  // Campos dinâmicos valem no corpo e nas cláusulas do modelo (ex.:
  // benefícios/cortesias); cláusulas opcionais nascem não incluídas e a
  // revisão do rascunho decide incluí-las.
+ if(!context.contract.paymentTerms){
+  const parts=[context.contract.paymentMethod,
+   Number(context.contract.installments)>1?context.contract.installments+'x de '+moneyBRL(context.contract.installmentAmount):'',
+   Number(context.contract.downPayment)>0?'entrada de '+moneyBRL(context.contract.downPayment):'',
+   (context.contract.dueDates||[]).length?'vencimento(s) em '+context.contract.dueDates.map(date=>fmtDay(date)).join(', '):''].filter(Boolean);
+  context.contract.paymentTerms=parts.join(' · ');
+ }
  const templateClauses=template?.clauses||[];
  const fieldSource=template?{body:[template.body||'',...templateClauses.map(clause=>clause.text||'')].join('\n')}:null;
  const resolved=fieldSource?resolveDocumentFields(fieldSource,context):{values:{},missing:[]};
  const fillFields=text=>String(text||'').replace(FIELD_PATTERN,(match,key)=>resolved.values[key]??'');
- const rendered={body:template?fillFields(template.body):'',missing:resolved.missing};
+ const manualFields={paymentTerms:context.contract.paymentTerms||'',specificConditions:context.contract.specificConditions||''};
+ const missing=[...resolved.missing];
+ if(template&&String(template.body||'').includes('Forma e condições de pagamento:')&&!manualFields.paymentTerms&&!missing.includes('paymentTerms'))missing.push('paymentTerms');
+ const rendered={body:template?applyContractFieldLines(fillFields(template.body),manualFields):'',missing};
  return {
   category:'contract',title:`Contrato — ${context.contract.contractTitle}`,
   templateId:template?.id||null,templateVersion:template?.version||null,
   status:'awaiting-review',contractId:contract.id||null,contractIds:contract.contractIds||(contract.id?[contract.id]:[]),contractedOn:contractedOn||null,
-  fields:Object.fromEntries(Object.entries(context.contract).map(([key,value])=>[key,formatFieldValue(key,value)])),
+  fields:{...resolved.values,...Object.fromEntries(Object.entries(context.contract).map(([key,value])=>[key,formatFieldValue(key,value)])),...manualFields},
   body:rendered.body,missingFields:rendered.missing,
   clauses:templateClauses.map(clause=>({id:clause.id,title:clause.title,text:fillFields(clause.text),included:!clause.optional})),
-  partial:{isPartial:partial,notContracted,clause:partial?PARTIAL_CONTRACT_CLAUSE:null,motive:null},
+  partial:{isPartial:partial,notContracted,clause:null,motive:null},
   executionDeadline:context.contract.executionDeadline||null,
   signatories:[{role:'patient',name:patient.name||'',document:patient.cpf||patient.document||'',status:'pending'},{role:'professional',name:context.clinic.professionalName,document:context.clinic.professionalRegistration,status:'pending'}],
   signatures:[],modality:null,verificationCode:null,hash:null,
-  versionHistory:[],audit:[{on:today||null,by:'Sistema',action:'gerado',note:'Contrato gerado da contratação confirmada no Planejamento.'}],
+  contractVersion:1,versionHistory:[],audit:[{on:today||null,by:'Sistema',action:'gerado',note:'Contrato gerado da contratação confirmada no Planejamento.'}],
  };
 }
 const PARTIAL_CONTRACT_CLAUSE='DA CONTRATAÇÃO PARCIAL DO PLANEJAMENTO CLÍNICO — A paciente declara ter recebido os esclarecimentos sobre o planejamento clínico recomendado, com seus procedimentos, etapas e objetivos, e optou por contratar apenas parte dele, conforme os serviços descritos neste contrato. Foi informada sobre as limitações e as possíveis diferenças nos resultados do tratamento parcial em relação ao planejamento completo, e de que poderá contratar as demais etapas posteriormente, quando indicadas, sem obrigação de contratar o restante.';
@@ -897,6 +946,9 @@ function validatePatientDocument(data){
  if(d.contractIds!==undefined&&(!Array.isArray(d.contractIds)||d.contractIds.length>50||d.contractIds.some(id=>!uuid(id))))fail('Confira os vínculos das contratações do contrato.');
  if(d.contractedOn!==undefined&&d.contractedOn!==null&&!day(d.contractedOn))fail('Confira a data da contratação.');
  if(d.previewApprovedOn!==undefined&&d.previewApprovedOn!==null&&!day(d.previewApprovedOn))fail('Confira a data de aprovação da prévia.');
+ if(d.contractVersion!==undefined&&d.contractVersion!==null&&(!Number.isInteger(d.contractVersion)||d.contractVersion<1||d.contractVersion>999))fail('Confira a versão do contrato.');
+ if(d.supersedesDocumentId!==undefined&&d.supersedesDocumentId!==null&&!uuid(d.supersedesDocumentId))fail('Confira o vínculo da versão anterior do contrato.');
+ if(d.supersededByDocumentId!==undefined&&d.supersededByDocumentId!==null&&!uuid(d.supersededByDocumentId))fail('Confira o vínculo da nova versão do contrato.');
  if(d.procedureIds!==undefined&&(!Array.isArray(d.procedureIds)||d.procedureIds.some(id=>!uuid(id))))fail('Confira os procedimentos vinculados.');
  if(d.procedureKeys!==undefined&&(!Array.isArray(d.procedureKeys)||d.procedureKeys.length>20||d.procedureKeys.some(key=>typeof key!=='string'||!key.trim()||key.length>60)))fail('Confira os procedimentos deste termo de consentimento.');
  if(d.appointmentId!==undefined&&d.appointmentId!==null&&!uuid(d.appointmentId))fail('Confira o agendamento vinculado.');
@@ -977,6 +1029,9 @@ function validatePatientDocument(data){
   ...(d.partial?{partial:{isPartial:!!d.partial.isPartial,notContracted:d.partial.notContracted||[],clause:d.partial.clause||null,motive:d.partial.motive||null}}:{}),
   ...(d.imageAuthorization?{imageAuthorization:{purposes:validateImageAuthorization({purposes:d.imageAuthorization.purposes||{}}).purposes,term:String(d.imageAuthorization.term||'until-revoked'),termLabel:imageTermLabel(d.imageAuthorization.term),expiresOn:d.imageAuthorization.expiresOn||null}}:{}),
   ...(d.originalDocumentId?{originalDocumentId:d.originalDocumentId}:{}),
+  ...(d.contractVersion?{contractVersion:d.contractVersion}:{}),
+  ...(d.supersedesDocumentId?{supersedesDocumentId:d.supersedesDocumentId}:{}),
+  ...(d.supersededByDocumentId?{supersededByDocumentId:d.supersededByDocumentId}:{}),
   ...(d.changes?{changes:d.changes}:{}),
   ...(d.missingFields?{missingFields:d.missingFields}:{}),
   ...(d.reviewedBy?{reviewedBy:d.reviewedBy.trim()}:{}),
@@ -1138,6 +1193,12 @@ function validateDocumentAction(action,body){
  if(action==='patient-document-physical'){
   if(!uuid(body.documentId)||!Number.isInteger(body.documentVersion)||body.documentVersion<1)fail('Escolha o documento da assinatura física.');
   if(!day(body.signedOn)||!required(body.checkedBy,240))fail('Informe a data e quem conferiu a versão assinada.');
+  return {};
+ }
+ if(action==='patient-document-edit-resend'){
+  if(!uuid(body.documentId)||!Number.isInteger(body.documentVersion)||body.documentVersion<1)fail('Confira o contrato que será editado e reenviado.');
+  if(!own(body.data))fail('Confira o texto corrigido do contrato.');
+  validatePatientDocument(body.data);
   return {};
  }
  if(action==='patient-document-addendum'){
@@ -1654,108 +1715,130 @@ Estas orientações complementam o termo de consentimento (TCLE) do procedimento
 
 ${DOC_CUIDADOS_RODAPE}`,clauses:[],questions:[],procedureKeys:['botox'],signatureAreas:[],active:true},
  // ── Contrato geral adaptável ────────────────────────────────────────
- {id:'tpl-contract',version:3,name:'Contrato de prestação de serviços estéticos (geral)',category:'contract',description:'Contrato-mestre que se adequa ao contratado — clube de recorrência, pacote de sessões ou procedimento avulso — com campos alimentados pela contratação.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`Contrato de prestação de serviços estéticos — {{contractTitle}}
+ {id:'tpl-contract',version:4,name:'Contrato de prestação de serviços estéticos',category:'contract',description:'Contrato consolidado (Geane, 29/12/2026) — quadro-resumo preenchido pela contratação, forma de pagamento e condições específicas editáveis por contrato na conferência antes do envio.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`CONTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS
+
+QUADRO-RESUMO DA CONTRATAÇÃO
 
 CONTRATANTE
 Nome: {{name}}
 CPF: {{cpf}}
 Data de nascimento: {{birthDate}}
-Telefone: {{phone}} · E-mail: {{email}}
+Telefone: {{phone}}
+E-mail: {{email}}
 
 CONTRATADA
 {{clinicName}} ({{clinicTradeName}})
 CNPJ: {{clinicCnpj}}
 Endereço: {{clinicAddress}}
-Telefone/WhatsApp: {{clinicPhone}} · E-mail: {{clinicEmail}}
+Telefone/WhatsApp: {{clinicPhone}}
+E-mail: {{clinicEmail}}
 Profissional responsável: {{professionalName}}, registro {{professionalRegistration}}
 
-Parágrafo único. A CONTRATADA compromete-se a disponibilizar profissionais legalmente habilitados, capacitados e registrados em seus respectivos conselhos de classe, observando as normas técnicas e éticas aplicáveis.
+CONTRATAÇÃO
+Modalidade e título: {{contractTitle}}
+Procedimentos efetivamente contratados (descrição, região, número de sessões e valor atribuído a cada item, já considerado o desconto):
+{{contractedItems}}
+Objetivos do tratamento: {{objectives}}
+Data da contratação: {{contractedOn}}
+Validade das sessões (informar data de término): {{sessionValidity}}
+Valor total antes dos descontos: {{total}}
+Descontos: {{discount}}
+Valor final contratado: {{finalAmount}}
+Forma e condições de pagamento: ______________________________________
+Condições específicas da contratação (se houver): ______________________________________
 
-Definições
-Para os fins deste contrato: "sessão" é cada atendimento ou procedimento realizado; "clube" é o programa de recorrência com vigência definida (por exemplo, Clube do Botox e Clube Pele em Dia); "pacote" é o conjunto de sessões contratado de uma só vez; "procedimento avulso" é a sessão contratada isoladamente. Este contrato se adequa ao que foi contratado — clube, pacote ou procedimento avulso — conforme o objeto descrito na cláusula 1ª.
-
-CLÁUSULA 1ª – DO OBJETO DO CONTRATO
-O presente contrato tem por objeto a prestação de serviços estéticos pela CONTRATADA ao(à) CONTRATANTE, conforme a contratação registrada no sistema da clínica: {{contractTitle}}.
-Serviços contratados: {{contractedItems}}.
-Objetivos do tratamento: {{objectives}}.
-Data da contratação: {{contractedOn}}. Validade das sessões: {{sessionValidity}}. O prazo padrão é de 1 (um) ano, contado da contratação, podendo ser ajustado nesta contratação conforme o procedimento ou plano contratado.
-§1º. O cronograma apresentado ao(à) CONTRATANTE possui caráter orientativo. A ordem, os intervalos e a realização dos procedimentos poderão ser ajustados pela profissional responsável conforme avaliação, evolução, resposta da pele, contraindicações e critérios de segurança.
-§2º. A contratação não representa promessa ou garantia de resultado específico. Os resultados podem variar conforme características individuais, condições biológicas, hábitos de vida, resposta aos procedimentos e adesão às orientações fornecidas.
-§3º. Fazem parte deste contrato, como documentos complementares: a ficha de anamnese preenchida e assinada pela paciente, o termo de consentimento (TCLE) de cada procedimento e a folha de cuidados pós-procedimento entregue. O uso de imagem para divulgação, quando autorizado, consta de termo específico separado.
+CLÁUSULA 1ª – DO OBJETO
+O presente contrato tem por objeto os serviços estéticos descritos no quadro-resumo, que integra este instrumento. A CONTRATADA disponibilizará profissionais habilitados e regularmente inscritos nos respectivos conselhos, observadas as normas técnicas, sanitárias e éticas aplicáveis.
+§1º. Este contrato aplica-se à prestação de serviços estéticos contratados de forma avulsa, em pacotes de procedimentos ou em programas de recorrência, conforme a modalidade, os serviços e as condições descritos no quadro-resumo da contratação.
+§2º. O planejamento e os intervalos têm caráter orientativo e podem ser adaptados por indicação da profissional, considerando avaliação, evolução e segurança. Mudanças no objeto contratado, número de sessões ou preço dependem de concordância expressa das partes, formalizada por aditivo. Procedimentos adicionais não serão cobrados sem autorização prévia.
+§3º. A ficha de anamnese, o prontuário, o termo de consentimento livre e esclarecido (TCLE) específico de cada procedimento e as orientações de cuidados complementam este contrato. A assinatura deste instrumento não substitui a avaliação individual ou o TCLE. A autorização para divulgação de imagem é independente e facultativa.
 
 CLÁUSULA 2ª – DAS OBRIGAÇÕES DO(A) CONTRATANTE
-I. Fornecer informações completas, verdadeiras e atualizadas na ficha de anamnese e durante todo o tratamento — histórico de saúde, doenças, alergias, tratamentos anteriores, uso de medicamentos e demais informações relevantes;
-II. Informar imediatamente qualquer alteração em sua condição de saúde durante a vigência;
-III. Comparecer às consultas, sessões e retornos previamente agendados;
-IV. Seguir as orientações pré e pós-procedimento fornecidas pela profissional, incluindo a folha de cuidados entregue;
-V. Utilizar corretamente os produtos e cuidados domiciliares orientados, quando aplicáveis;
-VI. Comunicar prontamente qualquer adversidade ou intercorrência relacionada aos procedimentos realizados pelo canal indicado pela clínica — WhatsApp (31) 99312-6906;
-VII. Manter os pagamentos em dia, conforme a cláusula 5ª.
+I. Informar de forma completa e atualizada o histórico de saúde, doenças, alergias, medicamentos, tratamentos anteriores e alterações relevantes à segurança.
+II. Comparecer aos atendimentos e retornos agendados, informar impedimentos e observar as regras de remarcação deste contrato. Manter os dados de contato atualizados para receber comunicações sobre os atendimentos.
+III. Seguir as orientações pré e pós-procedimento recebidas, inclusive os cuidados domiciliares, quando aplicáveis.
+IV. Comunicar prontamente sintomas, eventos adversos ou intercorrências à clínica pelos canais oficiais.
+V. Cumprir as condições financeiras pactuadas, sem prejuízo dos direitos previstos em lei.
 
 CLÁUSULA 3ª – DAS OBRIGAÇÕES DA CONTRATADA
-I. Realizar os procedimentos conforme avaliação individual, técnicas reconhecidas e limites éticos e legais da profissão;
-II. Prestar esclarecimentos sobre indicações, riscos, benefícios, cuidados e contraindicações, por meio do TCLE de cada procedimento;
-III. Acompanhar a evolução durante o período contratado;
-IV. Adequar o planejamento quando houver necessidade técnica;
-V. Manter ambiente, equipamentos e materiais adequados aos procedimentos realizados;
-VI. Prestar assistência e orientação em intercorrências relacionadas aos procedimentos realizados, conforme avaliação clínica;
-VII. Guardar o prontuário e os documentos assinados no sistema da clínica, com acesso restrito à equipe, conforme a cláusula 9ª.
+I. Realizar avaliação individual, esclarecer indicações, riscos, benefícios, limitações, alternativas e contraindicações antes de cada procedimento, e colher o consentimento específico.
+II. Utilizar técnicas, ambiente, equipamentos e produtos adequados e regularizados quando exigido, dentro da habilitação profissional.
+III. Acompanhar a evolução clínica, prestar assistência e orientar ou encaminhar o(a) CONTRATANTE quando houver necessidade clínica, inclusive em intercorrências.
+IV. Reorganizar o cronograma por razões técnicas ou de segurança sem penalizar o(a) CONTRATANTE por adiamento de responsabilidade da clínica ou clinicamente indicado.
+V. Manter registros fidedignos, protegidos e atualizados, fornecer acesso aos documentos nos termos da legislação e entregar cópia do contrato e dos termos assinados.
+VI. Dar informações claras sobre os serviços e valores antes da contratação e sobre eventual alteração proposta.
+VII. Registrar os atendimentos e procedimentos efetivamente prestados no prontuário, com identificação da profissional responsável. A clínica poderá solicitar à paciente a confirmação do comparecimento e do serviço realizado, sem que essa confirmação represente declaração de satisfação com o resultado ou renúncia a direitos.
 
 CLÁUSULA 4ª – DOS RESULTADOS E LIMITAÇÕES
-O(A) CONTRATANTE declara estar ciente de que procedimentos estéticos estão sujeitos a respostas individuais e de que a CONTRATADA não pode assegurar resultado estético específico. A evolução poderá ser influenciada, entre outros fatores, pelas características da pele, envelhecimento, exposição solar, hábitos de vida, condições clínicas, cuidados domiciliares e cumprimento das orientações profissionais. A percepção estética é subjetiva e individual: a eventual insatisfação subjetiva com o resultado, por si só, não gera direito a reembolso dos procedimentos já realizados, nem afasta o pagamento das sessões já executadas. Eventuais intercorrências serão avaliadas e conduzidas conforme o protocolo clínico e as orientações da profissional responsável, incluindo, quando tecnicamente indicado por ela, procedimento corretivo sem custo adicional referente a esse procedimento corretivo, sem que isso represente garantia de resultado diverso.
+Procedimentos estéticos envolvem respostas individuais e limitações que serão explicadas em avaliação e no TCLE. Características biológicas, envelhecimento, condições clínicas e adesão às orientações podem influenciar a evolução. Não se promete resultado estético exato, durabilidade fixa ou ausência de intercorrências.
+§1º. A insatisfação exclusivamente subjetiva, isoladamente considerada, não significa falha do serviço nem gera restituição automática. Isso não afasta os direitos legais quando houver defeito do serviço, descumprimento da oferta, dano ou falha de informação.
+§2º. A clínica avaliará eventuais intercorrências, orientará o acompanhamento e proporá medidas clinicamente indicadas. Caso seja constatada falha na prestação do serviço pela clínica, serão respeitados os direitos previstos em lei, sem cobrança indevida ao(à) CONTRATANTE. Nenhum procedimento corretivo será imposto contra sua vontade.
+§3º. Em situações que indiquem urgência ou emergência, o(a) CONTRATANTE deverá procurar assistência de urgência adequada, sem depender exclusivamente de resposta pelo WhatsApp. A clínica continuará prestando a orientação e assistência que lhe competirem.
 
-CLÁUSULA 5ª – DO VALOR E DA FORMA DE PAGAMENTO
-Valor total: {{total}}. Descontos: {{discount}}. Valor final contratado: {{finalAmount}}.
-Forma de pagamento: {{paymentMethod}}. Entrada: {{downPayment}}. Parcelamento: {{installments}} parcela(s) de {{installmentAmount}}, com vencimento(s) em {{dueDates}}.
-§1º. Nos clubes e pacotes, o valor contratado corresponde ao programa ou conjunto como um todo, com a vigência registrada. Nas modalidades parceladas, as parcelas representam exclusivamente uma forma de pagamento do valor total contratado e não correspondem à aquisição isolada dos procedimentos realizados em cada mês.
-§2º. A quitação de cada pagamento será considerada efetivada somente após a confirmação do crédito em favor da CONTRATADA.
-§3º. Em caso de atraso, incidirá multa moratória de 2% sobre a parcela vencida, acrescida de juros de mora de 1% ao mês, calculados proporcionalmente aos dias de atraso.
-§4º. Enquanto houver parcela vencida e não regularizada, a CONTRATADA poderá suspender novos agendamentos e procedimentos vinculados à contratação até a regularização financeira, sem bloquear sessões já pagas e liberadas.
-§5º. O atraso superior a 30 (trinta) dias no pagamento de qualquer parcela, após tentativas de cobrança e permanecendo o débito sem regularização, poderá ensejar o encaminhamento da dívida para cobrança e a inscrição do débito e dos dados do(a) CONTRATANTE nos órgãos de proteção ao crédito, observados os procedimentos, comunicações prévias e demais requisitos previstos na legislação aplicável.
+CLÁUSULA 5ª – DO PAGAMENTO E DA LIBERAÇÃO DOS SERVIÇOS
+I. O preço, os descontos, a forma de pagamento e os vencimentos, quando aplicáveis, são os definidos no quadro-resumo. Nos pacotes e clubes, o parcelamento é uma forma de pagamento do conjunto contratado e não corresponde necessariamente à compra de um procedimento por mês.
+II. Nos clubes e demais contratações com pagamentos mensais ou diretamente à clínica, a liberação dos serviços seguirá as condições expressamente descritas no quadro-resumo. Quando houver liberação por valor quitado, considera-se o pagamento acumulado, descontando-se os valores dos serviços já utilizados. A realização dos procedimentos depende de avaliação clínica e do planejamento individualizado.
+III. Nos pagamentos por cartão de crédito convencional, à vista ou parcelado, os serviços abrangidos pela transação aprovada serão considerados financeiramente quitados perante a clínica para fins de liberação. O pagamento das parcelas na fatura do cartão não condiciona a realização desses serviços. Quando houver outra forma de pagamento combinada, a parte restante seguirá as condições do quadro-resumo.
+IV. Em caso de atraso de pagamento devido à clínica, poderá incidir multa de 2% sobre a parcela vencida e juros simples de 1% ao mês, calculados proporcionalmente aos dias de atraso, observados os limites legais.
+V. Enquanto houver pagamento vencido e não regularizado, a clínica poderá suspender a liberação de serviços eletivos vinculados a valores não quitados. Não serão impedidos os serviços já pagos e liberados, nem a assistência clinicamente necessária. Após a regularização, serão restabelecidas as condições contratadas.
+VI. Persistindo atraso superior a 30 dias, os valores vencidos e efetivamente devidos à clínica poderão ser encaminhados para cobrança e eventual inscrição em cadastros de proteção ao crédito, observadas as exigências legais. Não serão inscritos valores não vencidos, cancelados ou indevidos. Em caso de cancelamento, o saldo será recalculado antes de qualquer cobrança.
 
-CLÁUSULA 6ª – DO AGENDAMENTO, REMARCAÇÕES, FALTAS E VALIDADE DAS SESSÕES
-I. Os procedimentos serão agendados conforme o planejamento individual e a disponibilidade de agenda;
-II. Pedidos de remarcação deverão ser realizados com antecedência mínima de 24 (vinte e quatro) horas;
-III. Em caso de atraso significativo, poderá ser necessário reagendar o atendimento quando não houver tempo hábil para realização segura e adequada do procedimento;
-IV. Caso exista contraindicação temporária ou a profissional considere que a paciente não está apta para o procedimento programado, a sessão poderá ser reagendada ou o cronograma reorganizado, sem prejuízo ao(à) CONTRATANTE;
-V. A falta sem aviso prévio no prazo do inciso II conta como sessão realizada e será descontada do total contratado;
-VI. A validade das sessões é a definida nesta contratação, conforme o procedimento ou plano contratado: {{sessionValidity}}. O prazo padrão é de 1 (um) ano, contado da contratação, podendo ser ajustado nesta contratação quando o procedimento ou plano pedir prazo diferente. Sessões não realizadas até o fim dessa validade por motivo do(a) CONTRATANTE expiram, salvo adiamento por indicação clínica ou de segurança e as suspensões previstas neste contrato.
-VII. Quando houver aplicação de toxina botulínica: ${DOC_BOTOX_RETORNO}
-VIII. ${DOC_RETORNO_PROGRAMADO}
+CLÁUSULA 6ª – DO AGENDAMENTO, REMARCAÇÕES, FALTAS E RETORNOS
 
-CLÁUSULA 7ª – DA VIGÊNCIA
-O presente contrato vigorará pelo prazo da contratação registrada, salvo suspensão prevista neste contrato. A validade das sessões é definida nesta contratação conforme o procedimento ou plano contratado — {{sessionValidity}}. O prazo padrão é de 1 (um) ano, contado da contratação, podendo ser ajustado nesta contratação quando o procedimento ou plano pedir prazo diferente. Os procedimentos previstos deverão ser realizados dentro dessa validade, respeitando o planejamento individualizado, os intervalos recomendados e os critérios técnicos e de segurança estabelecidos pela CONTRATADA. Caso algum procedimento precise ser adiado por indicação da CONTRATADA, por razões clínicas ou de segurança, o cronograma poderá ser reorganizado sem prejuízo ao(à) CONTRATANTE.
+I. Os atendimentos serão agendados de comum acordo, observando a disponibilidade da clínica, o planejamento individualizado e os intervalos clinicamente indicados.
+II. As solicitações de cancelamento ou remarcação deverão ser realizadas com antecedência mínima de 24 horas, ressalvadas situações justificadas. Atrasos que comprometam a realização adequada e segura do procedimento poderão exigir novo agendamento.
+III. O não comparecimento ou cancelamento fora do prazo será registrado como ausência, nunca como procedimento realizado. Poderá haver cobrança proporcional pela reserva do horário somente quando o valor ou critério tiver sido previamente informado e aceito nas condições específicas do quadro-resumo. Na ausência dessa previsão, não haverá cobrança. Serão consideradas situações justificadas e de força maior.
+IV. Quando houver contraindicação ou necessidade de adiamento por indicação profissional ou responsabilidade da clínica, o atendimento será reorganizado sem prejuízo ao(à) CONTRATANTE.
+V. Alguns procedimentos incluem retorno programado. Os retornos incluídos fazem parte da oferta contratada, e sua finalidade e prazo serão especificados no respectivo Termo de Consentimento Livre e Esclarecido (TCLE), antes do procedimento. O retorno destina-se ao acompanhamento da evolução clínica, podendo consistir exclusivamente em avaliação profissional, orientações e registros fotográficos ou documentais para o prontuário. Sua realização não implica obrigatoriedade de aplicação complementar ou de novo procedimento, os quais dependerão de indicação clínica e das condições contratadas.
+VI. Quando houver retorno programado, o(a) CONTRATANTE deverá comparecer dentro do prazo estabelecido no TCLE. Na hipótese de não comparecimento, serão oferecidas, sempre que possível, alternativas de agendamento dentro do período previsto. O encerramento do prazo do retorno programado não afasta o dever de assistência da CONTRATADA diante de intercorrências ou necessidades clínicas.
 
-CLÁUSULA 8ª – DO CANCELAMENTO, RESCISÃO E REEMBOLSO
-I. O pedido de cancelamento deverá ser realizado por escrito pelo(a) CONTRATANTE (presencialmente ou pelos canais oficiais da clínica), com registro da data do pedido.
-II. As sessões já realizadas serão descontadas proporcionalmente ao valor final contratado. Procedimentos já realizados não serão objeto de restituição.
-III. Do saldo correspondente às sessões não realizadas, serão retidos somente: (a) o imposto já recolhido sobre esse valor; e (b) a taxa de cartão/antecipação já incorrida sobre essa parte, quando o pagamento tiver sido realizado no cartão. Não há multa percentual de cancelamento.
-IV. O restante será devolvido em até 30 (trinta) dias após a solicitação formal de cancelamento, preferencialmente pela mesma forma de pagamento. No cartão de crédito, o estorno segue os prazos da operadora e do banco emissor após a solicitação da clínica.
-V. No procedimento avulso ainda não realizado, o cancelamento antes da realização segue os incisos II a IV: devolve-se o valor pago, retidos apenas o imposto e a taxa já incorridos.
-VI. Quando a continuidade dos procedimentos se tornar temporária ou definitivamente inviável em razão de gestação ou condição de saúde devidamente informada e, quando necessário, comprovada, o(a) CONTRATANTE poderá optar, conforme avaliação e possibilidade técnica, por: (a) suspender o plano e utilizar posteriormente o saldo correspondente aos procedimentos não realizados, observadas as condições clínicas e os prazos acordados entre as partes; (b) converter o saldo referente aos procedimentos não realizados em crédito para utilização em outros procedimentos estéticos oferecidos pela CONTRATADA, desde que clinicamente indicados; ou (c) solicitar a rescisão do contrato, hipótese em que os valores correspondentes aos serviços não realizados serão restituídos, retidos apenas o imposto e a taxa já incorridos, conforme o inciso III.
-VII. Na hipótese de impossibilidade definitiva de continuidade dos serviços por responsabilidade da CONTRATADA, serão restituídos integralmente os valores correspondentes aos serviços não realizados.
-VIII. O(A) CONTRATANTE compromete-se a procurar a clínica antes de contestar qualquer cobrança junto à operadora do cartão (chargeback/estorno). Valores estornados referentes a sessões já realizadas ou a parcelas vencidas não extinguem o débito, que poderá ser cobrado com os encargos da cláusula 5ª e eventuais custos da contestação, observada a legislação aplicável.
-IX. Em caso de gestação, o prazo de vigência poderá ser suspenso durante o período em que houver contraindicação aos procedimentos, voltando a correr após liberação para retomada dos cuidados, mediante reorganização do cronograma pela CONTRATADA.
+CLÁUSULA 7ª – DA VIGÊNCIA, SUSPENSÃO E REORGANIZAÇÃO
+I. O prazo de validade é o indicado no quadro-resumo, tendo como padrão 1 ano contado da contratação, salvo prazo expressamente pactuado. Os procedimentos devem observar os intervalos clínicos, a segurança e a disponibilidade de agenda.
+II. A clínica oferecerá possibilidade razoável de atendimento durante a validade e informará, pelos canais cadastrados, o término próximo quando houver saldo não utilizado. Se o atraso decorrer da clínica ou de indicação clínica, o prazo será prorrogado ou suspenso pelo período necessário, conforme registro escrito.
+III. Em gestação, alteração de saúde ou contraindicação, as partes registrarão a suspensão e o novo cronograma. O prazo voltará a correr quando houver possibilidade clínica de retomada, conforme avaliação e acordo. A paciente poderá, alternativamente, solicitar conversão do saldo não utilizado em crédito para outros serviços clinicamente indicados ou cancelamento nos termos da cláusula 8ª.
+IV. A validade não será prorrogada automaticamente por falta de comparecimento ou por adiamento solicitado pelo(a) CONTRATANTE sem motivo clínico. Encerrado o prazo, eventual saldo não utilizado será apurado considerando os atendimentos disponibilizados, o motivo da não realização e as condições de cancelamento da cláusula 8ª, sem perda automática de valores pagos. Não haverá renovação automática sem aceite expresso de nova contratação.
 
-CLÁUSULA 9ª – DOS REGISTROS FOTOGRÁFICOS E PROTEÇÃO DE DADOS (LGPD)
-Fica autorizada a realização de registros fotográficos e/ou audiovisuais necessários ao prontuário, acompanhamento da evolução e comparação dos resultados. O uso de imagem para divulgação só acontece com o termo específico de uso de imagem assinado, gratuito, separado deste contrato e limitado às finalidades, destinos e prazo nele assinalados.
+CLÁUSULA 8ª – DO CANCELAMENTO E REEMBOLSO
+I. O pedido de cancelamento, total ou parcial, deverá ser realizado por escrito pelos canais oficiais da clínica. A clínica confirmará o recebimento e informará o cálculo do saldo.
+II. Em caso de cancelamento total, para calcular o valor a devolver, serão descontados dos valores efetivamente pagos os procedimentos já realizados, pelos valores definidos na contratação, e eventuais valores já devolvidos. No cancelamento parcial, o reembolso será limitado à parte efetivamente paga dos serviços cancelados e ainda não realizados, preservando os valores e as condições dos serviços que permanecerem contratados. A clínica apresentará o demonstrativo do cálculo.
+III. Nos pagamentos por cartão de crédito convencional, o cálculo considerará o valor da transação aprovada, independentemente da quantidade de parcelas que o(a) CONTRATANTE já tenha pago na fatura. Nos pagamentos recorrentes ou diretamente à clínica, serão considerados somente os valores efetivamente quitados. Não será devolvido valor que não tenha sido pago.
+IV. Em caso de desistência voluntária antes da conclusão dos serviços, será descontada multa compensatória de 10% (dez por cento), exclusivamente sobre o saldo a devolver, para compensar os custos administrativos e operacionais da contratação. A multa não incidirá sobre valores ainda não pagos e não será cobrada quando não houver saldo a restituir. Não será acumulada com outras cobranças destinadas a cobrir os mesmos custos.
+V. O reembolso será providenciado em até 30 (trinta) dias da solicitação, respeitados os prazos menores previstos em lei. Nas compras por cartão, será solicitado o estorno total ou parcial da transação original. Quando o estorno não for possível, inclusive por término do prazo da operadora, a devolução poderá ser realizada via Pix, mediante acordo por escrito com o(a) titular do pagamento, conforme as regras do meio de pagamento, com entrega do comprovante.
+VI. As cobranças futuras devidas diretamente à clínica referentes aos serviços cancelados serão interrompidas ou ajustadas. Os valores legitimamente devidos por procedimentos já realizados permanecem exigíveis, inclusive se houver contestação ou estorno da compra, após a devida apuração. O cancelamento será documentado por termo de cancelamento ou aditivo, sem impedir o recebimento da solicitação.
+VII. Em caso de gestação ou condição de saúde que impeça a continuidade do tratamento, o(a) CONTRATANTE poderá optar pela suspensão do plano, uso do saldo em outros procedimentos clinicamente indicados ou cancelamento. Quando o serviço não puder ser realizado por contraindicação clínica comprovada ou por indicação da própria clínica, sem responsabilidade do(a) CONTRATANTE, o saldo correspondente aos serviços não realizados será devolvido sem multa, se essa for sua opção.
+VIII. Mediante acordo com a clínica, o saldo dos procedimentos não realizados poderá ser convertido em crédito ou transferido a terceiro, respeitadas as condições clínicas e a privacidade das pessoas envolvidas.
+IX. A multa não será aplicada em caso de descumprimento do contrato pela clínica ou nas demais situações em que a legislação assegure restituição integral. Nas contratações realizadas fora do estabelecimento, quando aplicável o direito de arrependimento de 7 dias, os valores pagos serão devolvidos integralmente, de imediato e sem retenções, nos termos do art. 49 do Código de Defesa do Consumidor.
+X. A insatisfação subjetiva com o resultado estético ou a ocorrência de reações previsíveis, previamente informadas no TCLE, não caracteriza, por si só, falha na prestação do serviço. Eventuais reclamações serão analisadas individualmente, com base no contrato, no prontuário e nos registros do atendimento, sem limitar os direitos previstos em lei.
 
-${DOC_LGPD}
+CLÁUSULA 9ª – DOS REGISTROS CLÍNICOS E DA PROTEÇÃO DE DADOS PESSOAIS
+I. Dados cadastrais, informações de saúde, prontuário, registros fotográficos ou audiovisuais clinicamente necessários, documentos assinados e dados de pagamento serão tratados de acordo com suas finalidades: identificação, avaliação, atendimento, acompanhamento, documentação, cumprimento de obrigações legais, pagamentos e exercício regular de direitos. O tratamento observará a Lei 13.709/2018 (LGPD), utilizando as bases legais adequadas a cada finalidade e, para dados sensíveis de saúde, as hipóteses do art. 11 aplicáveis, inclusive tutela da saúde, obrigação legal e exercício regular de direitos.
+II. A clínica manterá medidas de segurança e acesso restrito a pessoas autorizadas, com compartilhamento apenas quando necessário e autorizado pela legislação, inclusive prestadores indispensáveis ao funcionamento do sistema, assinatura ou pagamento.
+III. O prontuário, inclusive os documentos que o integram, será conservado pelo prazo mínimo legal de 20 anos contados do último registro, conforme a Lei 13.787/2018, ressalvados prazos específicos, obrigações legais e situações que exijam conservação por período maior.
+IV. Registros de imagem realizados para acompanhamento clínico não autorizam divulgação. O uso de imagem para publicidade depende de autorização específica, separada, facultativa, informada e delimitada quanto à finalidade, meio e prazo, sem condicionar o atendimento. A autorização poderá ser revogada para usos futuros, respeitadas as obrigações legais.
+V. O(A) CONTRATANTE poderá solicitar informações sobre o tratamento de seus dados, acesso, correção e demais direitos nos limites legais, inclusive exclusão quando cabível, pelo canal de privacidade: {{clinicEmail}}.
 
-CLÁUSULA 10ª – DA ASSINATURA ELETRÔNICA
-Este contrato pode ser assinado eletronicamente pelo EstetikSign, com a mesma validade da assinatura em papel, ficando uma via guardada no prontuário da paciente no sistema da clínica. As partes reconhecem a validade dos registros eletrônicos de aceite, data, hora e identificação do signatário.
+CLÁUSULA 10ª – DA ASSINATURA E ENTREGA DE DOCUMENTOS
+O contrato poderá ser assinado em papel ou eletronicamente, inclusive pelo EstetikSign, mediante procedimento que permita identificar os signatários, registrar o aceite e verificar a integridade do documento, conforme a legislação aplicável. As partes admitem o uso de meios eletrônicos idôneos de comprovação de autoria e integridade, conforme art. 10, §2º, da MP 2.200-2/2001.
+§1º. A clínica conservará a versão assinada e os registros de aceite vinculados a ela e disponibilizará cópia íntegra ao(à) CONTRATANTE, inclusive impressa quando necessário.
+§2º. Nenhuma alteração posterior substituirá silenciosamente o documento assinado. Qualquer mudança deverá ser formalizada mediante novo documento ou termo aditivo aceito pelas partes.
 
 CLÁUSULA 11ª – DAS DISPOSIÇÕES FINAIS
-O(A) CONTRATANTE declara ter recebido informações suficientes sobre o funcionamento da contratação, sua duração, procedimentos incluídos, condições financeiras e necessidade de avaliação profissional antes da realização dos procedimentos. A eventual impossibilidade de realização de determinado procedimento por contraindicação clínica será avaliada individualmente pela profissional responsável, priorizando-se a segurança do(a) CONTRATANTE. Alterações neste contrato só valem por termo aditivo assinado pelas partes, sem modificar o original em silêncio.
+O(A) CONTRATANTE declara ter tido acesso ao conteúdo do contrato, ao quadro-resumo e às condições financeiras antes de aceitar, com oportunidade para esclarecer dúvidas. A assinatura deste contrato não substitui a informação clínica e o consentimento específico de cada procedimento.
+Em caso de questão não prevista, serão observadas a legislação aplicável, a boa-fé e a proteção dos direitos das partes. Nenhuma cláusula será interpretada como renúncia a direitos indisponíveis do(a) consumidor(a) ou exoneração indevida de responsabilidade.
 
 CLÁUSULA 12ª – DO FORO
-Fica eleito o foro da comarca de Viçosa/MG para dirimir quaisquer controvérsias oriundas deste contrato, observadas as regras legais aplicáveis à relação de consumo.
-E, por estarem justas e acordadas, firmam o presente contrato.
+Eventuais divergências poderão ser resolvidas por acordo entre as partes ou pelo Judiciário. A comarca de Viçosa/MG poderá ser utilizada quando legalmente competente, respeitado o direito do(a) consumidor(a) de recorrer ao foro de seu domicílio, quando aplicável.
 
-Viçosa/MG, ____ de ____________________ de ________.`,clauses:[
-  {id:'beneficios',title:'Benefícios e cortesias',text:'Benefícios/cortesias desta contratação: {{courtesies}}. O benefício promocional é pessoal, vinculado à contratação e não poderá ser convertido em dinheiro.',optional:true},
-  {id:'produtos-domiciliares',title:'Produtos de uso domiciliar',text:'Os produtos de skincare destinados ao uso domiciliar não estão incluídos no valor contratado, salvo registro expresso em contrário na contratação.',optional:true},
- ],questions:[],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
+E, de comum acordo, as partes firmam o presente contrato.
+
+Local e data: ______________________________________
+
+______________________________________
+CONTRATANTE – {{name}}
+
+______________________________________
+CONTRATADA – {{clinicName}}
+Representante: {{professionalName}}`,clauses:[],questions:[],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
 ];
 function defaultDocumentTemplates(){
  return DEFAULT_DOCUMENT_TEMPLATES.map(row=>({...validateDocumentTemplate(row),id:row.id,version:row.version}));
@@ -1877,7 +1960,7 @@ async function extractModelFileText(file){
     defaultDocumentTemplates,
     extractModelFileText,
     MODEL_FILE_LIMIT,
-    buildContractDocument,groupContractControlsByDay,whatsappHref,normalizeWhatsappPhone,
+    buildContractDocument,groupContractControlsByDay,whatsappHref,normalizeWhatsappPhone,CONTRACT_MANUAL_FIELDS,applyContractFieldLines,
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,
     suggestConsentTerms,duplicateDocumentKey,duplicateDocumentGroups,dedupedCycleDocuments,DOCUMENT_DEDUP_UNSIGNED_STATUSES,DOCUMENT_DELETE_UNSIGNED_STATUSES,deletableUnsignedDocument,

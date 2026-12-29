@@ -1007,10 +1007,6 @@ globalThis.GeanePatientChartUI={install(B){
     try{
       const f=new FormData(form);
       const d=proposal.data;
-      const clause=String(f.get('partialClause')||'').trim(),motive=String(f.get('partialMotive')||'').trim();
-      if(clause!==(d.partialClause||'')||motive!==(d.partialMotive||'')){
-        await savePlanningView('patient-chart-save',planningRequest(proposal,'budget',{...d,partialClause:clause||undefined,partialMotive:motive||undefined}),'Cláusula de contratação parcial salva na proposta.');
-      }
       const updated=entry(proposal.id);
       const available=(updated.data.items||[]).filter(item=>!item.contractId&&item.status!=='performed');
       if(!available.length)throw Error('Nenhum item disponível para contratar.');
@@ -1261,7 +1257,6 @@ globalThis.GeanePatientChartUI={install(B){
   doc.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Proposta · ${esc(person().name)}</title><style>body{font-family:Montserrat,Arial,sans-serif;color:#3A3230;margin:40px}h2{color:#3A3230}.planning-doc-brand{color:#D4AF72;letter-spacing:.2em;text-transform:uppercase;font-size:12px}.planning-doc-group{border-top:1px solid #E9DDD1;padding:12px 0}.planning-doc-price{text-align:right;font-weight:700}.planning-doc-total{text-align:right;font-size:18px}.planning-doc-note{font-size:12px;color:#8F8883}</style><body>${html}<p>Proposta comercial. Não substitui o contrato nem o consentimento informado.</p></body></html>`);
   doc.close();frame.contentWindow.focus();setTimeout(()=>frame.contentWindow.print(),100);
  }
- const PARTIAL_CLAUSE_DEFAULT='A paciente foi esclarecida sobre o planejamento recomendado e optou por contratar apenas parte dos procedimentos. Está ciente das limitações do resultado parcial e de que poderá contratar os demais procedimentos posteriormente, sem obrigação.';
  function planningReviewView(){
   const proposal=entry(planningView.proposalId);
   if(!proposal)return planningNav('proposals')+planningBack()+section('Revisão e confirmação da contratação','',empty('Escolha uma proposta para revisar a contratação.'));
@@ -1273,7 +1268,6 @@ globalThis.GeanePatientChartUI={install(B){
    return {planItem,planned:Number(planItem.quantity)||0,inProposal};
   }):[];
   const partial=comparison.some(row=>row.inProposal<row.planned);
-  const clause=d.partialClause||PARTIAL_CLAUSE_DEFAULT;
   return planningProposalsView()+`<div class="neg-overlay" role="dialog" aria-modal="true" aria-label="Contratar proposta"><div class="neg-sheet">
   <header class="neg-head"><div><h3>Contratar proposta</h3><p>${esc(d.title||'')}${plan?' · Planejamento: '+esc(plan.data.title):''} · confira itens, valores e pagamento.</p></div><div class="chart-row-actions">${contractedItems.length?button('Gerenciar contratação',`data-chart-planning-view="manage" data-contract-id="${esc(contractedItems[0].contractId)}"`,true):''}${button('Fechar','data-chart-planning-view="proposals"')}</div></header>
   ${''}
@@ -1284,7 +1278,7 @@ globalThis.GeanePatientChartUI={install(B){
   <p><strong>Condição de pagamento:</strong> ${esc(proposalPaymentText(d,t))}</p>
   <details class="chart-card-details"><summary>Documentos relacionados</summary><div><p>Proposta comercial: ${d.sentOn?'enviada em '+fmt(d.sentOn):'ainda não enviada'}. Contrato e consentimento informado: gerados na confirmação da contratação. Gerar um documento não significa que ele foi assinado — geração, envio, aceite e assinatura são controlados separadamente.</p><p>Parcelas futuras não são dinheiro recebido: o caixa só reconhece os valores confirmados.</p></div></details>
   ${available.length?`<form id="chart-planning-review-form" class="planning-form">
-   ${partial?`<div class="planning-clause"><h4>Contratação parcial — cláusula sugerida</h4><p class="rel-muted">A contratação cobre só parte do planejamento recomendado. A cláusula abaixo é uma minuta editável, sujeita a revisão jurídica.</p>${field('Cláusula de contratação parcial',textarea('partialClause',clause,4))}${field('Motivo informado pela paciente (opcional)',input('partialMotive',d.partialMotive||'','text','maxlength="1000" placeholder="Ex.: prefere começar pela mandíbula"'))}</div>`:`<p class="rel-muted">Contratação integral do planejamento — sem cláusula parcial.</p>`}
+   ${partial?`<p class="rel-muted">Esta contratação cobre só parte do planejamento recomendado; o contrato registra os procedimentos efetivamente contratados no quadro-resumo.</p>`:`<p class="rel-muted">Contratação integral do planejamento.</p>`}
    <details class="chart-card-details"><summary>Agendar primeira sessão (opcional — só para contratação de um procedimento)</summary><div class="chart-form-grid"><label class="procedure-combo-check"><input type="checkbox" name="scheduleFirst"> Agendar a primeira sessão ao confirmar</label>${field('Data da sessão',input('scheduledOn','','date',`min="${today()}"`))}${field('Horário',input('scheduledTime','','time'))}</div></details>
    <div class="chart-form-grid">${field('Primeiro vencimento',input('firstDueOn',today(),'date','required'))}</div>
    <p class="rel-muted">Somente após a confirmação: registro comercial, lançamentos financeiros, saldo executável, documentos aplicáveis e atualização do planejamento e do CRM.</p>

@@ -49,12 +49,11 @@ const templates=[
 const fixtureEntries=[plan,proposal,contract,contractDoc,consentDoc,anamnesisDoc,authDoc,guidanceDoc,sessionDoc,appointment];
 async function chartSetup(t,{entries=fixtureEntries,finance={installments:[ledger]},catalog=[item],contexts=[],askConfirmResult=true,chartState={contractControl:{contracts:[control],unlinkedVisits:[]}}}={}){const x=browser(t),{w,d}=x;for(const name of ['receipt-ui','payment-simulator-ui','procedure-pricing-ui','offer-editor-ui','proposal-ui','botox-club-ui','patient-chart-financial','documents-lib','patient-chart-documents-ui','patient-chart-ui'])w.eval(scripts[name]);const editor=d.querySelector('#editor');editor.close=()=>{editor.innerHTML='';};const writes=[],apiCalls=[],askCalls=[],detail={patient:{id:personId,name:'Paciente fictícia',profile_version:1},procedures:[],financial:{items:[],receipts:[]}},chart=w.GeanePatientChartUI.install({esc,field,money:value=>String(value),fmt:value=>value||'',today:()=>'2026-11-07',icon:()=>'',editor,dialog:d.body,detail:()=>detail,data:()=>({procedure_catalog:[]}),api:async(action,body)=>{apiCalls.push({action,body:body?structuredClone(body):undefined});if(!body){if(action.startsWith('patient-chart'))return {entries,history:[],...chartState};if(action==='document-templates')return {templates};if(action==='payment-settings')return {version:2,settings};if(action==='procedure-pricing')return {items:catalog,source:'clinic-catalog'};if(action.startsWith('finance-contexts'))return {contexts};if(action==='relationship-state')return {patients:[{id:'30000000-0000-4000-8000-000000000060',name:'Outra Paciente Fictícia'}]};}if(action.startsWith('patient-document-verify'))return {title:'Contrato — Rejuvenescimento Global',category:'contract',status:'signed',signatoryName:'Paciente fictícia',maskedDocument:'***2345',modality:'estetiksign-presential',signedOn:'2026-11-08',hash:'a'.repeat(64)};return finance;},modal:(title,html)=>{editor.innerHTML=html;return true;},submit:(form,action,body)=>writes.push({action,body}),saved:async(action,body)=>{writes.push({action,body});return {result:{id:'30000000-0000-4000-8000-000000000099',version:1}};},toast:()=>{},setTab:()=>{},askConfirm:async(message,okLabel)=>{askCalls.push({message,okLabel});return askConfirmResult;}});await chart.load(personId);const host=d.createElement('div');host.innerHTML=chart.documents();d.body.append(host);const render=()=>{host.innerHTML=chart.documents();chart.bindDocuments();};chart.bindDocuments();await settle();await settle();return {...x,chart,writes,apiCalls,askCalls,editor,host,render};}
 
-test('a visão geral mostra indicadores, pendências e os documentos com a cláusula de contratação parcial',async t=>{
+test('a visão geral mostra indicadores, pendências e os documentos sem a cláusula parcial antiga',async t=>{
  const {host}=await chartSetup(t);
  assert.match(host.textContent,/Documentos da paciente/);
  assert.match(host.textContent,/Contrato — Rejuvenescimento Global/);
- assert.match(host.textContent,/Contratação parcial/);
- assert.match(host.textContent,/Preenchimento malar/);
+ assert.doesNotMatch(host.textContent,/Contratação parcial/);
  assert.match(host.textContent,/Campos a conferir/);
  assert.match(host.textContent,/Contrato sem assinatura/);
  assert.match(host.textContent,/Termo aguardando assinatura — filler/);
@@ -84,15 +83,14 @@ test('as cinco áreas abrem em telas próprias a partir da subnavegação',async
  assert.match(host.textContent,/Documentação pendente/);
 });
 
-test('gerar o contrato a partir da contratação mostra a prévia parcial e os campos a conferir',async t=>{
+test('gerar o contrato a partir da contratação mostra a prévia e os campos a conferir, sem cláusula parcial',async t=>{
  const {d,host,render,writes}=await chartSetup(t);
  host.querySelector('[data-doc-new]').click();
  const form=d.querySelector('#doc-new-form');assert(form);
  form.elements.category.value='contract';
  form.dispatchEvent(new d.defaultView.Event('submit',{bubbles:true,cancelable:true}));await settle();
  const contractForm=d.querySelector('#doc-contract-form');assert(contractForm);
- assert.match(contractForm.textContent,/Contratação parcial/);
- assert.match(contractForm.textContent,/Preenchimento malar/);
+ assert.doesNotMatch(contractForm.textContent,/Contratação parcial/);
  assert.match(contractForm.textContent,/Campos a conferir/);
  assert.match(contractForm.textContent,/Prévia dos campos personalizados/);
  contractForm.dispatchEvent(new d.defaultView.Event('submit',{bubbles:true,cancelable:true}));await settle();

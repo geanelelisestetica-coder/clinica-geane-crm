@@ -32,7 +32,7 @@ assert.equal(whatsappHref('','oi'),'');
 assert.equal(whatsappHref('123','oi'),'');
 
 const ui=readFileSync(new URL('../public/patient-chart-documents-ui.js',import.meta.url),'utf8');
-assert.match(ui,/Aprovar prévia e liberar para enviar/);
+assert.match(ui,/Conferir contrato inteiro antes de enviar/);assert.match(ui,/Editar e reenviar/);assert.match(ui,/paymentTerms/);
 assert.match(ui,/pendingPreview/);
 assert.match(ui,/Enviar no WhatsApp da paciente/);
 assert.doesNotMatch(ui,/buildContractDocument\([^)]*\)\},status:'awaiting-signature'/);

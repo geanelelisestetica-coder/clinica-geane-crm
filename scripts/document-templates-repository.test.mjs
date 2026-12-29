@@ -60,10 +60,12 @@ test('read devolve os 28 modelos padrão harmonizados, com as 4 anamneses/avalia
   assert.doesNotMatch(row.body,/ácidos em sua formulação por 30 dias|\[conferir/);
  }
  const contract=templates.find(row=>row.id==='tpl-contract');
- assert.match(contract.body,/Validade das sessões: \{\{sessionValidity\}\}\. O prazo padrão é de 1 \(um\) ano, contado da contratação, podendo ser ajustado nesta contratação conforme o procedimento ou plano contratado\./s);
- assert.match(contract.body,/A falta sem aviso prévio no prazo do inciso II conta como sessão realizada e será descontada do total contratado/);
+ assert.match(contract.body,/QUADRO-RESUMO DA CONTRATAÇÃO/);
+ assert.match(contract.body,/Validade das sessões \(informar data de término\): \{\{sessionValidity\}\}/);
+ assert.match(contract.body,/multa compensatória de 10% \(dez por cento\), exclusivamente sobre o saldo a devolver/);
+ assert.doesNotMatch(contract.body,/conta como sessão realizada e será descontada/);
  const botoxReturn='O retorno do botox deve ser realizado entre 15 e 30 dias após a aplicação; após 30 dias, o retorno não será realizado.';
- for(const id of ['tpl-consent-botox','tpl-post-guidance-botox','tpl-contract'])assert.ok(templates.find(row=>row.id===id).body.includes(botoxReturn),id);
+ for(const id of ['tpl-consent-botox','tpl-post-guidance-botox'])assert.ok(templates.find(row=>row.id===id).body.includes(botoxReturn),id);
  const geral=templates.find(row=>row.id==='tpl-anamnesis-geral');
  // Geane aprovou separar gestante de amamentando (14/12/2026).
  assert.ok(geral.questions.some(q=>q.id==='gestante')&&geral.questions.some(q=>q.id==='amamentando'));
@@ -72,10 +74,11 @@ test('read devolve os 28 modelos padrão harmonizados, com as 4 anamneses/avalia
  assert.deepEqual(templates.find(row=>row.id==='tpl-anamnesis-pele').questions.find(q=>q.id==='fototipo').options,['1','2','3','4','5','6']);
  assert.ok(templates.find(row=>row.id==='tpl-post-guidance-peim').body.includes('Topcoide gel'));
  assert.ok(templates.some(row=>row.id==='tpl-pre-guidance-botox'));
- for(const row of [...consents,contract]){
+ for(const row of consents){
   assert.ok(row.body.includes('em até 30 (trinta) dias após a solicitação formal de cancelamento'),row.id);
   assert.ok(row.body.includes('a eventual insatisfação subjetiva com o resultado, por si só, não gera direito a reembolso dos procedimentos já realizados'),row.id);
  }
+ assert.ok(contract.body.includes('em até 30 (trinta) dias da solicitação'));
 });
 
 test('salvar modelo novo de anamnese com alternativas e campo para escrever persiste e aparece na leitura',async()=>{

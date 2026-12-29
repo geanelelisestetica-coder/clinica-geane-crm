@@ -102,16 +102,15 @@ test('a personalização agrupa procedimentos sob nome comercial e salva apresen
  assert.equal(body.data.presentation.hideMl,true);
 });
 
-test('a revisão compara recomendado e contratado, sugere a cláusula parcial e abre o contrato em grupo com as condições da proposta',async t=>{
+test('a revisão compara recomendado e contratado, sem cláusula parcial, e abre o contrato em grupo com as condições da proposta',async t=>{
  const {w,d,host,render,writes}=await chartSetup(t);
  host.querySelector('[data-chart-planning-view="proposals"]').click();await settle();render();
  host.querySelector('[data-chart-planning-view="review"]').click();await settle();render();
  assert.match(host.textContent,/parcial/);
- assert.match(host.textContent,/optou por contratar apenas parte/);
+ assert.doesNotMatch(host.textContent,/optou por contratar apenas parte/);
  const form=d.querySelector('#chart-planning-review-form');assert(form);
  form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();await settle();
- assert.equal(writes.length,1);assert.equal(writes[0].action,'patient-chart-save');
- assert.match(writes[0].body.data.partialClause,/optou por contratar apenas parte/);
+ assert.equal(writes.length,0,'sem gravar cláusula parcial antiga na proposta');
  const contractForm=d.querySelector('#chart-contract-form');assert(contractForm);
  assert.equal(contractForm.elements.amount.value,'5177.5');
  assert.equal(contractForm.elements.debtInstallments.value,'2');
