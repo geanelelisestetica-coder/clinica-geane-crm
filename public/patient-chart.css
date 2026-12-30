@@ -686,13 +686,21 @@ body:not(.luxury-dark) .ficha-timeline-item.ficha-timeline-item-new{background:#
 .procedure-cost-guard p{margin:0 0 8px;font-size:13px;font-weight:700;line-height:1.5}
 
 /* Ciclo fácil de documentos (Geane, 14/12/2026): três passos numa tela,
-   botões juntos, WhatsApp verde. */
-.doc-cycle-step{border:1px solid #E9DDD1;border-radius:14px;background:#FFFDF9;padding:13px 15px;margin-bottom:10px}
+   botões juntos, WhatsApp verde. Validação .12 (30/12/2026): lista
+   principal em largura total passou, mas as linhas internas do card 2
+   do ciclo terminavam antes da borda direita, com faixa vazia. Ciclo
+   também em largura total, documento à esquerda e situação encostada
+   na borda direita, igual à lista principal. */
+.chart-section:has(.doc-cycle-step){width:100%;max-width:none;box-sizing:border-box}
+.doc-cycle-step{width:100%;max-width:none;min-width:0;box-sizing:border-box;border:1px solid #E9DDD1;border-radius:14px;background:#FFFDF9;padding:13px 15px;margin-bottom:10px}
 .doc-cycle-step>header{display:flex;gap:11px;align-items:flex-start}
 .doc-cycle-num{flex:none;width:27px;height:27px;border-radius:50%;background:#51463C;color:#F6EEE3;font-weight:800;font-size:14px;display:grid;place-items:center;margin-top:1px}
 .doc-cycle-step h4{margin:0;font-size:14.5px;color:#51463C}
 .doc-cycle-step p{margin:2px 0 0}
-.doc-cycle-list{margin:4px 0 0}
+.doc-cycle-list{margin:4px 0 0;width:100%;max-width:none;min-width:0;box-sizing:border-box}
+.doc-cycle-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 14px;width:100%;max-width:none;min-width:0;box-sizing:border-box}
+.doc-cycle-doc{min-width:0;overflow-wrap:anywhere}
+.doc-cycle-status{justify-self:end;text-align:right;white-space:nowrap}
 .doc-cycle-actions{justify-content:flex-start;margin-top:10px;gap:8px}
 .doc-wa-btn{background:#1FA855!important;border-color:#1FA855!important;color:#fff!important}
 .doc-wa-btn:hover{background:#178A44!important;border-color:#178A44!important;color:#fff!important}
@@ -865,3 +873,10 @@ body.planning-doc-page{margin:0;padding:24px 16px;background:#F7F0E6;font-family
  .doc-pending-row{padding:11px 12px}
  .doc-pending-actions .btn{flex:1 1 auto;white-space:normal;text-align:center}
 }
+
+/* Documentos por tipo (Geane, 30/12/2026): visão geral simples em
+   largura total, falta gerar x falta assinar lado a lado. */
+.doc-overview-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%;max-width:none;box-sizing:border-box}
+.doc-overview-grid>div{min-width:0}
+.doc-overview-grid h4{margin:0 0 8px;font-size:14px;color:#2A2320}
+@media(max-width:760px){.doc-overview-grid{grid-template-columns:1fr}}

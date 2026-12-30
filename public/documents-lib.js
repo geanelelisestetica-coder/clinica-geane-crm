@@ -38,6 +38,18 @@ const DOCUMENT_CATEGORIES=[
 ];
 const DOCUMENT_CATEGORY_IDS=DOCUMENT_CATEGORIES.map(([id])=>id);
 const documentCategoryLabel=id=>DOCUMENT_CATEGORIES.find(([key])=>key===id)?.[1]||id||'Documento';
+// Procedimento em português na tela (Geane, 30/12/2026): a chave interna
+// continua curta, mas 'filler' nunca aparece e 'preenchimento' escrito
+// em qualquer lugar liga com o mesmo termo.
+const PROCEDURE_LABELS={botox:'Botox',filler:'Preenchimento',biostimulator:'Bioestimulador de colágeno',cleansing:'Limpeza de pele',peeling:'Peeling químico',microneedling:'Microagulhamento',hair:'Tratamento capilar',skinbooster:'Skinbooster',peim:'PEIM (escleroterapia)',intradermotherapy:'Intradermoterapia / mesoterapia','hydration-detox':'Hidratação profunda e detox de pele',other:'Outro procedimento'};
+// Apelido em português e em inglês apontam para a mesma chave interna:
+// procedimento contratado escrito em português ('Preenchimento labial',
+// 'Terapia capilar', 'Escleroterapia') liga com o termo mesmo sem a
+// chave certa, e chave em inglês nunca aparece na tela (Geane, 30/12/2026).
+const PROCEDURE_ALIASES={preenchimento:'filler',preenchimentos:'filler',preenchedor:'filler',preenchedores:'filler',filler:'filler',toxina:'botox','toxina botulinica':'botox',botox:'botox',bioestimulador:'biostimulator','bioestimulador de colageno':'biostimulator',biostimulator:'biostimulator','limpeza de pele':'cleansing','limpeza facial':'cleansing',limpeza:'cleansing',cleansing:'cleansing',peeling:'peeling','peeling quimico':'peeling',microagulhamento:'microneedling',microagulhamentos:'microneedling',microneedling:'microneedling',capilar:'hair','terapia capilar':'hair','tratamento capilar':'hair','nutricao capilar':'hair',tricologia:'hair',hair:'hair',skinbooster:'skinbooster','skin booster':'skinbooster',peim:'peim',escleroterapia:'peim',intradermoterapia:'intradermotherapy',mesoterapia:'intradermotherapy',intradermotherapy:'intradermotherapy','hidratacao profunda':'hydration-detox','detox de pele':'hydration-detox',detox:'hydration-detox','hydration-detox':'hydration-detox',outro:'other',other:'other'};
+const foldProcedureText=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const normalizeProcedureKey=value=>{const key=foldProcedureText(value);if(!key)return '';if(PROCEDURE_ALIASES[key])return PROCEDURE_ALIASES[key];const padded=' '+key+' ';const found=Object.keys(PROCEDURE_ALIASES).filter(alias=>alias.length>3&&padded.includes(' '+alias+' ')).sort((a,b)=>b.length-a.length)[0];return found?PROCEDURE_ALIASES[found]:key.replace(/ /g,'-');};
+const procedureLabel=key=>PROCEDURE_LABELS[normalizeProcedureKey(key)]||String(key||'Procedimento');
 
 // §23 — situação por categoria. Nem tudo é pendente de assinatura: alguns
 // documentos exigem só preenchimento, revisão ou envio. Documento antigo
@@ -971,8 +983,8 @@ function annualDocumentCycle({documents=[],historicalDocuments=[],procedureKeys=
  const anamnesisRow=latest(docs.filter(row=>dataOf(row).category==='anamnesis'));
  const anamnesisBase=annualDocumentStatus(anamnesisRow?{...dataOf(anamnesisRow),id:anamnesisRow.id}:null,today);
  const anamnesis={...anamnesisBase,state:anamnesisRow&&dataOf(anamnesisRow).status==='awaiting-fill'?'awaiting-fill':anamnesisBase.state,title:anamnesisRow?dataOf(anamnesisRow).title||'Anamnese':'Anamnese'};
- const consents=[...new Set(procedureKeys||[])].map(procedureKey=>{
-  const rows=docs.filter(row=>dataOf(row).category==='consent'&&(dataOf(row).procedureKeys||[]).includes(procedureKey));
+ const consents=[...new Set((procedureKeys||[]).map(normalizeProcedureKey).filter(Boolean))].map(procedureKey=>{
+  const rows=docs.filter(row=>dataOf(row).category==='consent'&&(dataOf(row).procedureKeys||[]).map(normalizeProcedureKey).includes(procedureKey));
   const signedRow=latest(rows.filter(row=>dataOf(row).status==='signed'));
   const awaitingRow=latest(rows.filter(row=>['awaiting-signature','partially-signed'].includes(dataOf(row).status)));
   const status=annualDocumentStatus(signedRow?{...dataOf(signedRow),id:signedRow.id}:null,today);
@@ -988,21 +1000,21 @@ function annualDocumentCycle({documents=[],historicalDocuments=[],procedureKeys=
 // sugerido; forceRenew gera termo novo mesmo com termo vigente (usado
 // quando a paciente relata mudança nas condições).
 function suggestConsentTerms({contractedProcedureKeys=[],plannedProcedureKeys=[],templates=[],documents=[],today=null,forceRenew=false}={}){
- const needed=new Set([...(contractedProcedureKeys||[]),...(plannedProcedureKeys||[])]);
+ const needed=new Set([...(contractedProcedureKeys||[]),...(plannedProcedureKeys||[])].map(normalizeProcedureKey).filter(Boolean));
  const covered=new Set();
  for(const row of documents||[]){
   const doc=row?.data||row;
   if(doc.category!=='consent')continue;
   if(['awaiting-signature','partially-signed'].includes(doc.status)){
-   for(const key of doc.procedureKeys||[])covered.add(doc.templateId+':'+key);
+   for(const key of doc.procedureKeys||[])covered.add(doc.templateId+':'+normalizeProcedureKey(key));
   }else if(doc.status==='signed'&&!forceRenew){
    const status=annualDocumentStatus(doc,today);
-   if(!today||status.state==='current')for(const key of doc.procedureKeys||[])covered.add(doc.templateId+':'+key);
+   if(!today||status.state==='current')for(const key of doc.procedureKeys||[])covered.add(doc.templateId+':'+normalizeProcedureKey(key));
   }
  }
  return (templates||[])
   .filter(template=>template.category==='consent'&&template.active!==false)
-  .flatMap(template=>(template.procedureKeys||[]).filter(key=>needed.has(key)&&!covered.has(template.id+':'+key)).map(key=>({templateId:template.id,templateVersion:template.version||null,procedureKey:key,templateName:template.name})));
+  .flatMap(template=>[...new Set((template.procedureKeys||[]).map(normalizeProcedureKey))].filter(key=>needed.has(key)&&!covered.has(template.id+':'+key)).map(key=>({templateId:template.id,templateVersion:template.version||null,procedureKey:key,templateName:template.name})));
 }
 
 
@@ -1039,7 +1051,7 @@ function duplicateDocumentKey(data){
  }
  if(data.category==='image-authorization')return 'image-authorization';
  if(data.category==='consent'){
-  const keys=[...(data.procedureKeys||[])].sort();
+  const keys=[...new Set((data.procedureKeys||[]).map(normalizeProcedureKey))].sort();
   return 'consent:'+(data.templateId||normalizeDocumentTitle(data.title))+':'+keys.join(',');
  }
  if(data.category==='anamnesis')return 'anamnesis:'+(data.templateId||normalizeDocumentTitle(data.title));
@@ -1542,8 +1554,8 @@ function documentPendingItems({documents=[],historicalDocuments=[],authorization
  const byCategory=new Map();
  for(const row of active)byCategory.set(row.data.category,(byCategory.get(row.data.category)||[]).concat(row));
  const contractedKeys=new Set();
- for(const contract of contracts||[])for(const item of contract.items||[])if(item.procedureKey)contractedKeys.add(item.procedureKey);
- for(const plan of plans||[])for(const item of plan.items||[])if(item.procedureKey)contractedKeys.add(item.procedureKey);
+ for(const contract of contracts||[])for(const item of contract.items||[]){const key=item.procedureKey&&item.procedureKey!=='other'?item.procedureKey:(item.name||item.procedureKey);if(key)contractedKeys.add(normalizeProcedureKey(key));}
+ for(const plan of plans||[])for(const item of plan.items||[]){const key=item.procedureKey&&item.procedureKey!=='other'?item.procedureKey:(item.name||item.procedureKey);if(key)contractedKeys.add(normalizeProcedureKey(key));}
  const cycle=annualDocumentCycle({documents:docs,historicalDocuments,procedureKeys:[...contractedKeys],today});
  const signedConsent=new Set(cycle.consents.filter(row=>['current','expiring'].includes(row.state)).map(row=>row.procedureKey));
  // Anamnese: ciclo anual — ausente, sem assinatura, vencendo ou vencida.
@@ -1560,10 +1572,10 @@ function documentPendingItems({documents=[],historicalDocuments=[],authorization
  // Termos de consentimento: procedimento novo, termo vencido ou
  // vencendo em até 30 dias pede termo novo para assinar.
  for(const row of cycle.consents){
-  if(row.state==='expired')items.push({kind:'consent',label:`Termo vencido — renovar (${row.procedureKey})`,detail:`Assinado em ${fmtDay(row.signedOn)}, válido até ${fmtDay(row.expiresOn)}. Gere e assine um termo novo.`,action:'consent'});
-  else if(row.state==='expiring')items.push({kind:'consent',label:`Termo vencendo — renovar (${row.procedureKey})`,detail:`Assinado em ${fmtDay(row.signedOn)}, válido até ${fmtDay(row.expiresOn)}.`,action:'consent'});
-  else if(row.awaitingDocumentId)items.push({kind:'consent',label:`Termo aguardando assinatura — ${row.procedureKey}`,detail:'O termo novo já foi gerado. Colha a assinatura da paciente antes do procedimento.',action:'consent',documentId:row.awaitingDocumentId});
-  else if(!signedConsent.has(row.procedureKey))items.push({kind:'consent',label:`Termo de consentimento pendente — ${row.procedureKey}`,detail:'Procedimento sem termo vigente assinado. Gere o termo e colha a assinatura.',action:'consent'});
+  if(row.state==='expired')items.push({kind:'consent',label:`Termo vencido — renovar (${procedureLabel(row.procedureKey)})`,detail:`Assinado em ${fmtDay(row.signedOn)}, válido até ${fmtDay(row.expiresOn)}. Gere e assine um termo novo.`,action:'consent'});
+  else if(row.state==='expiring')items.push({kind:'consent',label:`Termo vencendo — renovar (${procedureLabel(row.procedureKey)})`,detail:`Assinado em ${fmtDay(row.signedOn)}, válido até ${fmtDay(row.expiresOn)}.`,action:'consent'});
+  else if(row.awaitingDocumentId)items.push({kind:'consent',label:`Termo aguardando assinatura — ${procedureLabel(row.procedureKey)}`,detail:'O termo novo já foi gerado. Colha a assinatura da paciente antes do procedimento.',action:'consent',documentId:row.awaitingDocumentId});
+  else if(!signedConsent.has(row.procedureKey))items.push({kind:'consent',label:`Termo de consentimento pendente — ${procedureLabel(row.procedureKey)}`,detail:'Procedimento sem termo vigente assinado. Gere o termo e colha a assinatura.',action:'consent'});
  }
  // Termo de uso de imagem é documento assinável (Geane, 14/12/2026):
  // registro de caixinhas sem termo assinado continua pendente na ficha.
@@ -2360,7 +2372,7 @@ async function extractModelFileText(file){
     formatFieldValue,
     DOCUMENT_CATEGORIES,
     DOCUMENT_CATEGORY_IDS,
-    documentCategoryLabel,
+    documentCategoryLabel,PROCEDURE_LABELS,normalizeProcedureKey,procedureLabel,
     DOCUMENT_STATUSES,
     DOCUMENT_STATUS_IDS,
     documentStatusLabel,
