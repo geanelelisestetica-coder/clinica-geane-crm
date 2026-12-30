@@ -662,3 +662,28 @@ body.dense-workspace .finance-receivables-nav .finance-period .btn {
 /* Botao primario azul-marinho (paleta da clinica). */
 .finance-section .btn.primary,.finance-dialog .btn.primary{background:var(--navy,#3A3230);border-color:var(--navy,#3A3230);color:#fff}
 .finance-section .btn.primary,.finance-dialog .btn.primary:hover{background:#2A2320;border-color:#2A2320}
+
+/* Registrar pagamento lado a lado (30/12/2026): mesmos pares da ficha —
+   Banco|Forma, Data|Valor bruto, Líquido|Taxa, manual|valor da taxa,
+   entrou no caixa|data de entrada. Estreita empilha. */
+.receipt-simple .receipt-fields{display:flex;flex-wrap:wrap;gap:14px 16px}
+.receipt-simple .receipt-fields>*{flex:1 1 calc(50% - 8px);min-width:0}
+.receipt-simple .receipt-fields>.wide{flex-basis:100%}
+.receipt-simple .receipt-fields>label:has(>[name="configuredPaymentMethod"]){order:1}
+.receipt-simple .receipt-fields>label:has(>[name="paymentMethod"]){order:2}
+.receipt-simple .receipt-fields>.receipt-credit{order:3}
+.receipt-simple .receipt-fields>.receipt-card{order:4}
+.receipt-simple .receipt-fields>.receipt-installments{order:5}
+.receipt-simple .receipt-fields>[data-receipt-forecast]{order:6}
+.receipt-simple .receipt-fields>[data-receipt-first-charge]{order:7}
+.receipt-simple .receipt-fields>label:has(>[name="date"]){order:8}
+.receipt-simple .receipt-fields>label:has(>[name="gross"]){order:9}
+.receipt-simple .receipt-fields>label:has(>[name="net"]){order:10}
+.receipt-simple .receipt-fields>label:has(>[data-receipt-fee]){order:11}
+.receipt-simple .receipt-fields>label:has(>[name="manualFee"]){order:12;flex-basis:calc(50% - 8px)}
+.receipt-simple .receipt-fields>[data-receipt-fee-field]{order:13}
+.receipt-simple .receipt-fields>.receipt-immediate{order:14}
+.receipt-simple .receipt-fields>.receipt-preview{order:15}
+.receipt-simple .receipt-credit,.receipt-simple .receipt-card,.receipt-simple .receipt-immediate,.receipt-simple .receipt-installments{display:flex;flex-wrap:wrap;gap:14px 16px}
+.receipt-simple .receipt-credit>*,.receipt-simple .receipt-card>*,.receipt-simple .receipt-immediate>*,.receipt-simple .receipt-installments>*{flex:1 1 calc(50% - 8px);min-width:0}
+@media(max-width:600px){.receipt-simple .receipt-fields>*,.receipt-simple .receipt-credit>*,.receipt-simple .receipt-card>*,.receipt-simple .receipt-immediate>*,.receipt-simple .receipt-installments>*{flex-basis:100%}}
