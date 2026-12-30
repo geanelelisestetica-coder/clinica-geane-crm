@@ -340,7 +340,7 @@ globalThis.GeanePatientChartUI={install(B){
   const form=$('chart-cancel-contract-form'),requestId=uuid();
   form.onsubmit=event=>{event.preventDefault();B.submit(form,'patient-chart-cancel-contract',{id,personId:person().id,version:agreement.version,requestId,impact,reason:form.elements.reason.value},'Venda cancelada. Histórico preservado.');};
  }
- const proposalUI=globalThis.GeaneProposalUI?.install({esc,money,fmt,field,today,api:B.api,person,entries:()=>state?.entries?.filter(row=>!row.archived)||[],entry,request,modal:B.modal,submit:B.submit,toast:B.toast,startContract:defaults=>contractEditor(null,defaults)});
+ const proposalUI=globalThis.GeaneProposalUI?.install({esc,money,fmt,field,today,api:B.api,person,entries:()=>state?.entries?.filter(row=>!row.archived)||[],entry,request,modal:B.modal,submit:B.submit,toast:B.toast,startContract:defaults=>contractEditor(null,defaults),compareSummary:planCompareHtml});
  const documentsUI=globalThis.GeanePatientDocumentsUI?.install({esc,field,input,textarea,options,button,section,status,cardDetails,empty,money,fmt,today,icon:B.icon,modal:B.modal,submit:B.submit,saved:B.saved,api:B.api,setTab:B.setTab,toast:B.toast,askConfirm:B.askConfirm,canWrite:()=>B.canWrite?.()!==false,editor:B.editor,person,identityData:()=>({...identity()?.data,version:identity()?.version??0}),entries,entry,request,contractControls,financeInstallments:()=>finance?.installments||[]});
  const relUI=globalThis.GeanePatientRelationshipUI?.install({esc,field,input,textarea,options,button,section,status,cardDetails,empty,money,fmt,today,icon:B.icon,modal:B.modal,submit:B.submit,saved:B.saved,api:B.api,setTab:B.setTab,toast:B.toast,canWrite:()=>B.canWrite?.()!==false,editor:B.editor,person,procedureName,identityData:()=>({...identity()?.data,version:identity()?.version??0}),entries,entry,request,contractControls,financeInstallments:()=>finance?.installments||[],walletLedger,walletCredits,financialSummary,overviewData:()=>({botoxClub:state?.botoxClub||null,patientOverview:state?.patientOverview||null,budgets:entries('budget').map(row=>({id:row.id,...row.data})),planning:entries('planning').map(row=>({id:row.id,...row.data}))}),history:()=>state?.history||[],detail});
  function bindDocuments(){documentsUI?.bind();}
@@ -781,6 +781,35 @@ globalThis.GeanePatientChartUI={install(B){
  function planTable(summary){
   return `<div class="planning-table-wrap"><table class="planning-table"><thead><tr><th>Procedimento e região</th><th>Planejado</th><th>Contratado</th><th>Realizado</th><th>Saldo contratado a realizar</th><th>Saldo planejado a contratar</th><th>Situação</th></tr></thead><tbody>${summary.rows.map(row=>`<tr><td><strong>${esc(row.name)}</strong>${row.region?`<br><span class="rel-muted">${esc(row.region)}</span>`:''}</td><td>${qtyText(row.planned,row.unit)}</td><td>${qtyText(row.contracted,row.unit)}</td><td>${qtyText(row.performed,row.unit)}</td><td>${qtyText(row.toPerform,row.unit)}</td><td>${qtyText(row.toContract,row.unit)}</td><td>${status(row.status==='concluido'?'completed':row.status==='planejado'?'pending':row.status==='suspenso'?'cancelled':'in_progress',planItemStatusLabel(row))}</td></tr>`).join('')||`<tr><td colspan="7">${empty('Nenhum procedimento indicado neste planejamento.')}</td></tr>`}</tbody>${summary.totals.length?`<tfoot>${summary.totals.map(t=>`<tr><td><strong>Total · ${esc(t.unit)}</strong></td><td>${qtyText(t.planned,t.unit)}</td><td>${qtyText(t.contracted,t.unit)}</td><td>${qtyText(t.performed,t.unit)}</td><td>${qtyText(t.toPerform,t.unit)}</td><td>${qtyText(t.toContract,t.unit)}</td><td></td></tr>`).join('')}</tfoot>`:''}</table></div>`;
  }
+
+ // Resumo fixo planejado x contratado (Geane, 30/12/2026): aparece em
+ // Editar, Negociar, Personalizar e Escolher procedimentos, incluindo
+ // item planejado fora da proposta. "Nesta proposta" conta só o que
+ // ainda vai contratar; restante = planejado - já contratado - nesta.
+ function planCompareRows({proposal=null,plan=null,items=null,selectedIds=null}={}){
+  const thePlan=plan||(proposal?.data.planId?entry(proposal.data.planId):null);
+  const current=items||proposal?.data.items||[];
+  const summary=thePlan?planSummary(thePlan):null;
+  const rows=new Map();
+  for(const row of summary?.rows||[])rows.set(row.id,{key:row.id,name:row.name,region:row.region,unit:row.unit,planned:row.planned,inProposal:0,contracted:row.contracted});
+  for(const item of current){
+   const key=item.planItemId||item.id;
+   if(!rows.has(key))rows.set(key,{key,name:item.name,region:item.region||'',unit:planItemUnit(item),planned:0,inProposal:0,contracted:0,extra:true});
+   const row=rows.get(key),qty=Number(item.quantity)||0;
+   const selected=selectedIds?selectedIds.includes(item.id):item.selected!==false;
+   if(item.contractId||item.status==='performed'){if(row.extra)row.contracted+=qty;}
+   else if(selected)row.inProposal+=qty;
+   if(row.extra)row.planned=row.contracted+row.inProposal+(selected?0:qty);
+  }
+  return [...rows.values()].map(row=>({...row,remaining:Math.max(0,row.planned-row.contracted-row.inProposal)}));
+ }
+ function planCompareHtml(options={}){
+  const rows=planCompareRows(options);if(!rows.length)return '';
+  const totals=new Map();
+  for(const row of rows){const t=totals.get(row.unit)||{unit:row.unit,planned:0,inProposal:0,contracted:0,remaining:0};for(const k of ['planned','inProposal','contracted','remaining'])t[k]+=row[k];totals.set(row.unit,t);}
+  const label=options.selectedLabel||'Nesta proposta';
+  return `<div class="plan-compare" data-plan-compare><h4>Planejado × contratado</h4><div class="planning-table-wrap"><table class="planning-table plan-compare-table"><thead><tr><th>Procedimento</th><th>Planejado</th><th>${esc(label)}</th><th>Já contratado</th><th>Restante a contratar</th></tr></thead><tbody>${rows.map(row=>`<tr data-compare-key="${esc(row.key)}"><td><strong>${esc(row.name)}</strong>${row.region?`<br><span class="rel-muted">${esc(row.region)}</span>`:''}${row.inProposal===0&&row.remaining>0?' <span class="chart-status pending">Fora desta proposta</span>':''}</td><td>${qtyText(row.planned,row.unit)}</td><td>${qtyText(row.inProposal,row.unit)}</td><td>${qtyText(row.contracted,row.unit)}</td><td><strong>${qtyText(row.remaining,row.unit)}</strong></td></tr>`).join('')}</tbody><tfoot>${[...totals.values()].map(t=>`<tr><td><strong>Total · ${esc(t.unit)}</strong></td><td>${qtyText(t.planned,t.unit)}</td><td>${qtyText(t.inProposal,t.unit)}</td><td>${qtyText(t.contracted,t.unit)}</td><td><strong>${qtyText(t.remaining,t.unit)}</strong></td></tr>`).join('')}</tfoot></table></div></div>`;
+ }
  function planningLanding(){
   const plan=viewPlan(),credits=availableCredits(),contracts=contractControls().filter(row=>row.targetType==='contract');
   const nav=planningNav('landing');
@@ -873,13 +902,14 @@ globalThis.GeanePatientChartUI={install(B){
       const savedId=result?.result?.id||row?.id;
       if(submitMode==='proposal'){planningView={mode:'negotiate',planId:savedId};B.setTab('planejamento');}
       else{planningView={mode:'landing',planId:savedId};B.setTab('planejamento');}
-    }catch(err){error.textContent=err.message;}finally{delete form.dataset.saving;}
+    }catch(err){error.textContent=err.message;error.scrollIntoView?.({block:'nearest'});}finally{delete form.dataset.saving;}
   };
  }
  function bindNegotiateForm(form){
   const O=globalThis.GeaneOfferEditorUI;
   const proposal=entry(planningView.proposalId),plan=proposal?entry(proposal.data.planId):(entry(planningView.planId)||currentPlan());
   const frozen=Boolean(proposal&&(proposal.data.items||[]).some(item=>item.contractId||item.status==='performed'));
+  const sourceItems=proposal?(proposal.data.items||[]):(plan?.data.items||[]);
   const readLines=()=>[...form.querySelectorAll('.planning-neg-line')].map(line=>{
     const check=line.querySelector('[name="selected"]');
     return {id:line.dataset.itemId,planItemId:line.dataset.planItemId,procedureKey:line.dataset.procedureKey,maxQuantity:Number(line.dataset.maxQuantity||0),quantity:Number(line.querySelector('[name="quantity"]').value||0),unitPrice:Number(line.querySelector('[name="unitPrice"]').value||0),selected:check.disabled||check.checked,locked:check.disabled,line};
@@ -897,6 +927,8 @@ globalThis.GeanePatientChartUI={install(B){
         const totalEl=row.line.querySelector('[data-line-total]');
         if(totalEl)totalEl.textContent=money(row.selected?chartLineAmount(row.quantity,row.unitPrice):0);
       }
+      const compareBox=form.querySelector('[data-neg-compare]');
+      if(compareBox)compareBox.innerHTML=planCompareHtml({proposal,plan,items:readLines().map(row=>{const source=sourceItems.find(item=>item.id===row.id)||{};return {...source,id:row.id,planItemId:row.planItemId,quantity:row.quantity,selected:row.selected};})});
       const credits=readCredits(),down=Number(form.elements.downPayment.value||0),remaining=Math.max(0,t.total-down-credits),count=Math.max(1,Number(form.elements.installments.value||1));
       form.querySelector('[data-neg-subtotal]').textContent=money(t.subtotal);
       form.querySelector('[data-neg-discount]').textContent=money(t.discount);
@@ -931,10 +963,24 @@ globalThis.GeanePatientChartUI={install(B){
         const amount=Math.min(Number(amountInput?.value||0),Number(check.dataset.creditAvailable||0));
         return amount>0?{creditId:check.value,amount}:null;
       }).filter(Boolean);
-      const data={mode:'proposal',title:String(f.get('title')).trim(),planId:plan?.id||proposal?.data.planId||undefined,patientBudget:f.get('patientBudget')===''?undefined:Number(f.get('patientBudget')),items,discountType:f.get('discountType'),discountValue:Number(f.get('discountValue')||0),paymentMethod:(()=>{const m=String(f.get('paymentMethod')||''),b=String(f.get('paymentBank')||'');return b&&!m.toLowerCase().includes(b.toLowerCase())?m+' · '+b:m;})(),feePassThrough:f.get('feePassThrough')==='on',installments:Number(f.get('installments')||1),downPayment:Number(f.get('downPayment')||0),notes:proposal?.data.notes||'',...(creditsUsed.length?{creditsUsed}:{}),...(proposal&&!frozen?{status:(submitMode==='presented'||submitMode==='contract')?'presented':'draft',presentedOn:(submitMode==='presented'||submitMode==='contract')?(proposal.data.presentedOn||today()):null,...(proposal.data.groups?{groups:proposal.data.groups}:{}),...(proposal.data.presentation?{presentation:proposal.data.presentation}:{}),...(proposal.data.partialClause?{partialClause:proposal.data.partialClause}:{}),...(proposal.data.partialMotive?{partialMotive:proposal.data.partialMotive}:{}),...(proposal.data.sentOn?{sentOn:proposal.data.sentOn}:{}),...(proposal.data.sentChannel?{sentChannel:proposal.data.sentChannel}:{}),...(proposal.data.scheduledOn?{scheduledOn:proposal.data.scheduledOn}:{}),}: {status:(submitMode==='presented'||submitMode==='contract')?'presented':'draft',presentedOn:(submitMode==='presented'||submitMode==='contract')?today():null})};
+      const data={mode:'proposal',title:String(f.get('title')).trim(),planId:plan?.id||proposal?.data.planId||undefined,patientBudget:f.get('patientBudget')===''?undefined:Number(f.get('patientBudget')),items,discountType:f.get('discountType'),discountValue:Number(f.get('discountValue')||0),paymentMethod:(()=>{const m=String(f.get('paymentMethod')||''),b=String(f.get('paymentBank')||'');return b&&!m.toLowerCase().includes(b.toLowerCase())?m+' · '+b:m;})(),feePassThrough:f.get('feePassThrough')==='on',installments:Number(f.get('installments')||1),downPayment:Number(f.get('downPayment')||0),discountValidUntil:f.get('discountValidUntil')||null,notes:proposal?.data.notes||'',...(creditsUsed.length?{creditsUsed}:{}),...(proposal&&!frozen?{status:(submitMode==='presented'||submitMode==='contract')?'presented':'draft',presentedOn:(submitMode==='presented'||submitMode==='contract')?(proposal.data.presentedOn||today()):null,...(proposal.data.groups?{groups:proposal.data.groups}:{}),...(proposal.data.presentation?{presentation:proposal.data.presentation}:{}),...(proposal.data.partialClause?{partialClause:proposal.data.partialClause}:{}),...(proposal.data.partialMotive?{partialMotive:proposal.data.partialMotive}:{}),...(proposal.data.sentOn?{sentOn:proposal.data.sentOn}:{}),...(proposal.data.sentChannel?{sentChannel:proposal.data.sentChannel}:{}),...(proposal.data.scheduledOn?{scheduledOn:proposal.data.scheduledOn}:{}),}: {status:(submitMode==='presented'||submitMode==='contract')?'presented':'draft',presentedOn:(submitMode==='presented'||submitMode==='contract')?today():null})};
       if(submitMode==='simulation')data.title=(proposal?.data.title||plan?.data.title||'Proposta')+' (simulação)';
-      const row=proposal&&!frozen?proposal:null;
-      const result=await savePlanningView('patient-chart-save',planningRequest(row,'budget',data),submitMode==='contract'?'Proposta salva. Confira e confirme a contratação.':submitMode==='presented'?'Proposta apresentada. Nenhuma venda ou cobrança foi gerada.':submitMode==='simulation'?'Simulação salva como nova proposta.':'Rascunho da proposta salvo.');
+      const fresh=proposal?entry(proposal.id):null;
+      if(fresh&&!frozen&&(fresh.data.items||[]).some(item=>item.contractId||item.status==='performed'))throw Error('Esta proposta ganhou itens contratados em outra janela. Feche e reabra o Negociar para conferir antes de salvar.');
+      const row=fresh&&!frozen?fresh:(proposal&&!frozen?proposal:null);
+      const message=submitMode==='contract'?'Proposta salva. Confira e confirme a contratação.':submitMode==='presented'?'Proposta apresentada. Nenhuma venda ou cobrança foi gerada.':submitMode==='simulation'?'Simulação salva como nova proposta.':'Rascunho da proposta salvo.';
+      let result;
+      try{result=await savePlanningView('patient-chart-save',planningRequest(row,'budget',data),message);}
+      catch(saveError){
+       // Conflito transitório de serialização ("mudaram em outra
+       // janela") sem mudança real: tenta uma vez de novo com a
+       // versão atual, mantendo o que ela preencheu nesta tela.
+       if(!/Os dados mudaram em outra janela/.test(saveError.message||''))throw saveError;
+       error.textContent='Atualizando e tentando salvar de novo…';
+       await load(person().id);
+       const retryRow=proposal?entry(proposal.id):row;
+       result=await savePlanningView('patient-chart-save',planningRequest(retryRow&&!frozen?retryRow:row,'budget',data),message);
+      }
       const savedId=result?.result?.id||result?.id||row?.id;
       planningView=submitMode==='contract'&&savedId?{mode:'review',proposalId:savedId}:{mode:'proposals'};
       B.setTab('planejamento');
@@ -952,11 +998,11 @@ globalThis.GeanePatientChartUI={install(B){
   const readPresentation=()=>({commercialTitle:form.elements.commercialTitle.value.trim()||proposal.data.title,description:form.elements.description.value.trim(),objectives:form.elements.objectives.value.trim(),closingMessage:form.elements.closingMessage.value.trim(),model:form.elements.model.value.trim(),hideMl:form.elements.hideMl.checked});
   const sync=()=>{
     const groups=readGroups().filter(group=>group.name),presentation=readPresentation();
-    if(previewBox)previewBox.innerHTML=proposalDocumentHTML(proposal,groups,presentation);
+    if(previewBox)previewBox.innerHTML=proposalDocumentHTML({...proposal,data:{...proposal.data,discountValidUntil:form.elements.discountValidUntil?.value||null}},groups,presentation);
     if(waLink){
       const phone=String(person()?.phone||'').replace(/\D/g,'');
       const t=proposalTotals(proposal);
-      const text=`Olá! Seu plano de tratamento está pronto: ${presentation.commercialTitle||proposal.data.title} — investimento total ${money(t.total)}. ${proposalPaymentText(proposal.data,t)}.`;
+      const text=proposalWhatsAppText({...proposal,data:{...proposal.data,groups,presentation,discountValidUntil:form.elements.discountValidUntil?.value||null}});
       waLink.href=phone?`https://wa.me/55${phone}?text=${encodeURIComponent(text)}`:'#';
     }
   };
@@ -989,7 +1035,7 @@ globalThis.GeanePatientChartUI={install(B){
         if(!group.itemIds.length)throw Error('Escolha pelo menos um procedimento em cada agrupamento.');
       }
       const presentation=readPresentation();
-      const data={...proposal.data,groups,presentation};
+      const data={...proposal.data,groups,presentation,discountValidUntil:form.elements.discountValidUntil.value||null};
       await savePlanningView('patient-chart-save',planningRequest(proposal,'budget',data),'Personalização da proposta salva.');
       planningView={mode:'proposals'};
       B.setTab('planejamento');
@@ -1180,11 +1226,12 @@ globalThis.GeanePatientChartUI={install(B){
   <form id="chart-planning-negotiate-form" class="planning-form neg-form"><div class="neg-cols">
   <div class="neg-main">
   ${field('Título da proposta *',input('title',title,'text','required maxlength="200"'))}
+  <div data-neg-compare>${planCompareHtml({proposal,plan,items:sourceItems})}</div>
   <div id="chart-planning-negotiate-items">${sourceItems.map(lineRow).join('')||empty('Nenhum procedimento neste planejamento.')}</div>
   ${credits.length?`<details class="chart-card-details" open><summary>Créditos disponíveis da paciente</summary><div>${credits.map(credit=>`<label class="procedure-combo-check"><input type="checkbox" name="credit" value="${esc(credit.id)}" data-credit-available="${esc(credit.available)}" ${planningView.creditId===credit.id?'checked':''}> ${esc(credit.label)} · ${esc(credit.contractTitle)} · disponível ${money(credit.available)}</label><label class="rel-field"><span>Valor a utilizar (R$)</span><input name="creditAmount" type="number" min="0" max="${esc(credit.available)}" step="0.01" inputmode="decimal" value="${esc(planningView.creditId===credit.id?credit.available:'')}" data-credit-for="${esc(credit.id)}"></label>`).join('')}</div><p class="rel-muted">O uso de crédito não gera nova entrada de dinheiro. O crédito é aplicado na contratação, pelo Financeiro.</p></details>`:''}
   </div>
   <aside class="neg-side">
-  <div class="neg-side-grid">${field('Orçamento da paciente (R$)',number('patientBudget',proposal?.data.patientBudget??''))}${field('Desconto',`<select name="discountType">${options([['percent','Percentual (%)'],['amount','Valor (R$)']],proposal?.data.discountType||'percent')}</select>`)}${field('Desconto aplicado',number('discountValue',proposal?.data.discountValue??0))}</div>
+  <div class="neg-side-grid">${field('Orçamento da paciente (R$)',number('patientBudget',proposal?.data.patientBudget??''))}${field('Desconto',`<select name="discountType">${options([['percent','Percentual (%)'],['amount','Valor (R$)']],proposal?.data.discountType||'percent')}</select>`)}${field('Desconto aplicado',number('discountValue',proposal?.data.discountValue??0))}${field('Desconto válido até (fechar tudo)',input('discountValidUntil',proposal?.data.discountValidUntil||'','date'))}</div><p class="rel-muted">O desconto vale fechando todo o plano até essa data.</p>
   <h4 class="neg-side-title">Pagamento</h4>
   <div class="neg-side-grid">${paymentTwoStepHtml(proposal?.data.paymentMethod||'')}${field('Opção de pagamento *',`<select name="paymentMethod" required><option value="">Escolha</option>${['Pix','Link de pagamento (Asaas)','Link InfinitePay','InfinitePay','Sicoob','Dinheiro','Transferência','Boleto','Cartão de débito','Cartão de crédito','Cartão recorrente','Múltiplo'].map(method=>`<option value="${method}" ${proposal?.data.paymentMethod===method||String(proposal?.data.paymentMethod||'').startsWith(method+' ·')?'selected':''}>${method}</option>`).join('')}</select>`)}${field('Entrada (R$)',number('downPayment',proposal?.data.downPayment??0))}${field('Parcelas',input('installments',proposal?.data.installments??1,'number','min="1" max="120" step="1" required'))}</div>
   ${feePassThroughHtml(Boolean(proposal?.data.feePassThrough))}<div class="chart-proposal-summary neg-summary" aria-live="polite"><span>Subtotal <strong data-neg-subtotal>—</strong></span><span>Desconto <strong data-neg-discount>—</strong></span><span>Créditos <strong data-neg-credits>—</strong></span><span>Entrada <strong data-neg-down>—</strong></span><span class="chart-proposal-final">Total <strong data-neg-total>—</strong></span><span>Parcela <strong data-neg-installment>—</strong></span></div>
@@ -1201,19 +1248,38 @@ globalThis.GeanePatientChartUI={install(B){
   else if(Number(d.installments)===1&&Number(d.downPayment)===0)parts.push('pagamento à vista');
   return parts.join(' · ')||'A definir com a paciente';
  }
+ const proposalDocCss=`.planning-doc{font-family:Montserrat,Arial,sans-serif;color:#3A3230;background:#FFFDF9;border:1px solid #E9DDD1;border-radius:18px;padding:28px;max-width:760px;margin:12px auto;box-sizing:border-box}.planning-doc *{box-sizing:border-box}.planning-doc-head{text-align:center;border-bottom:2px solid #D4AF72;padding-bottom:16px;margin-bottom:16px}.planning-doc-brand{color:#B98A3E;letter-spacing:.22em;text-transform:uppercase;font-size:12px;font-weight:800;margin:0}.planning-doc-clinic{font-size:13px;color:#8F8883;margin:4px 0 12px}.planning-doc h2{font-size:24px;margin:0 0 6px;color:#3A3230}.planning-doc-for{margin:0;color:#8F8883;font-size:13px}.planning-doc-seal{display:inline-block;margin-top:12px;background:#F3E7D3;color:#7A5A1E;border:1px solid #D4AF72;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700}.planning-doc-intro{font-size:14px;line-height:1.7}.planning-doc-group{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;border-top:1px solid #E9DDD1;padding:14px 0}.planning-doc-group h3{font-size:16px;margin:0 0 4px}.planning-doc-group p{font-size:13px;line-height:1.6;color:#8F8883;margin:2px 0}.planning-doc-price{font-weight:800;white-space:nowrap;font-size:16px}.planning-doc-summary{margin-top:18px;background:#FAF3E7;border:1px solid #E9DDD1;border-radius:14px;padding:16px}.planning-doc-row{display:flex;justify-content:space-between;gap:16px;padding:6px 0;font-size:15px}.planning-doc-row.discount{color:#2E7D4F;font-weight:800}.planning-doc-saving{display:block;text-align:center;background:#2E7D4F;color:#fff;border-radius:999px;padding:8px 14px;font-weight:800;margin:10px 0}.planning-doc-total{display:flex;justify-content:space-between;gap:16px;background:#3A3230;color:#FFF7E8;border-radius:14px;padding:16px;margin-top:12px;font-size:17px}.planning-doc-total strong{font-size:24px;color:#E9C87E;white-space:nowrap}.planning-doc-deadline{margin-top:12px;background:#FFF1D6;border:1px dashed #B98A3E;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6;text-align:center}.planning-doc-conditions,.planning-doc-closing{font-size:14px;line-height:1.7}.planning-doc-note{font-size:12px;color:#8F8883;line-height:1.6}.planning-doc-sign{text-align:center;margin-top:18px;color:#B98A3E;font-weight:800;letter-spacing:.06em}@media(max-width:600px){.planning-doc{padding:18px}.planning-doc h2{font-size:20px}.planning-doc-total strong{font-size:20px}}@media print{body{margin:0}.planning-doc{border:0;border-radius:0;max-width:none;margin:0}}`;
+ function proposalItemLabel(item){
+  const region=String(item.region||'').trim();
+  const unit=planItemUnit(item);
+  const detail=region?region:(unit&&unit!=='mL'?qtyText(item.quantity,unit):'');
+  return {name:item.name,detail};
+ }
+ function proposalGrossLine(proposal,itemId){
+  const index=(proposal.data.items||[]).findIndex(item=>item.id===itemId);
+  const line=proposalTotals(proposal).lines?.[index];
+  const item=proposal.data.items?.[index];
+  return line?.gross??chartLineAmount(Number(item?.quantity||0),Number(item?.unitPrice||0));
+ }
  function proposalDocumentHTML(proposal,groups,presentation){
   const d=proposal.data,t=proposalTotals(proposal),firstName=String(person()?.name||'').split(/\s+/)[0]||'Paciente';
   const byId=new Map((d.items||[]).map(item=>[item.id,item]));
-  const hideMl=presentation.hideMl!==false,grouped=new Set(groups.flatMap(group=>group.itemIds));
+  const grouped=new Set(groups.flatMap(group=>group.itemIds));
   const blocks=[];
   for(const group of groups){
-   const total=group.itemIds.reduce((sum,id)=>sum+proposalLineTotal(proposal,id),0);
-   blocks.push(`<section class="planning-doc-group"><h3>${esc(group.name)}</h3>${group.description?`<p>${esc(group.description)}</p>`:''}${hideMl?'':`<ul>${group.itemIds.map(id=>{const item=byId.get(id);return item?`<li>${esc(item.name)} · ${qtyText(item.quantity,planItemUnit(item))}</li>`:'';}).join('')}</ul>`}<p class="planning-doc-price">${money(total)}</p></section>`);
+   const total=group.itemIds.reduce((sum,id)=>sum+proposalGrossLine(proposal,id),0);
+   const details=group.itemIds.map(id=>byId.get(id)).filter(Boolean).map(item=>{const l=proposalItemLabel(item);return esc(l.name)+(l.detail?' — '+esc(l.detail):'');}).join(' · ');
+   blocks.push(`<section class="planning-doc-group"><div><h3>${esc(group.name)}</h3>${group.description?`<p>${esc(group.description)}</p>`:''}${details?`<p>${details}</p>`:''}</div><span class="planning-doc-price">${money(total)}</span></section>`);
   }
   for(const item of (d.items||[]).filter(item=>!grouped.has(item.id))){
-   blocks.push(`<section class="planning-doc-group"><h3>${esc(item.name)}</h3>${hideMl?'':`<p>${qtyText(item.quantity,planItemUnit(item))}</p>`}<p class="planning-doc-price">${money(proposalLineTotal(proposal,item.id))}</p></section>`);
+   const l=proposalItemLabel(item);
+   blocks.push(`<section class="planning-doc-group"><div><h3>${esc(l.name)}</h3>${l.detail?`<p>${esc(l.detail)}</p>`:''}</div><span class="planning-doc-price">${money(proposalGrossLine(proposal,item.id))}</span></section>`);
   }
-  return `<article class="planning-doc"><header class="planning-doc-head"><p class="planning-doc-brand">EstetikHub</p><p class="planning-doc-clinic">Dra. Geane Lelis · Estética Avançada</p><h2>${esc(presentation.commercialTitle||d.title)}</h2><p>Elaborado especialmente para ${esc(firstName)}</p></header>${presentation.description?`<p class="planning-doc-intro">${esc(presentation.description)}</p>`:''}${presentation.objectives?`<p class="planning-doc-intro"><strong>Objetivos:</strong> ${esc(presentation.objectives)}</p>`:''}${blocks.join('')||'<p>Nenhum tratamento incluído nesta proposta.</p>'}<p class="planning-doc-total">Investimento total <strong>${money(t.total)}</strong></p><p class="planning-doc-conditions">Condições: ${esc(proposalPaymentText(d,t))}</p><p class="planning-doc-closing">${esc(presentation.closingMessage||'Um planejamento pensado para valorizar a sua beleza, respeitando a sua individualidade.')}</p><p class="planning-doc-note">Esta proposta não substitui o contrato nem o consentimento informado. Os valores e as condições são confirmados na contratação.</p></article>`;
+  const pct=t.discount>0&&t.subtotal>0?' ('+(t.discount/t.subtotal*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%)':'';
+  const summary=t.discount>0
+   ?`<div class="planning-doc-summary"><div class="planning-doc-row"><span>Total cheio</span><strong>${money(t.subtotal)}</strong></div><div class="planning-doc-row discount"><span>Desconto${pct}</span><strong>− ${money(t.discount)}</strong></div><span class="planning-doc-saving">Você economiza ${money(t.discount)}</span></div><div class="planning-doc-total"><span>Total com desconto</span><strong>${money(t.total)}</strong></div>${d.discountValidUntil?`<p class="planning-doc-deadline">Desconto válido fechando <strong>todo o plano</strong> até <strong>${fmt(d.discountValidUntil)}</strong>.</p>`:''}`
+   :`<div class="planning-doc-total"><span>Investimento total</span><strong>${money(t.total)}</strong></div>`;
+  return `<article class="planning-doc"><header class="planning-doc-head"><p class="planning-doc-brand">Geane Lelis</p><p class="planning-doc-clinic">Estética Avançada</p><h2>${esc(presentation.commercialTitle||d.title)}</h2><p class="planning-doc-for">Elaborado especialmente para ${esc(firstName)}</p><span class="planning-doc-seal">Plano individual, pensado só para você</span></header>${presentation.description?`<p class="planning-doc-intro">${esc(presentation.description)}</p>`:''}${presentation.objectives?`<p class="planning-doc-intro"><strong>Objetivos:</strong> ${esc(presentation.objectives)}</p>`:''}${blocks.join('')||'<p>Nenhum tratamento incluído nesta proposta.</p>'}${summary}<p class="planning-doc-conditions"><strong>Pagamento:</strong> ${esc(proposalPaymentText(d,t))}</p><p class="planning-doc-closing">${esc(presentation.closingMessage||'Um planejamento pensado para valorizar a sua beleza, respeitando a sua individualidade.')}</p><p class="planning-doc-note">Esta proposta não substitui o contrato nem o consentimento informado. Os valores e as condições são confirmados na contratação.</p><p class="planning-doc-sign">Geane Lelis Estética Avançada</p></article>`;
  }
  function planningCustomizeView(){
   const proposal=entry(planningView.proposalId);
@@ -1223,23 +1289,29 @@ globalThis.GeanePatientChartUI={install(B){
   const phone=String(person()?.phone||'').replace(/\D/g,'');
   return planningNav('proposals')+planningBack()+section('Personalizar proposta comercial',button('Contratar',`data-chart-planning-view="review" data-proposal-id="${esc(proposal.id)}"`,true),
   `<form id="chart-planning-customize-form" class="planning-form"><p class="rel-muted">Agrupe os procedimentos técnicos sob nomes comerciais. A proposta da paciente oculta por padrão as quantidades em mL e os preços por mL — ela vende tratamentos personalizados, não mililitros. O vínculo individual de cada item técnico é preservado internamente.</p>
-  <div class="chart-form-grid">${field('Nome comercial da proposta *',input('commercialTitle',presentation.commercialTitle||d.title,'text','required maxlength="240"'))}${field('Modelo e marca',input('model',presentation.model||'EstetikHub · Dra. Geane Lelis','text','maxlength="240"'))}</div>
+  <div class="chart-form-grid">${field('Nome comercial da proposta *',input('commercialTitle',presentation.commercialTitle||d.title,'text','required maxlength="240"'))}${field('Modelo e marca',input('model',presentation.model||'Geane Lelis Estética Avançada','text','maxlength="240"'))}</div>
   ${field('Descrição da proposta',textarea('description',presentation.description||'',2))}
   ${field('Objetivos',textarea('objectives',presentation.objectives||'',2))}
   ${field('Mensagem final',textarea('closingMessage',presentation.closingMessage||'Um planejamento pensado para valorizar a sua beleza, respeitando a sua individualidade.',2))}
-  <label class="procedure-combo-check"><input type="checkbox" name="hideMl" ${presentation.hideMl!==false?'checked':''}> Ocultar quantidades em mL e preços por mL no documento da paciente</label>
+  <label class="procedure-combo-check"><input type="checkbox" name="hideMl" checked disabled> Preenchimento aparece pelas regiões tratadas, sem mL no documento da paciente</label>
+  <div class="chart-form-grid">${field('Desconto válido até (fechar tudo)',input('discountValidUntil',d.discountValidUntil||'','date'))}</div>
+  ${proposalTotals(proposal).discount>0&&!d.discountValidUntil?'<p class="rel-notice">Esta proposta tem desconto e ainda não tem data de validade. Preencha “Desconto válido até” antes de enviar — o prazo não é inventado.</p>':''}
   <div id="chart-planning-customize-groups">${groups.map(groupBlock).join('')||'<p class="rel-muted">Nenhum agrupamento ainda. Os procedimentos aparecem individualmente na proposta.</p>'}</div>
   <div class="chart-row-actions"><button type="button" class="btn secondary" data-planning-group-add>Adicionar agrupamento</button></div>
   <p class="form-error" role="alert" data-planning-form-error></p>
   <div class="rel-form-actions"><button type="submit" class="btn primary">Salvar personalização</button></div></form>
-  <div class="planning-preview-wrap"><div class="rel-section-title"><h3>Pré-visualização da proposta (paciente)</h3><div class="chart-row-actions"><button type="button" class="btn secondary" data-planning-print>Imprimir / PDF</button><a class="btn secondary" data-planning-whatsapp href="${phone?`https://wa.me/55${phone}`:'#'}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a></div></div><div data-planning-preview>${proposalDocumentHTML(proposal,groups,presentation)}</div>
+  ${planCompareHtml({proposal})}
+  <div class="planning-preview-wrap"><div class="rel-section-title"><h3>Pré-visualização da proposta (paciente)</h3><div class="chart-row-actions"><button type="button" class="btn secondary" data-planning-print>Gerar PDF p/ anexar no WhatsApp</button><a class="btn secondary" data-planning-whatsapp href="${phone?`https://wa.me/55${phone}`:'#'}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a></div></div><div data-planning-preview>${proposalDocumentHTML(proposal,groups,presentation)}</div>
   <div class="chart-form-grid"><label class="rel-field"><span>Canal de envio</span><select name="sentChannel"><option value="">Registrar envio…</option>${[['whatsapp','WhatsApp'],['pdf','PDF'],['impresso','Impresso']].map(([value,label])=>`<option value="${value}" ${d.sentChannel===value?'selected':''}>${label}</option>`).join('')}</select></label><span class="rel-field"><span>Envio registrado</span><strong>${d.sentOn?'Enviada em '+fmt(d.sentOn)+(d.sentChannel?' · '+({whatsapp:'WhatsApp',pdf:'PDF',impresso:'Impresso'}[d.sentChannel]||d.sentChannel):''): 'Ainda não enviada'}</strong></span></div>
   <div class="chart-row-actions"><button type="button" class="btn secondary" data-planning-register-send>Registrar envio hoje</button></div></div>`);
  }
  function proposalWhatsAppText(proposal){
   const d=proposal.data,t=proposalTotals(proposal),firstName=String(person()?.name||'').split(/\s+/)[0]||'';
-  const lines=(d.items||[]).map((item,index)=>'• '+item.name+' — '+money(t.lines?.[index]?.total??chartLineAmount(Number(item.quantity),Number(item.unitPrice))));
-  return ['Olá, '+firstName+'! Aqui é da clínica da Dra. Geane. Segue a sua proposta: '+(d.presentation?.commercialTitle||d.title||'Plano de tratamento'),'',...lines,'','Investimento total: '+money(t.total),'Pagamento: '+proposalPaymentText(d,t),'','Qualquer dúvida, me chama por aqui.'].join('\n');
+  const lines=(d.items||[]).map(item=>{const l=proposalItemLabel(item);return '• '+l.name+(l.detail?' — '+l.detail:'')+' — '+money(proposalGrossLine(proposal,item.id));});
+  const pct=t.discount>0&&t.subtotal>0?' ('+(t.discount/t.subtotal*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%)':'';
+  return ['Olá, '+firstName+'! Aqui é da Geane Lelis Estética Avançada. Segue a sua proposta: '+(d.presentation?.commercialTitle||d.title||'Plano de tratamento'),'Plano individual, pensado só para você.','',...lines,'',
+   ...(t.discount>0?['Total cheio: '+money(t.subtotal),'Desconto'+pct+': − '+money(t.discount),'Você economiza '+money(t.discount),'Total com desconto: '+money(t.total),...(d.discountValidUntil?['Desconto válido fechando todo o plano até '+fmt(d.discountValidUntil)+'.']:[])]:['Investimento total: '+money(t.total)]),
+   'Pagamento: '+proposalPaymentText(d,t),'','Segue também o PDF da proposta em anexo. Qualquer dúvida, me chama por aqui.'].join('\n');
  }
  function sendProposalWhatsApp(proposalId){
   const proposal=entry(proposalId);if(!proposal)return;
@@ -1254,7 +1326,7 @@ globalThis.GeanePatientChartUI={install(B){
   $('chart-print-frame')?.remove();
   const frame=document.createElement('iframe');frame.id='chart-print-frame';frame.title='Impressão da proposta comercial';frame.style.cssText='position:fixed;left:-10000px;width:800px;height:1000px;border:0';document.body.append(frame);
   const doc=frame.contentDocument;doc.open();
-  doc.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Proposta · ${esc(person().name)}</title><style>body{font-family:Montserrat,Arial,sans-serif;color:#3A3230;margin:40px}h2{color:#3A3230}.planning-doc-brand{color:#D4AF72;letter-spacing:.2em;text-transform:uppercase;font-size:12px}.planning-doc-group{border-top:1px solid #E9DDD1;padding:12px 0}.planning-doc-price{text-align:right;font-weight:700}.planning-doc-total{text-align:right;font-size:18px}.planning-doc-note{font-size:12px;color:#8F8883}</style><body>${html}<p>Proposta comercial. Não substitui o contrato nem o consentimento informado.</p></body></html>`);
+  doc.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Proposta · ${esc(person().name)}</title><style>body{margin:24px;background:#FFFDF9}${proposalDocCss}</style><body>${html}<p>Proposta comercial. Não substitui o contrato nem o consentimento informado.</p></body></html>`);
   doc.close();frame.contentWindow.focus();setTimeout(()=>frame.contentWindow.print(),100);
  }
  function planningReviewView(){
@@ -2044,7 +2116,7 @@ function financeStatementEditor(){
     ${field('Data da sessão',input('contractScheduledOn','','date',`min="${today()}"`))}
     ${field('Horário',input('contractScheduledTime','','time'))}</div></details>
    ${field('Anotações da contratação',textarea('notes','',3))}
-   <div class="rel-form-actions neg-footer"><button class="btn primary">Salvar contratação</button></div></form>`,{compact:'sheet'})===false)return;
+   <div class="rel-form-actions neg-footer"><button class="btn primary">Salvar contratação</button></div></form>`,{compact:'sheet',force:Boolean(selection?.forceModal)})===false)return;
   const form=$('chart-contract-form'),controls=form.elements,items=form.querySelector('[data-contract-item-list]');
   const receipt=form.querySelector('[data-contract-receipt]');
   if(selection){
@@ -2159,7 +2231,7 @@ function financeStatementEditor(){
  async function contractEditor(id,defaults={}){const contractPersonId=person()?.id,row=entry(id),d=row?.data,P=globalThis.GeanePaymentUI,source=defaults.proposal,sourceItem=defaults.item,quotedAmount=defaults.quotedAmount,sourcePricing=sourceItem?globalThis.GeaneOfferEditorUI?.pricingForQuantity(sourceItem,quotedAmount):null,sourceMeta=sourceItem?{name:sourceItem.name,quantity:sourceItem.quantity,sessionCount:sourcePricing?.sessions??null,catalogId:sourceItem.catalogId,pricing:sourcePricing}:{};if(sourceMeta.pricing?.isCombo||['combo','annual-club'].includes(sourceItem?.catalogType)){sourceMeta.groupId='new';sourceMeta.protocol={type:'combo',startOn:today(),endOn:null,paymentMethod:'pix',installments:Number(source.data.installments)||1,firstDueOn:defaults.firstDueOn||today()};}if((sourceItem?.catalogType||sourceMeta.pricing?.catalogType)==='annual-club')sourceMeta.protocol={type:'annual-club',...(['skin','botox'].includes(sourceItem.clubKind||sourceMeta.pricing?.clubKind)?{clubKind:sourceItem.clubKind||sourceMeta.pricing?.clubKind}:{}),startOn:today(),endOn:protocolEnd(today()),paymentMethod:'pix',installments:12,firstDueOn:defaults.firstDueOn||today()};let settings=null;if(!row&&P)try{settings=(await B.api('payment-settings')).settings;}catch{}if(person()?.id!==contractPersonId)return;if(row)return contractPriceEditor(row);if(defaults.groupItems)return newContractEditor(settings,defaults);if(!source)return newContractEditor(settings);
   const configuredPayment=Boolean(settings?.methods?.some(method=>method.active));
   const paymentFields=configuredPayment?P.render({settings,amount:0,paidOn:today()}):R.render({date:today(),gross:0,net:''},{allowRecurring:true});
-  const pricing=globalThis.GeaneProcedurePricingUI;if(B.modal('Registrar venda / contratação',`<form id="chart-contract-form">${source?`<p class="chart-proposal-source">Do orçamento: <strong>${esc(source.data.title)}</strong> · Valor proposto ${money(quotedAmount)}.</p>`:''}${pricing?pricing.render({esc,field,metadata:sourceMeta,lockedCatalog:Boolean(source)}):''}<div class="chart-form-grid chart-contract-top">${field('Data da contratação *',input('contractedOn',today(),'date',`required max="${today()}"`))}${field('Valor total contratado (R$) *',number('amount',sourceItem?quotedAmount:'','required'))}${paymentTwoStepHtml(defaults.paymentMethod||source?.data?.paymentMethod||'')}${field('Opção de pagamento *',`<select name="agreedPaymentMethod" required><option value="">Escolha a forma de pagamento</option>${options([...contractPaymentMethods(settings),['Pagar depois','Pagar depois — fica a receber'],['multiple','Personalizada · combina 2 formas']],'')}</select>`)}</div><input type="hidden" name="procedureKey" value="${esc(sourceItem?.procedureKey||'other')}">${procedureFields(null,sourceMeta,{clinical:false})}${field('Anotações da contratação',textarea('notes','',3))}<details class="chart-card-details"><summary>Agendar um atendimento (opcional)</summary><div class="chart-form-grid">${field('Data do atendimento',input('contractScheduledOn','','date',`min="${today()}"`))}${field('Horário',input('contractScheduledTime','','time'))}</div></details><section class="chart-section"><h3>Pagamento e saldo em aberto</h3><p class="rel-muted" data-pay-later-note hidden>Pagar depois: o valor fica como a receber no Financeiro, sem baixa e sem bloquear a contratação. Registre o recebimento no Financeiro quando a paciente pagar.</p><label class="procedure-combo-check"><input name="contractPaymentConfirmed" type="checkbox"> Pagamento realizado / cartão autorizado / configurar recorrência</label>${field('Forma de recebimento',`<select name="contractPaymentKind"><option value="single">Uma forma</option><option value="multiple">Personalizada · combina 2 formas</option></select>`)}<fieldset data-contract-single-receipt>${paymentFields}</fieldset>${splitContractFields(settings)}${feePassThroughHtml(Boolean(typeof source!=='undefined'&&source?.data?.feePassThrough))}<label class="procedure-combo-check"><input name="debtOpen" type="checkbox"> Saldo com pagamentos livres, sem parcelas fixas</label>${field('Vencimento acordado (opcional)',input('debtOpenDueOn','','date'))}<div class="chart-form-grid">${field('Parcelas previstas para a dívida',input('debtInstallments',source?.data.installments||1,'number','required min="1" max="120" step="1"'))}${field('Primeiro vencimento da dívida',input('debtFirstDueOn',today(),'date','required'))}</div></section><div class="rel-form-actions neg-footer"><button class="btn primary">Salvar contratação</button></div></form>`,{compact:'sheet'})===false)return;
+  const pricing=globalThis.GeaneProcedurePricingUI;if(B.modal('Registrar venda / contratação',`<form id="chart-contract-form">${source?`<p class="chart-proposal-source">Do orçamento: <strong>${esc(source.data.title)}</strong> · Valor proposto ${money(quotedAmount)}.</p>`:''}${pricing?pricing.render({esc,field,metadata:sourceMeta,lockedCatalog:Boolean(source)}):''}<div class="chart-form-grid chart-contract-top">${field('Data da contratação *',input('contractedOn',today(),'date',`required max="${today()}"`))}${field('Valor total contratado (R$) *',number('amount',sourceItem?quotedAmount:'','required'))}${paymentTwoStepHtml(defaults.paymentMethod||source?.data?.paymentMethod||'')}${field('Opção de pagamento *',`<select name="agreedPaymentMethod" required><option value="">Escolha a forma de pagamento</option>${options([...contractPaymentMethods(settings),['Pagar depois','Pagar depois — fica a receber'],['multiple','Personalizada · combina 2 formas']],'')}</select>`)}</div><input type="hidden" name="procedureKey" value="${esc(sourceItem?.procedureKey||'other')}">${procedureFields(null,sourceMeta,{clinical:false})}${field('Anotações da contratação',textarea('notes','',3))}<details class="chart-card-details"><summary>Agendar um atendimento (opcional)</summary><div class="chart-form-grid">${field('Data do atendimento',input('contractScheduledOn','','date',`min="${today()}"`))}${field('Horário',input('contractScheduledTime','','time'))}</div></details><section class="chart-section"><h3>Pagamento e saldo em aberto</h3><p class="rel-muted" data-pay-later-note hidden>Pagar depois: o valor fica como a receber no Financeiro, sem baixa e sem bloquear a contratação. Registre o recebimento no Financeiro quando a paciente pagar.</p><label class="procedure-combo-check"><input name="contractPaymentConfirmed" type="checkbox"> Pagamento realizado / cartão autorizado / configurar recorrência</label>${field('Forma de recebimento',`<select name="contractPaymentKind"><option value="single">Uma forma</option><option value="multiple">Personalizada · combina 2 formas</option></select>`)}<fieldset data-contract-single-receipt>${paymentFields}</fieldset>${splitContractFields(settings)}${feePassThroughHtml(Boolean(typeof source!=='undefined'&&source?.data?.feePassThrough))}<label class="procedure-combo-check"><input name="debtOpen" type="checkbox"> Saldo com pagamentos livres, sem parcelas fixas</label>${field('Vencimento acordado (opcional)',input('debtOpenDueOn','','date'))}<div class="chart-form-grid">${field('Parcelas previstas para a dívida',input('debtInstallments',source?.data.installments||1,'number','required min="1" max="120" step="1"'))}${field('Primeiro vencimento da dívida',input('debtFirstDueOn',today(),'date','required'))}</div></section><div class="rel-form-actions neg-footer"><button class="btn primary">Salvar contratação</button></div></form>`,{compact:'sheet',force:Boolean(defaults.forceModal)})===false)return;
   const form=$('chart-contract-form');form.classList.add('chart-contract-form');form.dataset.chartRequestId=uuid();bindProcedure(form);if(sourceItem&&form.elements.groupId.value==='new')form.elements.newGroupName.value=sourceItem.name;const group=form.elements.groupId;for(const option of [...group.options])if(!['','new'].includes(option.value))option.remove();const paid=form.elements.patientPaidAmount;paid.value='';paid.closest('.rel-field').hidden=true;form.elements.returnOn.closest('.rel-field').hidden=true;
   const paymentBox=form.querySelector('[data-payment-simulator],[data-receipt-form]'),singleBox=form.querySelector('[data-contract-single-receipt]'),split=bindContractSplit(form,()=>form.elements.contractPaymentKind.value==='multiple',singleBox);
   const syncPayment=()=>{
