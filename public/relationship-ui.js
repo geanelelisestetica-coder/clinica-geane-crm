@@ -1098,16 +1098,13 @@ globalThis.GeaneRelationshipUI={install(B){
    history.push({on:appt.on,time:appt.time||'',kind,title:appt.title,region:'',quantity:'',status:'Realizado',appointmentId:appt.id,notes:'',professional:''});
   }
   history.sort((a,b)=>String(b.on).localeCompare(String(a.on))||String(b.time||'').localeCompare(String(a.time||'')));
-  // Saldos por quantidade (ex.: mandíbula — 4 mL planejado, 2 mL
-  // contratado, 1 mL executado). O planejado vem do Planejamento; o
-  // contratado é a quantidade do primeiro atendimento do item; o executado
-  // é a soma dos volumes aplicados. Unidades incompatíveis não se somam.
-  const plannedByName=new Map();
-  for(const plan of data.planning.filter(row=>row.mode==='procedure-plan'&&row.status!=='cancelled'))for(const item of plan.items||[]){
-   const key=procedureBlockKey(item.procedureKey,item.name,unitForKey(item.procedureKey,item.name));
-   if(!plannedByName.has(key))plannedByName.set(key,{name:item.name,planned:0,unit:unitForKey(item.procedureKey,item.name),procedureKey:item.procedureKey});
-   plannedByName.get(key).planned+=Number(item.quantity||0);
-  }
+  // Saldos por quantidade: só o contratado registrado, nunca o
+  // planejado (Geane, 30/12/2026 19:58 — planejou 10 mL, contratou
+  // 7 mL, bloco mostrava "10 de 17 feitos"). Planejado não vira
+  // contratado aqui nem em nenhum bloco; quem manda no contratado é
+  // a contratação. Este saldo é só reserva para procedimento sem
+  // contratação correspondente (ver dedupe por chave nos blocos e
+  // no Novo Registro — as duas fontes nunca somam).
   const byName=new Map();
   for(const proc of detail.procedures||[]){
    if(proc.status==='cancelled')continue;
@@ -1121,13 +1118,7 @@ globalThis.GeaneRelationshipUI={install(B){
    balance.executed+=Number(meta.volumeMl||0);
    if(proc.performed_on<balance.firstOn){balance.firstOn=proc.performed_on;balance.contracted=Number(meta.quantity||0);balance.procedureId=proc.id;}
   }
-  const balances=[...byName.values()].map(balance=>{
-   const planned=plannedByName.get(procedureBlockKey(balance.procedureKey,balance.name,balance.unit));
-   // Registro antigo pode guardar quantity=1 (atendimento) com volume de
-   // 4 mL: o contratado é o planejado/contratado em mL, não 1 sessão.
-   const contracted=planned&&balance.contracted<balance.executed&&balance.executed<=planned.planned?planned.planned:balance.contracted;
-   return {...balance,contracted,planned:planned?.planned||null,plannedNotContracted:planned?Math.max(0,planned.planned-contracted):null,remaining:Math.max(0,contracted-balance.executed)};
-  });
+  const balances=[...byName.values()].map(balance=>({...balance,planned:null,plannedNotContracted:null,remaining:Math.max(0,balance.contracted-balance.executed)}));
   return {data,groups,history,balances};
  }
  const taggedName=(title,tag)=>tag&&!new RegExp(tag,'i').test(title)?title+' — '+tag:title;
@@ -1169,19 +1160,37 @@ globalThis.GeaneRelationshipUI={install(B){
    if(!blocks.has(key))blocks.set(key,{kind:'bloco',icon:'target',title:name,sub:botox?'Botox':'Procedimento',done:0,total:0,unit:botox?'':unit,botox,remaining:0,sessions:[],action:null});
    return blocks.get(key);
   };
+  // Uma fonte só por procedimento (Geane, 30/12/2026 19:58): havendo
+  // contratação do procedimento, o bloco lê só ela (contratado/feito/
+  // falta da contratação). O saldo por quantidade dos registros é o
+  // mesmo feito contado de novo — somar os dois dava "10 de 17"
+  // (5 feitos + 5 de novo; 10 planejados + 7 contratados). Saldo por
+  // quantidade só entra sem contratação correspondente.
+  const contractBlockKeys=new Set();
+  for(const control of data.contracts||[]){
+   if(control.club||isPackageControl(control))continue;
+   for(const item of control.items||[]){
+    if(control.planningItems&&(item.isPackage||/pacote/i.test(item.name||'')))continue;
+    const botox=isBotoxItem(item.procedureKey,item.name||control.title)||item.unit==='U';
+    const unit=botox?'':item.unit==='sessões'?'':(item.unit||'');
+    const contracted=botox?Number(item.quantity||0):unit?Number(item.contractedQuantity||0):Number(item.quantity||0);
+    const done=botox?Number(item.used||0):unit?Number(item.executedQuantity||0):Number(item.used||0);
+    if(contracted>0||done>0)contractBlockKeys.add(procedureBlockKey(item.procedureKey,item.name||control.title,unit,botox));
+   }
+  }
   for(const balance of balances){
    const unit=balance.unit==='sessões'?'':balance.unit;
+   if(contractBlockKeys.has(procedureBlockKey(balance.procedureKey,balance.name,unit)))continue;
    const block=blockFor(balance.name,unit,false,balance.procedureKey);
-   block.done+=balance.executed;block.total+=Math.max(balance.contracted,balance.executed);block.remaining+=balance.remaining;
+   block.done+=balance.executed;block.total+=balance.contracted;block.remaining+=balance.remaining;
    if(balance.region&&!block.sub.includes(balance.region))block.sub=balance.region;
    if(balance.remaining>0&&!block.action)block.action={kind:'new-quantity',name:balance.name,label:'Registrar o que foi feito',key:'quantity:'+fold(balance.name)};
   }
   const groupProcedureIds=new Set(groups.filter(group=>!group.kind||group.kind==='package').flatMap(group=>group.procedures.map(proc=>proc.id)));
-  const balanceProcedureIds=new Set(balances.map(balance=>balance.procedureId).filter(Boolean));
   for(const control of data.contracts||[]){
    if(control.club)continue;
    const procedureIds=control.procedureIds||[];
-   if(procedureIds.some(id=>groupProcedureIds.has(id)||balanceProcedureIds.has(id)))continue;
+   if(procedureIds.some(id=>groupProcedureIds.has(id)))continue;
    if(isPackageControl(control)){
     const total=control.count,used=control.used||0;
     if(total==null)continue;
@@ -1212,7 +1221,7 @@ globalThis.GeaneRelationshipUI={install(B){
     const remaining=botox?Math.max(0,contracted-done):unit?Number(item.remainingQuantity??Math.max(0,contracted-done)):Math.max(0,contracted-done);
     if(contracted<=0&&done<=0)continue;
     const block=blockFor(item.name||control.title,unit,botox,item.procedureKey);
-    block.done+=done;block.total+=Math.max(contracted,done);block.remaining+=remaining;
+    block.done+=done;block.total+=contracted;block.remaining+=remaining;
     if(remaining>0&&!block.action)block.action={name:item.name||control.title,label:'Registrar o que foi feito',key:'contract:'+control.targetId+':'+item.id};
    }
   }
@@ -1379,8 +1388,25 @@ globalThis.GeaneRelationshipUI={install(B){
    const cycles=data.cycles||[],nextBooked=cycles.find(cycle=>cycle.status==='booked'&&!cycle.attended);
    items.push({key:'club',type:'club',category:'recorrencia',title:data.club.title,sub:nextBooked?'Aplicação disponível no ciclo atual':'Sem aplicação liberada no ciclo atual',disabled:nextBooked?null:'Sem aplicação liberada no ciclo atual',disabledReason:nextBooked?'2ª aplicação agendada para '+fmt(nextBooked.scheduledOn)+' — o registro é feito no dia do atendimento.':null});
   }
+  // Uma fonte só também no Novo Registro: havendo contratação do
+  // procedimento, o saldo oferecido é o dela; o saldo por quantidade
+  // dos registros não soma por cima (era a outra metade do "10 de 17").
+  const pickerContractKeys=new Set();
+  for(const control of data.contracts||[]){
+   if(control.club)continue;
+   const controlIsPackage=!control.planningItems&&(['package','continuity'].includes(control.contractType)||/pacote|combo|protocolo/i.test(control.title||''));
+   for(const item of control.items||[]){
+    if(controlIsPackage||(control.planningItems&&(item.isPackage||/pacote/i.test(item.name||''))))continue;
+    const title=control.items.length>1?item.name:control.title;
+    const botox=isBotoxItem(item.procedureKey,title)||item.unit==='U';
+    const unit=botox?'':item.unit==='sessões'?'':(item.unit||'');
+    const contracted=botox?Number(item.quantity||0):unit?Number(item.contractedQuantity||0):Number(item.quantity||0);
+    if(contracted>0)pickerContractKeys.add(procedureBlockKey(item.procedureKey,title,unit,botox));
+   }
+  }
   for(const balance of balances){
    if(balance.remaining<=0)continue;
+   if(pickerContractKeys.has(procedureBlockKey(balance.procedureKey,balance.name,balance.unit==='sessões'?'':balance.unit)))continue;
    items.push({key:'quantity:'+fold(balance.name),type:'quantity',category:'quantidade',title:balance.name,sub:'Saldo: '+fmtUnit(balance.remaining,balance.unit),unit:balance.unit,max:balance.remaining,contracted:balance.contracted,procedureKey:balance.procedureKey,name:balance.name});
   }
   // Pacotes contratados (mesmo critério dos cartões acima): entram no
@@ -1388,12 +1414,11 @@ globalThis.GeaneRelationshipUI={install(B){
   // realizar, mesmo com saldo devedor — nesse caso o registro pede a
   // confirmação do aviso, sem bloquear (Geane, 12/12/2026).
   const groupProcedureIds=new Set(groups.filter(group=>!group.kind||group.kind==='package').flatMap(group=>group.procedures.map(proc=>proc.id)));
-  const balanceProcedureIds=new Set(balances.map(balance=>balance.procedureId).filter(Boolean));
   const pickerBlocks=new Map();
   for(const control of data.contracts||[]){
    if(control.club)continue;
    const procedureIds=control.procedureIds||[];
-   if(procedureIds.some(id=>groupProcedureIds.has(id)||balanceProcedureIds.has(id)))continue;
+   if(procedureIds.some(id=>groupProcedureIds.has(id)))continue;
    const controlIsPackage=!control.planningItems&&(['package','continuity'].includes(control.contractType)||/pacote|combo|protocolo/i.test(control.title||''));
    for(const item of control.items||[]){
     const isPackage=controlIsPackage||Boolean(control.planningItems&&(item.isPackage||/pacote/i.test(item.name||'')));
@@ -1423,9 +1448,9 @@ globalThis.GeaneRelationshipUI={install(B){
     }
    }
   }
-  // Um bloco por procedimento também no Novo Registro: saldo por
-  // quantidade e contratações avulsas do mesmo procedimento viram uma
-  // escolha só. Pacote e clube ficam separados.
+  // Um bloco por procedimento também no Novo Registro: uma escolha
+  // só por procedimento, sem somar fontes diferentes. Pacote e clube
+  // ficam separados.
   const merged=[],byBlock=new Map();
   for(const item of items){
    if(item.isPackage||item.type==='protocol'||item.type==='club'){merged.push(item);continue;}
@@ -1436,7 +1461,7 @@ globalThis.GeaneRelationshipUI={install(B){
    if(item.remainingQuantity!=null&&block.remainingQuantity!=null&&item.unit===block.unit)block.remainingQuantity=Math.round((block.remainingQuantity+item.remainingQuantity)*100)/100;
    else if(block.remainingQuantity==null)block.remainingQuantity=item.remainingQuantity??null;
    if(item.pending)block.pending=(block.pending||0)+item.pending;
-   if(item.max&&block.max)block.max+=item.max;
+   if(block.remainingQuantity!=null)block.max=block.remainingQuantity;
    block.sub=block.botox?'Saldo: '+(block.pending||1)+((block.pending||1)===1?' aplicação':' aplicações'):block.unit==='mL'&&block.remainingQuantity!=null?'Saldo: '+fmtUnit(block.remainingQuantity,'mL'):block.pending?'Saldo: '+block.pending:block.sub;
   }
   return merged;

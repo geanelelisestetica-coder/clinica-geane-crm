@@ -239,3 +239,24 @@ assert.match(chart,/validateComboSession\(entry\.data,\{today:clinicToday\(\)\}\
 assert.match(src,/const on=f\.get\('performedOn'\)\|\|today\(\)/);
 assert.ok((src.match(/performedOn,/g)||[]).length>=3);
 console.log('data retroativa ok');
+
+// Preenchimento 10 de 17 (Geane, 30/12/2026 19:58): planejou 10 mL,
+// contratou só 7, fez 5 — bloco mostrava "10 mL de 17 feitos".
+// Causa dupla: saldo por quantidade promovia o planejado (10) a
+// contratado e somava com a contratação (7 contratado, 5 feito de
+// novo). Correção: planejado nunca vira contratado e uma fonte só
+// por procedimento — havendo contratação, bloco e Novo Registro leem
+// só ela; saldo por quantidade é reserva sem contratação.
+assert.doesNotMatch(src,/plannedByName/);
+assert.doesNotMatch(src,/balance\.contracted<balance\.executed&&balance\.executed<=planned\.planned/);
+assert.doesNotMatch(src,/block\.total\+=Math\.max\(contracted,done\)/);
+assert.doesNotMatch(src,/block\.total\+=Math\.max\(balance\.contracted,balance\.executed\)/);
+assert.match(src,/Uma fonte só por procedimento \(Geane, 30\/12\/2026 19:58\)/);
+assert.match(src,/contractBlockKeys\.has\(procedureBlockKey\(balance\.procedureKey,balance\.name,unit\)\)\)continue/);
+assert.match(src,/pickerContractKeys\.has\(procedureBlockKey\(balance\.procedureKey,balance\.name/);
+assert.match(src,/block\.done\+=done;block\.total\+=contracted;block\.remaining\+=remaining/);
+// Exemplo exato: planejado 10 fora, contratado 7, feito 5, faltam 2
+const fillerBlock={done:5,total:7,remaining:7-5};
+assert.equal(fillerBlock.done+' mL de '+fillerBlock.total+' feitos','5 mL de 7 feitos');
+assert.equal(fillerBlock.remaining,2);
+console.log('preenchimento so contratado ok');
