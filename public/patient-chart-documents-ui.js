@@ -120,7 +120,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  const isManualDoc=doc=>Boolean(D.isManualFieldsDocument&&D.isManualFieldsDocument(doc));
  const docNoun=doc=>doc.category==='contract'?'contrato':/distrato/i.test(doc.title||'')?'distrato':'documento';
  const fieldLabel=(doc,key)=>D.manualFieldLabel?D.manualFieldLabel(doc,key):(D.DOCUMENT_FIELD_LABELS[key]||key);
- const previewFieldsHtml=doc=>doc.fields&&Object.keys(doc.fields).length?'<h4>Prévia dos campos personalizados</h4><dl>'+Object.entries(doc.fields).filter(([,value])=>String(value||'').trim()).map(([key,value])=>`<div><dt>${esc(fieldLabel(doc,key))}</dt><dd>${esc(String(value))}</dd></div>`).join('')+'</dl>':'';
+ const previewFieldsHtml=doc=>doc.fields&&Object.keys(doc.fields).length?'<h4>Prévia dos campos personalizados</h4><dl>'+Object.entries(doc.fields).filter(([key,value])=>String(value||'').trim()&&!(key==='contractTitle'&&D.isDuplicateContractTitle&&D.isDuplicateContractTitle(doc.fields))).map(([key,value])=>`<div><dt>${esc(fieldLabel(doc,key))}</dt><dd>${esc(String(value))}</dd></div>`).join('')+'</dl>':'';
  const CONTRACT_REVIEW_FIELDS=['paymentTerms','specificConditions','name','cpf','birthDate','phone','email','clinicName','clinicTradeName','clinicCnpj','clinicAddress','clinicPhone','clinicEmail','professionalName','professionalRegistration','contractTitle','contractedItems','objectives','contractedOn','sessionValidity','total','discount','finalAmount'];
  const editableFieldsHtml=doc=>{
   const fields=doc.fields||{};
@@ -135,7 +135,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
     +manual.map(renderField).join('')
     +(automatic.length?'<h4>Dados da ficha e da clínica — pode editar</h4><p class="rel-muted">Preenchidos automaticamente da ficha e da clínica; confira e corrija aqui se precisar.</p>'+automatic.map(renderField).join(''):'');
   }
-  const keys=doc.category==='contract'?CONTRACT_REVIEW_FIELDS:Object.keys(fields).filter(key=>String(fields[key]||'').trim());
+  const keys=(doc.category==='contract'?CONTRACT_REVIEW_FIELDS:Object.keys(fields).filter(key=>String(fields[key]||'').trim())).filter(key=>!(key==='contractTitle'&&D.isDuplicateContractTitle&&D.isDuplicateContractTitle(fields)));
   if(!keys.length)return '';
   return '<h4>'+(doc.category==='contract'?'Campos do contrato — pode editar':'Campos do documento — pode editar')+'</h4><p class="rel-muted">'+(doc.category==='contract'?'Forma e condições de pagamento e condições específicas são preenchidas por você em cada contrato. ':'')+'Campo vazio é campo sem fonte no sistema: complete aqui se precisar, nada é inventado.</p>'+keys.map(key=>field(fieldLabel(doc,key),textarea('field-'+key,String(fields[key]??''),String(fields[key]??'').length>90||['paymentTerms','specificConditions','contractedItems','objectives'].includes(key)?3:1))).join('');
  };
@@ -343,7 +343,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const link=location.origin+'/assinar.html?t='+token;
   const firstName=String(patientFields().name||'').trim().split(/\s+/)[0]||'';
   const message=purpose==='anamnesis'
-   ?'Oi'+(firstName?', '+firstName:'')+'! Aqui é a Dra. Geane 💛\nAntes do seu atendimento, preenche sua anamnese pra mim neste link: '+link+'\nÉ rapidinho e me ajuda a cuidar de você do jeitinho certo.\nSeu código pra concluir é: '+code+'\nTravou em alguma pergunta? Me chama aqui que eu te ajudo.'
+   ?'Oi'+(firstName?', '+firstName:'')+'! Aqui é da clínica da Dra. Geane 💛\nAntes do seu atendimento, você preenche sua anamnese neste link? É rápido e ajuda a Dra. a cuidar de você do jeito certo: '+link+'\nSeu código é '+code+'.\nTravou em alguma pergunta? Me chama aqui que eu te ajudo.'
    :'Olá'+(firstName?', '+firstName:'')+'! Aqui é da clínica da Dra. Geane. Preparei seus documentos ('+docs.map(row=>row.data.title).join(', ')+') para você ler e assinar neste link: '+link+'\nSeu código para concluir é: '+code+'\nQualquer dúvida, me chama por aqui.';
   ctx.setTab('documentos');
   // Não usar window.open depois das gravações assíncronas: o navegador

@@ -411,8 +411,19 @@ const escapeRegExp=value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 // campos conferidos/editados — inclusive quando o campo nasceu vazio
 // (sem fonte) e ela preenche na revisão. Só mexe na primeira
 // ocorrência de cada rótulo (o quadro-resumo), nunca nas cláusulas.
+const normalizeContractText=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+// Geane, 30/12/2026: "Contratação" e "Serviços contratados" vinham com
+// o mesmo texto. Quando o título só repete os serviços, ele some da
+// tela e do quadro-resumo; o dado continua guardado em fields e o
+// texto fica uma vez só, em Serviços contratados. Título diferente
+// (ex.: Clube do Botox) continua aparecendo.
+function isDuplicateContractTitle(fields={}){
+ const title=normalizeContractText(fields.contractTitle),items=normalizeContractText(fields.contractedItems);
+ return Boolean(title&&items&&(title===items||items.startsWith(title+' ')||items.includes(' '+title+' ')));
+}
 function applyContractFieldLines(body,fields={}){
  let text=String(body||'');
+ if(isDuplicateContractTitle(fields))text=text.replace(/^Modalidade e título:[^\n]*\n?/m,'');
  for(const [key,label] of Object.entries(CONTRACT_FIELD_LINES)){
   if(!(key in fields))continue;
   const value=String(fields[key]??'').trim();
@@ -437,7 +448,7 @@ function refreshLegacyContract(doc,template=null){
  if(!doc||doc.category!=='contract')return doc;
  const fields={...(doc.fields||{})};
  fields.specificConditions=cleanSpecificConditions(fields.specificConditions);
- if(String(doc.body||'').includes('QUADRO-RESUMO DA CONTRATAÇÃO'))return {...doc,fields};
+ if(String(doc.body||'').includes('QUADRO-RESUMO DA CONTRATAÇÃO'))return {...doc,fields,body:applyContractFieldLines(doc.body,fields)};
  const model=template&&String(template.body||'').includes('QUADRO-RESUMO DA CONTRATAÇÃO')?template:defaultDocumentTemplates().find(row=>row.id==='tpl-contract');
  if(!model)return {...doc,fields};
  if(!fields.paymentTerms){
@@ -791,7 +802,7 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
  const manualFields={paymentTerms:context.contract.paymentTerms||'',specificConditions:context.contract.specificConditions||''};
  const missing=[...resolved.missing];
  if(template&&String(template.body||'').includes('Forma e condições de pagamento:')&&!manualFields.paymentTerms&&!missing.includes('paymentTerms'))missing.push('paymentTerms');
- const rendered={body:template?applyContractFieldLines(fillFields(template.body),manualFields):'',missing};
+ const rendered={body:template?applyContractFieldLines(fillFields(template.body),{contractTitle:context.contract.contractTitle,contractedItems:resolved.values.contractedItems||'',...manualFields}):'',missing};
  return {
   category:'contract',title:`Contrato — ${context.contract.contractTitle}`,
   templateId:template?.id||null,templateVersion:template?.version||null,
@@ -2277,7 +2288,7 @@ async function extractModelFileText(file){
     defaultDocumentTemplates,
     extractModelFileText,
     MODEL_FILE_LIMIT,
-    buildContractDocument,groupContractControlsByDay,whatsappHref,normalizeWhatsappPhone,CONTRACT_MANUAL_FIELDS,applyContractFieldLines,refreshLegacyContract,cleanSpecificConditions,
+    buildContractDocument,groupContractControlsByDay,whatsappHref,normalizeWhatsappPhone,CONTRACT_MANUAL_FIELDS,applyContractFieldLines,isDuplicateContractTitle,refreshLegacyContract,cleanSpecificConditions,
     detectManualFieldOccurrences,isManualFieldsTemplate,isManualFieldsDocument,manualFieldLabel,buildManualFieldsDocument,applyManualFields,
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,
