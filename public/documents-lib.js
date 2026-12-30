@@ -453,6 +453,19 @@ function cleanContractSummary(text,fields={}){
  const discountValue=parseMoneyText('discount' in fields?fields.discount:lineValue('Desconto'));
  const showDiscount=discountValue!==null&&discountValue>0;
  const lines=[];
+ const seenLabels=new Set();
+ const pushLine=line=>{
+  const match=String(line).match(/^([^:\n]{2,80}):\s*(.+)$/);
+  const label=match?match[1].trim():'';
+  // Quadro é resumo: cada rótulo aparece uma vez só. Contrato já
+  // gerado trazia a clínica sem rótulo e o campo clinicName inseria
+  // "Contratada:" de novo — a cliente via Contratada duas vezes.
+  if(label&&Object.values(CONTRACT_FIELD_LINES).includes(label)){
+   if(seenLabels.has(label))return;
+   seenLabels.add(label);
+  }
+  lines.push(line);
+ };
  let section='';
  for(let line of head.split('\n')){
   const trimmed=line.trim();
@@ -464,13 +477,13 @@ function cleanContractSummary(text,fields={}){
   if(section==='CONTRATADA'&&/^(Telefone|Telefone\/WhatsApp|E-mail|Endereço):/.test(trimmed))continue;
   if(/^Profissional responsável:/.test(trimmed)&&trimmed.includes(', registro ')){
    const [who,registration]=trimmed.split(', registro ');
-   if(who.replace(/^Profissional responsável:\s*/,'').trim())lines.push(who.trim());
-   if(registration.trim())lines.push('Registro profissional: '+registration.trim());
+   if(who.replace(/^Profissional responsável:\s*/,'').trim())pushLine(who.trim());
+   if(registration.trim())pushLine('Registro profissional: '+registration.trim());
    continue;
   }
   // Linha da clínica sem rótulo no modelo antigo: "Nome (comercial)".
   if(trimmed&&!trimmed.includes(':')&&trimmed!=='CONTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS'&&trimmed!=='QUADRO-RESUMO DA CONTRATAÇÃO'){
-   lines.push('Contratada: '+trimmed.replace(/\s*\([^)]*\)\s*$/,''));
+   pushLine('Contratada: '+trimmed.replace(/\s*\([^)]*\)\s*$/,''));
    continue;
   }
   line=line.replace(/\s*_{3,}\s*$/,'').trimEnd();
@@ -482,7 +495,7 @@ function cleanContractSummary(text,fields={}){
    if(label==='Valor total antes do desconto'&&!showDiscount)continue;
    if(label==='Contratação'&&normalizeContractText(value)==='contratacao')continue;
   }
-  lines.push(line);
+  pushLine(line);
  }
  return lines.join('\n').replace('CONTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS\n','CONTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS\n\n').replace('QUADRO-RESUMO DA CONTRATAÇÃO\n','QUADRO-RESUMO DA CONTRATAÇÃO\n\n').trimEnd()+'\n'+rest;
 }
@@ -504,10 +517,15 @@ function applyContractFieldLines(body,fields={}){
   const head=at>=0?text.slice(0,at):text,rest=at>=0?text.slice(at):'';
   const lines=head.split('\n');
   const myIndex=order.findIndex(([rowKey])=>rowKey===key);
-  let insertAt=lines.length;
+  // Insere logo depois do rótulo anterior do quadro, não antes do
+  // próximo: contrato antigo tem cabeçalhos de seção (CONTRATADA) e
+  // linha da clínica sem rótulo entre um campo e outro — inserir
+  // antes do próximo jogava telefone/e-mail/endereço da contratante
+  // para dentro da seção da clínica, onde a limpeza os removia.
+  let insertAt=lines.findIndex(line=>line.includes('QUADRO-RESUMO'))+1;
   for(let i=0;i<lines.length;i++){
    const found=order.findIndex(([,rowLabel])=>lines[i].startsWith(rowLabel+':'));
-   if(found>myIndex){insertAt=i;break;}
+   if(found>=0&&found<myIndex)insertAt=i+1;
   }
   lines.splice(insertAt,0,label+': '+value);
   text=lines.join('\n')+rest;

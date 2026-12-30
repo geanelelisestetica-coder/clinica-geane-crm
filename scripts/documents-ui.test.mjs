@@ -179,7 +179,7 @@ test('a verificação por código mostra só os dados públicos de autenticidade
 test('ciclo anual aparece em Documentos com validade e estado da anamnese e dos termos',async t=>{
  const {host,chart}=await chartSetup(t);
  assert.match(host.textContent,/Ciclo de documentos/);
- assert.match(host.textContent,/Enviar anamnese no WhatsApp/);
+ assert.match(host.textContent,/Reenviar no WhatsApp/);
  assert.match(host.textContent,/Preenchida, aguardando assinatura/);
  assert.match(host.textContent,/Enviar para assinar no WhatsApp/);
  const cycle=chart.documentsCycle();

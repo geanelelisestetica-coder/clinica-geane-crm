@@ -79,3 +79,13 @@ test('contratante sem fonte: nascimento/telefone/e-mail/endereço vazios somem, 
  assert.doesNotMatch(quadro,/Data de nascimento:|Telefone:|E-mail:|Endereço:/);
  assert.ok(!doc.missingFields.some(key=>['birthDate','phone','email','address'].includes(key)));
 });
+
+test('quadro simples: Contratada aparece uma vez só, mesmo com clinicName no campo',()=>{
+ const doc=refreshLegacyContract({category:'contract',fields:{name:'Paciente Teste',cpf:'123.456.789-01',birthDate:'10/05/1990',phone:'31999999999',email:'teste@exemplo.com',address:'Rua Exemplo, 123',clinicName:'Geane Lelis Estética Avançada',clinicCnpj:'12.345.678/0001-90',contractTitle:texto,contractedItems:texto,total:'',discount:'',finalAmount:'R$ 9.690,30',paymentTerms:'Pix',specificConditions:'',sessionValidity:'30/12/2027',contractedOn:'30/12/2026'},body:'CONTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS\n\nQUADRO-RESUMO DA CONTRATAÇÃO\n\nCONTRATANTE\nNome: Paciente Teste\nCPF: 123.456.789-01\n\nCONTRATADA\nGeane Lelis Estética Avançada (EstetikHub)\nCNPJ: 12.345.678/0001-90\nProfissional responsável: Dra. Geane, registro CRBM 13923\n\nCONTRATAÇÃO\nModalidade e título: '+texto+'\nProcedimentos efetivamente contratados:\n'+texto+'\nValor total antes dos descontos:\nDescontos:\nValor final contratado: R$ 9.690,30\nForma e condições de pagamento: Pix\nCondições específicas da contratação (se houver): ____\n\nCLÁUSULA 1ª – DO OBJETO\nTexto.'});
+ const quadro=doc.body.split('CLÁUSULA')[0];
+ assert.equal(quadro.split('Contratada:').length-1,1,'Contratada uma vez só');
+ assert.match(quadro,/Contratada: Geane Lelis Estética Avançada/);
+ assert.match(quadro,/Paciente: Paciente Teste/);
+ assert.match(quadro,/Endereço: Rua Exemplo, 123/);
+ assert.doesNotMatch(quadro,/informar data|se houver|_{3,}|Valor total antes|Desconto:/);
+});
