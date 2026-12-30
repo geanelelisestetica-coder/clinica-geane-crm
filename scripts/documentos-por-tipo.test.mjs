@@ -36,6 +36,18 @@ test('termo assinado mostra validade de 1 ano',()=>{
  assert.ok(!pending.some(item=>/filler/.test(item.label)));
 });
 
+test('termos só a lista de baixo, sem resumo duplicado em cima',()=>{
+ const terms=ui.slice(ui.indexOf('function termsView()'),ui.indexOf('function postView()'));
+ assert.match(terms,/docList\(rows\)/);
+ assert.match(terms,/Gerar termo — escolher qual/);
+ assert.doesNotMatch(terms,/cycle\.consents|fin-list|Sem assinatura/);
+ // Outras abas sem a mesma duplicação: pós só lista, contratos só lista.
+ const post=ui.slice(ui.indexOf('function postView()'),ui.indexOf('function signaturesView()'));
+ assert.match(post,/docList\(rows\)/); assert.doesNotMatch(post,/fin-list/);
+ assert.match(css,/\.doc-pending-row\{display:grid;grid-template-columns:minmax\(240px,1fr\) auto auto/);
+ assert.match(css,/\.doc-pending-actions\{[^}]*max-width:560px/);
+});
+
 test('ciclo de documentos em largura total, situação na borda direita',()=>{
  assert.match(css,/\.chart-section:has\(\.doc-cycle-step\)\{width:100%;max-width:none/);
  assert.match(css,/\.doc-cycle-step\{width:100%;max-width:none/);

@@ -14,7 +14,7 @@ test('aguardando assinatura é corpo da seção, não ação do título',()=>{
 test('linha única: documento, situação e botões juntos',()=>{
  assert.match(ui,/doc-pending-row[\s\S]*doc-pending-info[\s\S]*doc-pending-actions[\s\S]*doc-pending-status/);
  assert.match(ui,/Reenviar no WhatsApp[\s\S]*Assinar aqui[\s\S]*>Abrir<\/button>/);
- assert.match(css,/\.doc-pending-row\{display:grid;grid-template-columns:minmax\(0,1fr\) auto auto/);
+ assert.match(css,/\.doc-pending-row\{display:grid;grid-template-columns:minmax\(240px,1fr\) auto auto/);
  assert.match(css,/@media\(max-width:980px\)[\s\S]*\.doc-pending-actions\{grid-column:1\/-1/);
 });
 

@@ -534,11 +534,12 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  }
  function termsView(){
   const rows=documents().filter(row=>['consent','addendum'].includes(row.data.category)&&!['cancelled','superseded','archived'].includes(row.data.status)).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
-  const cycle=cycleStatus();
+  // Só a lista de baixo (Geane, 30/12/2026): sem resumo em cima
+  // repetindo os mesmos termos. Validade e situação já vão em cada
+  // card; termo que falta gerar aparece na Visão geral (Falta gerar).
   return docNav('terms')+docBack()
   +section('Termos da paciente',`<div class="chart-row-actions">${button('Gerar termo — escolher qual','data-doc-new-consent',true)}</div>`,
-    `   ${cycle.consents.length?`<ul class="fin-list">${cycle.consents.filter(row=>row.procedureKey!=='other').map(row=>`<li><strong>Termo — ${esc(procLabel(row.procedureKey))}</strong> · ${esc(cycleStateLabel(row.state))}${row.signedOn?' · assinado em '+fmt(row.signedOn)+' · válido até '+fmt(row.expiresOn):''}${row.state==='expiring'?' · faltam '+row.daysLeft+' dia(s)':''}</li>`).join('')}</ul>`:''}
-   ${rows.length?docList(rows):empty('Nenhum termo gerado ainda. Toque em Gerar termo e escolha qual.')}`);
+   rows.length?docList(rows):empty('Nenhum termo gerado ainda. Toque em Gerar termo e escolha qual.'));
  }
  function postView(){
   const rows=documents().filter(row=>row.data.category==='post-guidance'&&!['cancelled','superseded','archived'].includes(row.data.status)).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
