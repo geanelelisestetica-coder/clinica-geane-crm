@@ -154,6 +154,72 @@ const SIGNATURE_MODALITIES=[
 ];
 const signatureModalityLabel=id=>SIGNATURE_MODALITIES.find(([key])=>key===id)?.[1]||id||'Modalidade a conferir';
 
+// Local, data e hora da assinatura (Geane, 30/12/2026 18:29): nada de
+// linha vazia "Viçosa/MG, ____ de ____ de ____" / "Local e data: ____"
+// no fim do documento. O bloco Assinaturas é DERIVADO dos metadados de
+// cada assinatura registrada (modalidade, local/canal quando há fonte
+// real, signedAt exato) — o corpo congelado/hash do assinado nunca é
+// reescrito; corpo antigo com a linha vazia só perde a linha na
+// exibição/PDF (apresentação derivada).
+const EMPTY_SIGNATURE_PLACE_LINE=/^\s*(?:local\s+e\s+data|local|data)\s*:\s*_{3,}.*$|^\s*[^,\n]{0,60}?\/[A-Z]{2},?\s*_{2,}\s+de\s+_{3,}\s+de\s+_{2,}\.?\s*$|^\s*_{2,}\s+de\s+_{3,}\s+de\s+_{2,}\.?\s*$/i;
+const isEmptySignaturePlaceLine=line=>EMPTY_SIGNATURE_PLACE_LINE.test(String(line||''));
+function stripEmptySignaturePlaceLines(text){
+ return String(text||'').split('\n').filter(line=>!isEmptySignaturePlaceLine(line)).join('\n').replace(/\n{3,}/g,'\n\n').trimEnd();
+}
+const documentDisplayBody=docOrText=>stripEmptySignaturePlaceLines(typeof docOrText==='string'?docOrText:(docOrText?.body||''));
+function formatSignatureDateTime(signature){
+ const sig=signature||{};
+ // Papel: só a data real informada vale; hora nunca inventada (o
+ // signedAt antigo de meio-dia era fabricado e não é exibido).
+ if(sig.modality==='physical')return day(sig.signedOn)?fmtDay(sig.signedOn)+' · hora não registrada (assinatura em papel)':'data e hora não registradas';
+ const raw=String(sig.signedAt||'').trim();
+ const naive=/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(raw);
+ if(naive)return naive[3]+'/'+naive[2]+'/'+naive[1]+' às '+naive[4]+':'+naive[5]+':'+(naive[6]||'00');
+ const parsed=raw?new Date(raw):null;
+ if(parsed&&!Number.isNaN(parsed.getTime())&&/[T ]\d{2}:\d{2}/.test(raw)){
+  const parts=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(parsed);
+  const get=type=>parts.find(part=>part.type===type)?.value||'';
+  return get('day')+'/'+get('month')+'/'+get('year')+' às '+get('hour')+':'+get('minute')+':'+get('second');
+ }
+ if(day(sig.signedOn))return fmtDay(sig.signedOn)+' · hora não registrada';
+ return 'data e hora não registradas';
+}
+function signaturePlaceLabel(signature,doc={}){
+ const sig=signature||{};
+ const recorded=String(sig.place||sig.location||sig.signedPlace||sig.city||'').trim();
+ if(recorded)return recorded;
+ if(sig.modality==='estetiksign-presential')return 'na clínica, em Viçosa/MG';
+ if(sig.modality==='estetiksign-remote'){
+  const channel=sig.channel||doc?.remoteLink?.channel||'';
+  if(channel==='whatsapp')return 'assinado pelo link enviado no WhatsApp · local não registrado';
+  if(channel==='email')return 'assinado pelo link enviado por e-mail · local não registrado';
+  return 'assinado pelo link de assinatura · local não registrado';
+ }
+ if(sig.modality==='physical')return 'assinatura em papel digitalizada · local não registrado';
+ if(sig.modality==='external')return 'assinado em outra plataforma · local não registrado';
+ return 'local não registrado';
+}
+function signatureEvidenceLines(doc){
+ const data=doc||{};
+ const signatures=Array.isArray(data.signatures)?data.signatures:[];
+ const signatories=Array.isArray(data.signatories)&&data.signatories.length?data.signatories:signatures.map(sig=>({role:sig.role||'patient',name:sig.name||''}));
+ const used=new Set();
+ const lines=signatories.map(signatory=>{
+  const role=signatory.role||'patient';
+  const sig=signatures.find(row=>(row.role||'patient')===role&&!used.has(row));
+  if(sig)used.add(sig);
+  const name=(sig?.name||signatory.name||'A definir').trim();
+  if(!sig)return {role,name,signed:false,text:name+' ('+signatoryRoleLabel(role)+') — aguardando assinatura'};
+  return {role,name,signed:true,signature:sig,text:name+' ('+signatoryRoleLabel(role)+') — '+signatureModalityLabel(sig.modality)+' · '+signaturePlaceLabel(sig,data)+' · '+formatSignatureDateTime(sig)};
+ });
+ for(const sig of signatures)if(!used.has(sig)){
+  const role=sig.role||'patient';
+  lines.push({role,name:sig.name||'',signed:true,signature:sig,text:(sig.name||'')+' ('+signatoryRoleLabel(role)+') — '+signatureModalityLabel(sig.modality)+' · '+signaturePlaceLabel(sig,data)+' · '+formatSignatureDateTime(sig)});
+ }
+ return lines;
+}
+const documentSignatureBlockText=doc=>'Assinaturas\n'+signatureEvidenceLines(doc).map(line=>'- '+line.text).join('\n');
+
 // Campos dinâmicos (§6): de onde cada valor vem, sem recadastro.
 const DOCUMENT_FIELD_SOURCES={
  patient:['name','cpf','document','birthDate','phone','email','address','legalGuardian'],
@@ -331,7 +397,7 @@ function resolveDocumentFields(template,context={}){
 }
 function renderDocumentBody(template,context={}){
  const {values,missing}=resolveDocumentFields(template,context);
- return {body:String(template?.body||'').replace(FIELD_PATTERN,(match,key)=>values[key]??''),missing};
+ return {body:stripEmptySignaturePlaceLines(String(template?.body||'').replace(FIELD_PATTERN,(match,key)=>values[key]??'')),missing};
 }
 
 // §5 — biblioteca de modelos. Alterar um modelo nunca muda um documento já
@@ -585,7 +651,7 @@ function refreshLegacyContract(doc,template=null){
  if(!doc||doc.category!=='contract')return doc;
  const fields={...(doc.fields||{})};
  fields.specificConditions=cleanSpecificConditions(fields.specificConditions);
- if(String(doc.body||'').includes('QUADRO-RESUMO DA CONTRATAÇÃO'))return {...doc,fields,body:applyContractFieldLines(doc.body,fields)};
+ if(String(doc.body||'').includes('QUADRO-RESUMO DA CONTRATAÇÃO'))return {...doc,fields,body:stripEmptySignaturePlaceLines(applyContractFieldLines(doc.body,fields))};
  const model=template&&String(template.body||'').includes('QUADRO-RESUMO DA CONTRATAÇÃO')?template:defaultDocumentTemplates().find(row=>row.id==='tpl-contract');
  if(!model)return {...doc,fields};
  if(!fields.paymentTerms){
@@ -596,7 +662,7 @@ function refreshLegacyContract(doc,template=null){
   fields.paymentTerms=parts.join(' · ');
  }
  let body=String(model.body).replace(FIELD_PATTERN,(match,key)=>String(fields[key]??''));
- body=applyContractFieldLines(body,fields);
+ body=stripEmptySignaturePlaceLines(applyContractFieldLines(body,fields));
  const missingFields=[...new Set([...(doc.missingFields||[]),...CONTRACT_MANUAL_FIELDS])].filter(key=>!String(fields[key]||'').trim());
  return {...doc,fields,body,clauses:[],templateId:model.id,templateVersion:model.version,missingFields};
 }
@@ -664,6 +730,7 @@ function detectManualFieldOccurrences(text,{where='body',clauseIndex=null}={}){
  const previousLine=index=>{for(let i=index-1;i>=0;i--)if(lines[i].trim())return lines[i];return '';};
  const nextLine=index=>{for(let i=index+1;i<lines.length;i++)if(lines[i].trim())return lines[i];return '';};
  lines.forEach((line,lineIndex)=>{
+  if(isEmptySignaturePlaceLine(line))return;
   const dateMatch=line.match(MANUAL_DATE_PATTERN);
   const matches=dateMatch
    ?[{index:dateMatch.index,0:dateMatch[0],dateBlank:true}]
@@ -836,12 +903,14 @@ function applyManualFields(body,clauses,manualFields,fields,previousFields={}){
    else text=updated;
   }
  }
- return {body:text,clauses:clauseTexts};
+ return {body:stripEmptySignaturePlaceLines(text),clauses:clauseTexts.map(clause=>({...clause,text:stripEmptySignaturePlaceLines(clause.text)}))};
 }
 function buildManualFieldsDocument({template,patient={},clinic={},title=null,signatories=null,today=null}={}){
  if(!template||!required(template.body,200000))fail('Escolha o modelo do documento.');
- const bodyOccurrences=detectManualFieldOccurrences(template.body,{where:'body'});
- const clauseOccurrences=(template.clauses||[]).flatMap((clause,index)=>detectManualFieldOccurrences(clause.text||'',{where:'clause',clauseIndex:index}));
+ const templateBody=stripEmptySignaturePlaceLines(template.body);
+ const templateClauses=(template.clauses||[]).map(clause=>({...clause,text:stripEmptySignaturePlaceLines(clause.text||'')}));
+ const bodyOccurrences=detectManualFieldOccurrences(templateBody,{where:'body'});
+ const clauseOccurrences=templateClauses.flatMap((clause,index)=>detectManualFieldOccurrences(clause.text||'',{where:'clause',clauseIndex:index}));
  const manualFields=groupManualFields([...bodyOccurrences,...clauseOccurrences]);
  const fields={};
  for(const field of manualFields)fields[field.key]=field.source==='automatico'?automaticFieldValue(field.key,patient,clinic):'';
@@ -852,8 +921,8 @@ function buildManualFieldsDocument({template,patient={},clinic={},title=null,sig
   status:'awaiting-review',manualFieldsDocument:true,documentVersion:1,
   fields,manualFields,
   missingFields:manualFields.filter(field=>!String(fields[field.key]||'').trim()).map(field=>field.key),
-  body:renderManualText(template.body,bodyOccurrences,fields),
-  clauses:(template.clauses||[]).map((clause,index)=>({id:clause.id,title:clause.title,text:renderManualText(clause.text||'',clauseOccurrences.filter(occurrence=>occurrence.clauseIndex===index),fields),included:!clause.optional})),
+  body:renderManualText(templateBody,bodyOccurrences,fields),
+  clauses:templateClauses.map((clause,index)=>({id:clause.id,title:clause.title,text:renderManualText(clause.text||'',clauseOccurrences.filter(occurrence=>occurrence.clauseIndex===index),fields),included:!clause.optional})),
   signatories:signatories||[
    {role:'patient',name:patient.name||'',document:patient.cpf||patient.document||'',status:'pending'},
    {role:'professional',name:clinic.professionalName||'',document:clinic.professionalRegistration||'',status:'pending'},
@@ -939,14 +1008,14 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
  const manualFields={paymentTerms:context.contract.paymentTerms||'',specificConditions:context.contract.specificConditions||''};
  const missing=[...resolved.missing];
  if(template&&String(template.body||'').includes('Forma e condições de pagamento:')&&!manualFields.paymentTerms&&!missing.includes('paymentTerms'))missing.push('paymentTerms');
- const rendered={body:template?applyContractFieldLines(fillFields(template.body),{...resolved.values,...manualFields}):'',missing:missing.filter(key=>!['total','discount','specificConditions','birthDate','phone','email','address'].includes(key))};
+ const rendered={body:template?stripEmptySignaturePlaceLines(applyContractFieldLines(fillFields(template.body),{...resolved.values,...manualFields})):'',missing:missing.filter(key=>!['total','discount','specificConditions','birthDate','phone','email','address'].includes(key))};
  return {
   category:'contract',title:`Contrato — ${context.contract.contractTitle}`,
   templateId:template?.id||null,templateVersion:template?.version||null,
   status:'awaiting-review',contractId:contract.id||null,contractIds:contract.contractIds||(contract.id?[contract.id]:[]),contractedOn:contractedOn||null,
   fields:{...resolved.values,...Object.fromEntries(Object.entries(context.contract).map(([key,value])=>[key,formatFieldValue(key,value)])),...manualFields},
   body:rendered.body,missingFields:rendered.missing,
-  clauses:templateClauses.map(clause=>({id:clause.id,title:clause.title,text:fillFields(clause.text),included:!clause.optional})),
+  clauses:templateClauses.map(clause=>({id:clause.id,title:clause.title,text:stripEmptySignaturePlaceLines(fillFields(clause.text)),included:!clause.optional})),
   partial:{isPartial:partial,notContracted,clause:null,motive:null},
   executionDeadline:context.contract.executionDeadline||null,
   signatories:[{role:'patient',name:patient.name||'',document:patient.cpf||patient.document||'',status:'pending'},{role:'professional',name:context.clinic.professionalName,document:context.clinic.professionalRegistration,status:'pending'}],
@@ -1727,9 +1796,7 @@ const DOC_TCLE_FECHO=`Declaração e autorização
 Declaro que li e entendi este termo, que todas as minhas dúvidas foram esclarecidas e que as informações prestadas na ficha de anamnese são verdadeiras e completas, sem omissão de doenças, medicamentos, alergias ou condições que possam afetar o procedimento. Estou ciente de que a omissão de informações pode comprometer a segurança e o resultado do tratamento, sendo de minha responsabilidade as consequências decorrentes. Comprometo-me a seguir as orientações pré e pós-procedimento, incluindo a folha de cuidados entregue, comparecer aos retornos agendados e comunicar prontamente qualquer intercorrência. Assim, autorizo a realização do procedimento.
 
 Assinatura eletrônica e foro
-Este termo pode ser assinado eletronicamente pelo EstetikSign, com a mesma validade da assinatura em papel, ficando uma via guardada no prontuário da paciente no sistema da clínica. Fica eleito o foro da comarca de Viçosa/MG para dirimir quaisquer controvérsias, observadas as regras legais aplicáveis à relação de consumo.
-
-Viçosa/MG, ____ de ____________________ de ________.`;
+Este termo pode ser assinado eletronicamente pelo EstetikSign, com a mesma validade da assinatura em papel, ficando uma via guardada no prontuário da paciente no sistema da clínica. Fica eleito o foro da comarca de Viçosa/MG para dirimir quaisquer controvérsias, observadas as regras legais aplicáveis à relação de consumo.`;
 const tcleBody=(title,opening,sections)=>`Termo de consentimento livre e esclarecido — ${title}
 
 Eu, {{name}}, CPF {{cpf}}, declaro que fui claramente informado(a) sobre o procedimento de ${opening}
@@ -1768,9 +1835,7 @@ Preencha todas as informações abaixo com atenção. Suas respostas são fundam
 Declaração de veracidade
 Com a assinatura deste documento, comprometo-me com a veracidade das respostas apresentadas, isentando o estabelecimento por quaisquer infortúnios decorrentes de informações equivocadas ou omitidas. Declaro não ter omitido doenças, medicamentos, alergias ou condições que possam afetar os procedimentos.
 
-${DOC_LGPD}
-
-Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
+${DOC_LGPD}`,clauses:[],questions:[
   {id:'queixa-principal',text:'Queixa principal — o que mais incomoda você hoje?',type:'open',required:true},
   {id:'procedimento-anterior',text:'Já fez procedimento estético?',type:'yes-no',required:true},
   {id:'procedimento-anterior-qual',text:'Qual procedimento já fez?',type:'open',required:false,dependsOn:{questionId:'procedimento-anterior',value:'Sim'}},
@@ -1839,9 +1904,7 @@ Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
 
 Paciente e data são os do atendimento registrado no sistema da clínica. A história (queda, afinamento, inflamação, hábitos e alimentação) é respondida pela paciente; exame físico, tricoscopia e conclusão são preenchidos pela profissional.
 
-${DOC_LGPD}
-
-Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
+${DOC_LGPD}`,clauses:[],questions:[
   {id:'queda',text:'Queda acentuada',type:'choice',options:['Presente','Ausente'],required:false},
   {id:'queda-tempo',text:'Queda acentuada — há quanto tempo?',type:'open',required:false},
   {id:'queda-periodos',text:'Queda acentuada — tiveram períodos em que a queda cessou e depois voltou?',type:'choice',options:['Sim','Não','Não notou'],required:false},
@@ -1885,9 +1948,7 @@ Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
 
 Paciente e data são os do atendimento registrado no sistema da clínica. Cada medição é um registro datado, para acompanhar a evolução ao longo do tratamento.
 
-${DOC_LGPD}
-
-Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
+${DOC_LGPD}`,clauses:[],questions:[
   {id:'padrao',text:'Padrão',type:'choice',options:['Ectomorfo','Mesomorfo','Endomorfo'],required:false},
   {id:'distribuicao-gordura',text:'Distribuição de gordura',type:'choice',options:['Ginoide','Androide','Triângulo'],required:false},
   {id:'biotipo',text:'Biótipo',type:'choice',options:['Ampulheta','Triângulo invertido','Ampulheta inferior ou superior','Retângulo','Colher'],required:false},
@@ -1923,9 +1984,7 @@ Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
 
 Paciente e data são os do atendimento registrado no sistema da clínica.
 
-${DOC_LGPD}
-
-Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[
+${DOC_LGPD}`,clauses:[],questions:[
   {id:'acne',text:'Acne — grau',type:'choice',options:['Grau I — comedogênica ou não inflamatória','Grau II — papulopustulosa','Grau III — nódulo-cística','Grau IV — conglobata','Grau V — fulminans'],required:false},
   {id:'rugas',text:'Rugas',type:'choice',options:['Tipo I — discreta','Tipo II — moderada','Tipo III — avançada','Tipo IV — grave'],required:false},
   {id:'rosacea',text:'Rosácea',type:'yes-no',required:false},
@@ -2081,9 +2140,7 @@ A presente autorização não permite modificar a minha imagem de forma enganosa
 
 ${DOC_LGPD}
 
-Por esta ser a expressão da minha vontade, declaro que autorizo o uso clínico obrigatório e somente os usos de divulgação em que respondi Sim acima, sem remuneração pelo uso autorizado. Este termo pode ser assinado eletronicamente pelo EstetikSign, com a mesma validade da assinatura em papel.
-
-Viçosa/MG, ____ de ____________________ de ________.`,clauses:[],questions:[],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
+Por esta ser a expressão da minha vontade, declaro que autorizo o uso clínico obrigatório e somente os usos de divulgação em que respondi Sim acima, sem remuneração pelo uso autorizado. Este termo pode ser assinado eletronicamente pelo EstetikSign, com a mesma validade da assinatura em papel.`,clauses:[],questions:[],procedureKeys:[],signatureAreas:DOC_SIGNATURES,active:true},
  // ── Cuidados pós-procedimento ───────────────────────────────────────
  {id:'tpl-post-guidance-biostimulator',version:2,name:'Cuidados pós — Bioestimulador de colágeno',category:'post-guidance',description:'Folha de cuidados pós-procedimento do bioestimulador de colágeno.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:cuidadosBody('Bioestimulador de colágeno',`• Evitar maquiagens, fontes de calor e animais de estimação por 8 horas.
 • Não realizar exercícios físicos logo após; aguardar 8 horas.
@@ -2289,8 +2346,6 @@ Eventuais divergências poderão ser resolvidas por acordo entre as partes ou pe
 
 E, de comum acordo, as partes firmam o presente contrato.
 
-Local e data: ______________________________________
-
 ______________________________________
 CONTRATANTE – {{name}}
 
@@ -2410,6 +2465,7 @@ async function extractModelFileText(file){
     signatoryRoleLabel,
     SIGNATURE_MODALITIES,
     signatureModalityLabel,
+    isEmptySignaturePlaceLine,stripEmptySignaturePlaceLines,documentDisplayBody,formatSignatureDateTime,signaturePlaceLabel,signatureEvidenceLines,documentSignatureBlockText,
     DOCUMENT_FIELD_SOURCES,
     DOCUMENT_FIELD_LABELS,
     documentTemplateFields,

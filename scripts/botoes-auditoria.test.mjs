@@ -212,7 +212,7 @@ test('10. Abrir contratação usa o padrão manage + contract-id do planejamento
 
 test('11. Prontuário tem âncora execucao com o cartão completo dos clubes', async () => {
   const rel = await readFile(new URL('../public/relationship-ui.js', import.meta.url), 'utf8');
-  assert.match(rel, /data-detail-section="execucao"><header><h3>Protocolos e contratações<\/h3><\/header>\$\{chart\.clubs\?\.\(\)\|\|''\}/);
+  assert.match(rel, /data-detail-section="execucao"><header><h3>Procedimentos, pacotes e clubes<\/h3><\/header>\$\{chart\.clubs\?\.\(\)\|\|''\}/);
   assert.match(rel, /data-detail-section="payments"/);
   assert.match(rel, /data-detail-section="contracts"/);
   const chart = await readFile(new URL('../public/patient-chart-ui.js', import.meta.url), 'utf8');

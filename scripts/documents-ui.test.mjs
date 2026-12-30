@@ -51,13 +51,13 @@ async function chartSetup(t,{entries=fixtureEntries,finance={installments:[ledge
 
 test('a visão geral mostra indicadores, pendências e os documentos sem a cláusula parcial antiga',async t=>{
  const {host}=await chartSetup(t);
- assert.match(host.textContent,/Documentos da paciente/);
+ assert.match(host.textContent,/Falta gerar/); assert.match(host.textContent,/Falta assinar/);
  assert.match(host.textContent,/Contrato — Rejuvenescimento Global/);
  assert.doesNotMatch(host.textContent,/Contratação parcial/);
- assert.match(host.textContent,/Campos a conferir/);
- assert.match(host.textContent,/Contrato sem assinatura/);
- assert.match(host.textContent,/Termo aguardando assinatura — filler/);
- assert.match(host.textContent,/Orientações pré-procedimento — Botox/);
+ assert.match(host.textContent,/Gerar novo documento/);
+ assert.match(host.textContent,/Contrato — Rejuvenescimento Global/);
+ assert.match(host.textContent,/Termo de consentimento — Preenchimento/); assert.doesNotMatch(host.textContent,/filler/);
+ assert.match(host.textContent,/Autorização de imagem e contratos/); assert.match(host.textContent,/Recomendações pós-procedimento/);
 });
 
 test('as cinco áreas abrem em telas próprias a partir da subnavegação',async t=>{
@@ -71,16 +71,16 @@ test('as cinco áreas abrem em telas próprias a partir da subnavegação',async
  host.querySelector('[data-doc-view="templates"]').click();render();
  assert.match(host.textContent,/Biblioteca de modelos/);
  assert.match(host.textContent,/Contrato de prestação de serviços estéticos/);
- host.querySelector('[data-doc-view="authorizations"]').click();render();
+ host.querySelector('[data-doc-view="contracts"]').click();render(); assert.match(host.textContent,/Contratos/); assert.match(host.textContent,/Gerar contrato novo/);
  assert.match(host.textContent,/Termo de uso de imagem/);
  assert.match(host.textContent,/sem documento assinado/);
  assert.match(host.textContent,/Não — não autorizada/);
  assert.match(host.textContent,/Obrigatório — autorizado/);
- host.querySelector('[data-doc-view="signatures"]').click();render();
- assert.match(host.textContent,/EstetikSign/);
- assert.match(host.textContent,/Sessão de assinatura — Rejuvenescimento Global/);
+ assert.equal(host.querySelector('[data-doc-view="signatures"]'),null,'aba Sessões sumiu');
  host.querySelector('[data-doc-view="overview"]').click();render();
- assert.match(host.textContent,/Documentação pendente/);
+ assert.match(host.textContent,/Documentos assinados/);
+ assert.doesNotMatch(host.textContent,/Ciclo de documentos/);
+ assert.match(host.textContent,/Falta gerar/);
 });
 
 test('gerar o contrato a partir da contratação mostra a prévia e os campos a conferir, sem cláusula parcial',async t=>{
@@ -145,7 +145,8 @@ test('a assinatura presencial exige identidade, selfie da paciente, aceite e des
 });
 
 test('o link remoto e a assinatura física chegam ao servidor com os dados certos',async t=>{
- const {d,host,writes}=await chartSetup(t);
+ const {d,host,render,writes}=await chartSetup(t);
+ host.querySelector('[data-doc-view="terms"]').click();render();
  host.querySelector(`[data-doc-remote="${consentDocId}"]`).click();await settle();
  assert.equal(writes.length,1);
  assert.equal(writes[0].action,'patient-chart-save');
@@ -165,7 +166,6 @@ test('o link remoto e a assinatura física chegam ao servidor com os dados certo
 
 test('a verificação por código mostra só os dados públicos de autenticidade',async t=>{
  const {d,host,render}=await chartSetup(t);
- host.querySelector('[data-doc-view="signatures"]').click();render();
  host.querySelector('[data-doc-verify]').click();await settle();
  const form=d.querySelector('#doc-verify-form');assert(form);
  form.elements.code.value='EST-0000-0000-0000';
@@ -176,12 +176,12 @@ test('a verificação por código mostra só os dados públicos de autenticidade
 });
 
 
-test('ciclo anual aparece em Documentos com validade e estado da anamnese e dos termos',async t=>{
+test('sem ciclo repetitivo: visão geral mostra falta assinar com Reenviar e Assinar aqui',async t=>{
  const {host,chart}=await chartSetup(t);
- assert.match(host.textContent,/Ciclo de documentos/);
+ assert.doesNotMatch(host.textContent,/Ciclo de documentos/);
+ assert.match(host.textContent,/Falta assinar/);
  assert.match(host.textContent,/Reenviar no WhatsApp/);
- assert.match(host.textContent,/Preenchida, aguardando assinatura/);
- assert.match(host.textContent,/Enviar para assinar no WhatsApp/);
+ assert.match(host.textContent,/Assinar aqui/);
  const cycle=chart.documentsCycle();
  assert.equal(cycle.anamnesis.state,'unsigned');
  assert.equal(cycle.consents.find(row=>row.procedureKey==='filler').awaitingDocumentId,consentDocId);
@@ -241,9 +241,9 @@ test('documentos migrados aparecem agrupados por origem, fora dos anexos comuns 
 });
 
 test('arquivar documento confirma no modal próprio, nunca no confirm nativo',async t=>{
- const {w,host,writes,askCalls}=await chartSetup(t);
+ const {w,host,render,writes,askCalls}=await chartSetup(t);
  w.confirm=()=>{throw new Error('confirm nativo não pode ser usado');};
- const button=host.querySelector(`[data-doc-archive="${contractDocId}"]`);assert(button);
+ host.querySelector('[data-doc-view="contracts"]').click();render(); const button=host.querySelector(`[data-doc-archive="${contractDocId}"]`);assert(button);
  button.click();await settle();await settle();
  assert.equal(askCalls.length,1);
  assert.match(askCalls[0].message,/Arquivar este documento\?/);
@@ -255,9 +255,9 @@ test('arquivar documento confirma no modal próprio, nunca no confirm nativo',as
 });
 
 test('cancelar no modal próprio não arquiva o documento',async t=>{
- const {w,host,writes,askCalls}=await chartSetup(t,{askConfirmResult:false});
+ const {w,host,render,writes,askCalls}=await chartSetup(t,{askConfirmResult:false});
  w.confirm=()=>{throw new Error('confirm nativo não pode ser usado');};
- host.querySelector(`[data-doc-archive="${contractDocId}"]`).click();await settle();await settle();
+ host.querySelector('[data-doc-view="contracts"]').click();render(); host.querySelector(`[data-doc-archive="${contractDocId}"]`).click();await settle();await settle();
  assert.equal(askCalls.length,1);
  assert.equal(writes.length,0);
 });

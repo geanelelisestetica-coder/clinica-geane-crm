@@ -24,7 +24,7 @@ test('anamnese aguardando assinatura tem Reenviar no WhatsApp sem apagar respost
  assert.match(ui,/category==='anamnesis'&&D\.DOCUMENT_SIGNABLE_STATUSES\.includes\(row\.data\.status\)/);
  assert.match(ui,/data-doc-remote=\"\$\{esc\(row\.id\)\}\"[^>]*>Reenviar no WhatsApp/);
  // Aguardando preencher também reenvia pelo fluxo de preenchimento.
- assert.match(ui,/status==='awaiting-fill'\?'Reenviar no WhatsApp':'Enviar anamnese no WhatsApp'/);
+ assert.match(ui,/status==='awaiting-fill'\?'<button[^>]*>Reenviar no WhatsApp<\/button>':'<button[^>]*>Enviar anamnese no WhatsApp<\/button>'/);
 });
 
 test('lista ocupa toda a largura do cartão, situação na borda direita',()=>{
@@ -38,7 +38,7 @@ test('anamnese preenchida é aguardando assinatura em toda lista',async()=>{
  const lib=await readFile(new URL('../public/documents-lib.js',import.meta.url),'utf8');
  assert.match(lib,/category==='anamnesis'&&\['filled','reviewed'\]\.includes\(data\.status\)\)return 'Aguardando assinatura da paciente'/);
  assert.match(ui,/docStatusChip=row=>[\s\S]*?D\.documentDisplayStatusLabel\(row\.data\)/);
- // Só enviada para preencher não vira aguardando assinatura no ciclo.
+ // Só enviada para preencher não vira aguardando assinatura.
  assert.match(lib,/status==='awaiting-fill'\?'awaiting-fill':anamnesisBase\.state/);
  assert.match(ui,/'awaiting-fill':'Aguardando preenchimento'/);
 });

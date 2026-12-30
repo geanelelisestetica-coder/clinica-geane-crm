@@ -94,7 +94,7 @@ test('detecção: distrato e personalizado viram campos manuais; assinatura e co
  const applied=applyManualFields(doc.body,doc.clauses,doc.manualFields,fields,doc.fields);
  assert.match(applied.body,/Valor a devolver: R\$ 900,00/);
  assert.match(applied.body,/Data do distrato: 29\/12\/2026/);
- assert.match(applied.body,/Viçosa\/MG, 29\/12\/2026\./);
+ assert.doesNotMatch(applied.body,/Viçosa\/MG, ____/,'linha vazia local/data some (30/12 18:29); data/hora vão no bloco Assinaturas'); assert.doesNotMatch(doc.body,/Viçosa\/MG, ____/);
  const cleared=applyManualFields(applied.body,[],doc.manualFields,{...fields,manual_valor_a_devolver:''},fields);
  assert.match(cleared.body,/Valor a devolver: ____/);
 });
@@ -208,7 +208,7 @@ test('clicando: gerar do modelo, conferir inteiro, preencher, aprovar, WhatsApp,
  assert.match(v1.data.body,/Valor a devolver: R\$ 1\.760,00/);
  assert.match(v1.data.body,/Prazo de devolução: Até 30 dias/);
  assert.match(v1.data.body,/E-mail: paciente\.teste@exemplo\.com/,'automático editado reflete no corpo');
- assert.match(v1.data.body,/Viçosa\/MG, 29\/12\/2026\./);
+ assert.doesNotMatch(v1.data.body,/Viçosa\/MG, ____/,'sem linha vazia local/data no distrato aprovado');
  assert.deepEqual(v1.data.missingFields,[]);
  assert.ok(v1.data.previewApprovedOn);
 

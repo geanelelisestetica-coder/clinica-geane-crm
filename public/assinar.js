@@ -8,6 +8,7 @@
 'use strict';
 const app=document.getElementById('pub-app');
 const token=new URLSearchParams(location.search).get('t')||'';
+const stripPlaceLine=text=>String(text||'').split('\n').filter(line=>!/^\s*(?:local\s+e\s+data|local|data)\s*:\s*_{3,}.*$/i.test(line)&&!/^\s*[^,\n]{0,60}?\/[A-Z]{2},?\s*_{2,}\s+de\s+_{3,}\s+de\s+_{2,}\.?\s*$/i.test(line)).join('\n').replace(/\n{3,}/g,'\n\n');
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 async function api(action,body){
  const response=await fetch('/api/data?action='+action,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
@@ -52,8 +53,8 @@ async function start(){
   if(doc.questions){
    inner+='<div class="pub-progress" role="status"><span data-progress-bar></span></div><p class="pub-muted" data-progress-text></p><div class="pub-questions">'+doc.questions.map(questionField).join('')+'</div>';
   }else{
-   inner+='<div class="pub-body">'+esc(doc.body)+'</div>';
-   if((doc.clauses||[]).length)inner+='<div class="pub-body pub-body-clauses">'+doc.clauses.map(clause=>esc(clause.title)+'\n'+esc(clause.text)).join('\n\n')+'</div>';
+   inner+='<div class="pub-body">'+esc(stripPlaceLine(doc.body))+'</div>';
+   if((doc.clauses||[]).length)inner+='<div class="pub-body pub-body-clauses">'+doc.clauses.map(clause=>esc(clause.title)+'\n'+esc(stripPlaceLine(clause.text))).join('\n\n')+'</div>';
    if(doc.imagePurposes){
     inner+='<p class="pub-purposes-title"><strong>Uso clínico obrigatório e perguntas de divulgação</strong></p>'
      +doc.imagePurposes.map(purpose=>purpose.id==='clinical'||purpose.mandatory

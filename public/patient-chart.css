@@ -685,28 +685,14 @@ body:not(.luxury-dark) .ficha-timeline-item.ficha-timeline-item-new{background:#
 .procedure-cost-guard{background:#F7E8C8;border:1.5px solid #D4AF72;border-radius:12px;padding:11px 13px;margin-top:10px;color:#51463C}
 .procedure-cost-guard p{margin:0 0 8px;font-size:13px;font-weight:700;line-height:1.5}
 
-/* Ciclo fácil de documentos (Geane, 14/12/2026): três passos numa tela,
-   botões juntos, WhatsApp verde. Validação .12 (30/12/2026): lista
-   principal em largura total passou, mas as linhas internas do card 2
-   do ciclo terminavam antes da borda direita, com faixa vazia. Ciclo
-   também em largura total, documento à esquerda e situação encostada
-   na borda direita, igual à lista principal. */
-.chart-section:has(.doc-cycle-step){width:100%;max-width:none;box-sizing:border-box}
-.doc-cycle-step{width:100%;max-width:none;min-width:0;box-sizing:border-box;border:1px solid #E9DDD1;border-radius:14px;background:#FFFDF9;padding:13px 15px;margin-bottom:10px}
-.doc-cycle-step>header{display:flex;gap:11px;align-items:flex-start}
-.doc-cycle-num{flex:none;width:27px;height:27px;border-radius:50%;background:#51463C;color:#F6EEE3;font-weight:800;font-size:14px;display:grid;place-items:center;margin-top:1px}
-.doc-cycle-step h4{margin:0;font-size:14.5px;color:#51463C}
-.doc-cycle-step p{margin:2px 0 0}
-.doc-cycle-list{margin:4px 0 0;width:100%;max-width:none;min-width:0;box-sizing:border-box}
-.doc-cycle-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px 12px;width:100%;max-width:none;min-width:0;box-sizing:border-box;padding:7px 0;border-bottom:1px solid #F0E6D8}
+/* Documentos sem ciclo repetitivo (Geane, 30/12/2026): fica só a
+   visão geral (falta gerar / falta assinar / assinados) e os botões
+   por tipo. Ações da linha em largura total, situação à direita. */
 .doc-cycle-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
 .doc-cycle-row-actions .btn{min-height:36px;padding:7px 11px;font-size:12.5px;white-space:nowrap}
 .doc-overview-sign-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:7px 0;border-bottom:1px solid #F0E6D8}
 .doc-overview-sign-list .doc-cycle-row-actions{grid-column:1/-1;justify-content:flex-start}
-@media(max-width:760px){.doc-cycle-list li{grid-template-columns:minmax(0,1fr) auto}.doc-cycle-row-actions{grid-column:1/-1;justify-content:flex-start}}
-.doc-cycle-doc{min-width:0;overflow-wrap:anywhere}
-.doc-cycle-status{justify-self:end;text-align:right;white-space:nowrap}
-.doc-cycle-actions{justify-content:flex-start;margin-top:10px;gap:8px}
+@media(max-width:760px){.doc-cycle-row-actions{grid-column:1/-1;justify-content:flex-start}}
 .doc-wa-btn{background:#1FA855!important;border-color:#1FA855!important;color:#fff!important}
 .doc-wa-btn:hover{background:#178A44!important;border-color:#178A44!important;color:#fff!important}
 
@@ -727,7 +713,6 @@ body:not(.luxury-dark) .ficha-timeline-item.ficha-timeline-item-new{background:#
 .rel-editor-body h4{margin:10px 0 6px}
 @media(max-width:640px){
  .rel-editor-body{padding:11px 13px}
- .doc-cycle-actions .btn{flex:1 1 auto}
 }
 .rel-editor-body .chart-form-grid>*{min-width:0}
 .rel-editor-body .rel-field input,.rel-editor-body .rel-field select,.rel-editor-body .rel-field textarea{width:100%;min-width:0}
@@ -896,3 +881,15 @@ body.planning-doc-page{margin:0;padding:24px 16px;background:#F7F0E6;font-family
 .plan-partial-table tfoot td{border-bottom:0;background:#F7EFDD}
 .plan-partial-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:640px){.plan-partial-totals{grid-template-columns:1fr}}
+/* Registro compacto (Geane, 30/12/2026): texto pequeno, campos curtos. */
+#prontuario-record-form{font-size:12.5px;line-height:1.35}
+#prontuario-record-form h4{font-size:13px}
+#prontuario-record-form .rel-field{margin-bottom:8px}
+#prontuario-record-form .rel-field>span{font-size:11.5px;margin-bottom:3px}
+#prontuario-record-form input,#prontuario-record-form textarea,#prontuario-record-form select{font-size:12.5px;padding:7px 9px;min-height:34px}
+#prontuario-record-form textarea{min-height:0}
+#prontuario-record-form .chart-form-grid{column-gap:10px}
+#prontuario-record-form .ficha-pront-product-grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)}
+#prontuario-record-form section{margin-bottom:8px}
+#prontuario-record-form .ficha-alert-note{font-size:11.5px;line-height:1.4;padding:7px 9px}
+@media(max-width:600px){#prontuario-record-form .ficha-pront-product-grid{grid-template-columns:minmax(0,1fr)}}

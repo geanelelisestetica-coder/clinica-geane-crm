@@ -152,9 +152,14 @@ test('na ficha, o ciclo fácil gera contrato, TCLE e termo de imagem e envia no 
  render();
  await new Promise(resolve=>setTimeout(resolve,0));
  render();
- assert.match(host.textContent,/Ciclo de documentos/);
- assert.match(host.textContent,/Enviar anamnese no WhatsApp/);
+ assert.doesNotMatch(host.textContent,/Ciclo de documentos/);
+ assert.match(host.textContent,/Falta gerar/);
+ assert.match(host.textContent,/Falta assinar/);
+ assert.match(host.textContent,/Documentos assinados/);
  assert.match(host.textContent,/Gerar documentos da contratação/);
+ // Enviar anamnese mora na aba Anamnese (botão por tipo)
+ ui.handleClick(host.querySelector('[data-doc-view="anamnesis"]'));render();
+ assert.match(host.textContent,/Enviar anamnese no WhatsApp/);
  // Regressão 16/12/2026: window.open depois das gravações pode ser
  // bloqueado como pop-up. O envio precisa mostrar um link clicável.
  ui.handleClick(host.querySelector('[data-doc-cycle-anamnesis-wa]'));
@@ -183,7 +188,7 @@ assert.doesNotMatch(decodeURIComponent(anamnesisWa.getAttribute('href')),/Aqui �
  assert.ok(categories.includes('image-authorization'));
  const again=await ui.generateCycleDocuments({quiet:true});
  assert.equal(again,0,'não duplica documento já gerado');
- render();
+ ui.handleClick(host.querySelector('[data-doc-view="overview"]'));render();
  assert.match(host.textContent,/Conferir documentos/);
  assert.match(host.textContent,/Enviar para assinar no WhatsApp/);
  // Sem aprovar a prévia, não envia.

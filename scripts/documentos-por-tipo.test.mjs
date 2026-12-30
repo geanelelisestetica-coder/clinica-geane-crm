@@ -48,11 +48,10 @@ test('termos só a lista de baixo, sem resumo duplicado em cima',()=>{
  assert.match(css,/\.doc-pending-actions\{[^}]*max-width:560px/);
 });
 
-test('ciclo de documentos em largura total, situação na borda direita',()=>{
- assert.match(css,/\.chart-section:has\(\.doc-cycle-step\)\{width:100%;max-width:none/);
- assert.match(css,/\.doc-cycle-step\{width:100%;max-width:none/);
- assert.match(css,/\.doc-cycle-list\{[^}]*width:100%;max-width:none/);
- assert.match(css,/\.doc-cycle-list li\{display:grid;grid-template-columns:minmax\(0,1fr\) auto auto;[^}]*width:100%/);
- assert.match(css,/\.doc-cycle-status\{justify-self:end;text-align:right/);
- assert.match(ui,/doc-cycle-doc/); assert.match(ui,/doc-cycle-status/);
+test('sem ciclo repetitivo: visão geral largura total, ações na linha',()=>{
+ assert.doesNotMatch(ui,/Ciclo de documentos/);
+ assert.doesNotMatch(ui,/cycleEasySection/);
+ assert.doesNotMatch(css,/doc-cycle-step/);
+ assert.match(css,/\.doc-overview-sign-list li\{display:grid/);
+ assert.match(css,/\.doc-cycle-row-actions\{display:flex/);
 });
