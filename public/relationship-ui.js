@@ -450,6 +450,22 @@ globalThis.GeaneRelationshipUI={install(B){
   if(!rows.length)return '<p>Cobrança: sem parcelamento registrado no sistema.</p>';
   return rows.map(row=>{const paid=row.paidCount??0,total=row.installments??0;const next=row.nextDueOn?`próxima em ${fmt(row.nextDueOn)} (${esc(row.nextLabel||'')})`:row.status==='paid'?'quitado':'sem próxima cobrança';return `<p>Cobrança: ${money(row.total)} · ${paid} de ${total} pagas · ${next}</p>`;}).join('');
  }
+ function clubLedgerRows(p,m){
+  if(!clubFinance)return [];
+  const catalogIds=m.kind==='botox'?['club-botox','club-botox-2x','club-botox-3x','club-botox-fullface']:m.kind==='skin'?['club-skin']:String(m.id||'').startsWith('club:')?[String(m.id).slice(5)]:[];
+  return (clubFinance.installments||[]).filter(row=>!row.archived&&!row.data?.clubCancellation&&row.data?.personId===p.id&&((catalogIds.length&&catalogIds.includes(row.data?.context?.id))||(row.data?.contextSnapshot?.catalogType==='annual-club'&&row.data?.contextSnapshot?.clubKind===m.kind)||row.data?.chartContractId===m.entryId));
+ }
+ function cancelClubFromPlans(patientId,kind){
+  const p=(data.patients||[]).find(row=>row.id===patientId),m=(p?.club_memberships||[]).find(row=>row.kind===kind);
+  if(!p||!m)return notice('Atualize a tela para cancelar o clube.',true);
+  const rows=clubLedgerRows(p,m),ledger=rows.find(row=>Number((row.computed||row).balance||0)>0)||rows[0];
+  if(!ledger)return notice('Sem parcelamento do clube para cancelar aqui. Abra a ficha para conferir.',true);
+  const d=ledger.data||{},computed=ledger.computed||ledger,refunded=(d.refunds||[]).reduce((sum,row)=>sum+Number(row.amount||0),0),future=Math.max(0,Number(d.installments||0)-Number(computed.paidCount??d.paidCount??0));
+  if(modal('Cancelar clube',`<form id="rel-club-cancel-form"><p><strong>${esc(p.name)} · ${esc(m.name||'Clube')}</strong></p><p>Parcelas futuras canceladas: <strong>${future}</strong> · Saldo que sai da cobrança: <strong>${money(computed.balance)}</strong> · Devolução já registrada: <strong>${money(refunded)}</strong></p><p>Encerra o clube e cancela as parcelas futuras. Pagamentos, devolução e histórico ficam como estão.</p>${field('Motivo do cancelamento *','<textarea name="reason" rows="3" maxlength="1000" required placeholder="Ex.: paciente gestante, cancelou o clube"></textarea>')}<label><input type="checkbox" name="distrato"> Gerar o distrato depois (abre a ficha em Documentos)</label><div class="rel-form-actions"><button class="btn primary">Confirmar cancelamento do clube</button></div></form>`,{compact:'sheet'})===false)return;
+  const form=$('rel-club-cancel-form'),requestId=crypto.randomUUID();
+  form.onsubmit=async event=>{event.preventDefault();const reason=form.elements.reason.value.trim(),distrato=form.elements.distrato.checked;if(!reason)return;
+   try{await B.api('finance-club-cancel',{id:ledger.id,version:ledger.version,reason,requestId});modalDirty=false;editor.close();clubFinance=null;await refresh();notice('Clube cancelado. Parcelas futuras canceladas e histórico preservado.');if(distrato)await openPatient(p.id,'documentos');}catch(error){$('rel-editor-error').textContent=error.message;}};
+ }
  function clubCardLines(m,p){
   // Sem datas, a vigência aparecia duas vezes ("Vigência: a confirmar a
   // a confirmar" + "Vigência a confirmar"). Mostra uma vez só.
@@ -493,7 +509,7 @@ globalThis.GeaneRelationshipUI={install(B){
    // "Abrir ficha" sempre no canto superior direito do cartão
    // (rel-club-open + grade no CSS, sem flex-wrap empurrando o botão
    // para baixo à esquerda nos cartões mais longos).
-   const memberCards=[...plan.members].sort((a,b)=>a.patient.name.localeCompare(b.patient.name,'pt-BR')).map(({patient:p,membership:m})=>`<article class="rel-club-card"><div class="rel-club-card-main"><button type="button" class="rel-name" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">${esc(p.name)}</button>${clubCardLines(m,p)}</div><button type="button" class="btn secondary rel-club-open" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs" aria-label="Abrir ficha de ${esc(p.name)}">Abrir ficha</button></article>`).join('');
+   const memberCards=[...plan.members].sort((a,b)=>a.patient.name.localeCompare(b.patient.name,'pt-BR')).map(({patient:p,membership:m})=>`<article class="rel-club-card"><div class="rel-club-card-main"><button type="button" class="rel-name" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">${esc(p.name)}</button>${clubCardLines(m,p)}</div><button type="button" class="btn secondary rel-club-open" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs" aria-label="Abrir ficha de ${esc(p.name)}">Abrir ficha</button><button type="button" class="btn secondary" data-rel-club-cancel="${esc(p.id)}" data-rel-club-kind="${esc(m.kind)}">Cancelar clube</button></article>`).join('');
    const closedCards=[...(plan.closedMembers||[])].sort((a,b)=>a.patient.name.localeCompare(b.patient.name,'pt-BR')).map(({patient:p,membership:m})=>`<article class="rel-club-card rel-club-card-closed"><div class="rel-club-card-main"><button type="button" class="rel-name" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs">${esc(p.name)}</button> <span class="rel-club-closed-badge">Encerrado</span><p>${m.sessionsTotal?esc((m.sessionsDone??m.sessionsTotal)+' de '+m.sessionsTotal+' sessões realizadas · '):''}todas as sessões realizadas</p></div><button type="button" class="btn secondary rel-club-open" data-rel-patient="${esc(p.id)}" data-rel-open-tab="clubs" aria-label="Abrir ficha de ${esc(p.name)}">Abrir ficha</button></article>`).join('');
    return `<section class="rel-detail-section rel-plan-section">
     <div class="rel-section-title"><h3>${esc(plan.title)}</h3></div>
@@ -2106,6 +2122,7 @@ globalThis.GeaneRelationshipUI={install(B){
   if(target.hasAttribute('data-rel-stage-filter')){weekStage=target.dataset.relStageFilter;shown.clear();paint();}
   
   if(target.dataset.relMore){shown.set(target.dataset.relMore,(shown.get(target.dataset.relMore)||8)+16);paint();}
+  if(target.dataset.relClubCancel){cancelClubFromPlans(target.dataset.relClubCancel,target.dataset.relClubKind);return;}
   if(target.dataset.relPatient)await openPatient(target.dataset.relPatient,target.dataset.relOpenTab);
   if(target.dataset.relPatientEdit&&await openPatient(target.dataset.relPatientEdit))enterEdit();
   if(target.hasAttribute('data-rel-edit-chart'))enterEdit();
