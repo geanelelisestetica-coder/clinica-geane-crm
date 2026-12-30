@@ -844,12 +844,18 @@ globalThis.GeaneRelationshipUI={install(B){
   const detailNext=detail.patient.next_appointment;
   const nextAppointment=detailNext?{on:detailNext.scheduled_on||detailNext.appointment_on,time:detailNext.scheduled_time||'',title:detailNext.procedure_name||detailNext.title||'',status:detailNext.status}:appointments.find(row=>['scheduled','confirmed'].includes(row.status)&&row.on>=today());
   const budgets=(data.budgets||[]).filter(row=>row.status!=='cancelled').map(row=>({...row,pendingItems:(row.items||[]).filter(item=>!['performed','cancelled','completed'].includes(item.status)&&!item.contractId&&!item.procedureId)}));
-  // Proposta duplicada (mesmo título, itens e valores) conta uma vez só:
-  // fica a mais recente, as cópias não inflam o planejamento em aberto.
-  const budgetKey=row=>String(row.title||'').trim().toLowerCase()+'|'+row.pendingItems.map(item=>[item.name,item.quantity,item.unitPrice].join(':')).sort().join('|');
-  const openByKey=new Map();
-  for(const row of budgets.filter(row=>row.pendingItems.length)){const key=budgetKey(row),prev=openByKey.get(key);if(!prev||String(row.presentedOn||row.created_at||'')>=String(prev.presentedOn||prev.created_at||''))openByKey.set(key,row);}
-  const openBudgets=[...openByKey.values()];
+  // Geane 30/12: 1 planejamento pode ter vários orçamentos (propostas).
+  // Orçamento do mesmo planejamento NÃO soma no planejado: conta 1 vez
+  // só, pelo orçamento mais recente daquele planejamento.
+  const budgetWhen=row=>String(row.created_at||row.presentedOn||'');
+  const openByPlan=new Map();
+  for(const row of budgets.filter(row=>row.pendingItems.length)){
+   const key=row.planId?('plan:'+row.planId):('budget:'+row.id);
+   const prev=openByPlan.get(key);
+   if(!prev)openByPlan.set(key,{...row,budgetCount:1});
+   else{prev.budgetCount+=1;if(budgetWhen(row)>=budgetWhen(prev))openByPlan.set(key,{...row,budgetCount:prev.budgetCount});}
+  }
+  const openBudgets=[...openByPlan.values()];
   const budgetTotal=row=>row.pendingItems.reduce((sum,item)=>sum+Number(item.quantity||0)*Number(item.unitPrice||0),0);
   const openBudgetTotal=openBudgets.reduce((sum,row)=>sum+budgetTotal(row),0);
   const cycles=(club?.cycles||[]).map(cycle=>({...cycle}));
@@ -881,7 +887,7 @@ globalThis.GeaneRelationshipUI={install(B){
    push(overviewIsoFromBr(alerts.updatedOn),'','anamnese','Registro de anamnese','Anamnese atualizada'+(summary?' — '+summary:''),'prontuario');
   }
   if(data.club)push(data.club.startOn,'','planejamento','Planejamento',data.club.title+' — plano de '+data.cycles.length+' aplicações · '+data.attendedCycles.length+' de '+data.cycles.length+' realizadas'+(data.club.endOn?' · vigência até '+fmt(data.club.endOn):''),'planejamento');
-  for(const budget of data.openBudgets)push(budget.presentedOn||null,'','planejamento','Planejamento',budget.title+' — orçamento apresentado em '+fmt(budget.presentedOn)+' · '+money(data.budgetTotal(budget))+' · aguardando decisão','planejamento');
+  for(const budget of data.openBudgets)push(budget.presentedOn||null,'','planejamento','Planejamento',budget.title+' — orçamento mais recente apresentado em '+fmt(budget.presentedOn)+' · '+money(data.budgetTotal(budget))+(budget.budgetCount>1?' · '+budget.budgetCount+' orçamentos deste planejamento, conta só o mais recente':'')+' · aguardando decisão','planejamento');
   for(const plan of data.planning.filter(row=>row.mode==='procedure-plan'&&row.status!=='cancelled'))push(plan.scheduledOn||null,'','planejamento','Planejamento',plan.title,'planejamento');
   return items.sort((a,b)=>String(b.on).localeCompare(String(a.on))||rank[a.kind]-rank[b.kind]);
  }
@@ -917,7 +923,7 @@ globalThis.GeaneRelationshipUI={install(B){
   const miniCards=[
    {icon:'calendar',label:'Próximo atendimento',value:next?overviewShortDate(next.on)+(next.time?', às '+next.time:''):'Nenhum agendamento',sub:next?next.title:'Sem compromisso futuro',tab:'execucao',link:'Ver agenda'},
    {icon:'target',label:'Último procedimento',value:lastVisit?lastVisit.title:'Nenhum procedimento',sub:lastVisit?fmt(lastVisit.on):'Sem registro',tab:'execucao',link:'Ver procedimentos'},
-   {icon:'board',label:'Planejamento em aberto',value:data.openBudgets.length?money(data.openBudgetTotal):'Nenhum',sub:data.openBudgets.length?data.openBudgets.map(row=>row.title).join(' · '):'Sem planejamento em aberto',tab:'planejamento',link:'Ver planejamento'},
+   {icon:'board',label:'Planejamento em aberto',value:data.openBudgets.length?money(data.openBudgetTotal):'Nenhum',sub:data.openBudgets.length?[...new Set(data.openBudgets.map(row=>row.title))].join(' · '):'Sem planejamento em aberto',tab:'planejamento',link:'Ver planejamento'},
    {icon:'chart',label:'Saldo em aberto',value:money(fin.netPending||0),sub:(fin.netPending||0)>0?'A receber':'Nada em aberto',tab:'financeiro',link:'Ver cobranças'},
   ];
   const doneRows=data.visits.map(visit=>`<li><strong>${esc(visit.title)}</strong><span>${esc(fmt(visit.on))}</span></li>`).join('')||'<li class="rel-muted">Nenhum procedimento realizado registrado.</li>';
@@ -928,7 +934,7 @@ globalThis.GeaneRelationshipUI={install(B){
   }
   for(const contract of data.contracts)contractedRows.push(`<li><strong>${esc(contract.title||'Contratação')}</strong><span>${contract.sessionProgress.pending} ${contract.sessionProgress.pending===1?'sessão':'sessões'} a realizar</span></li>`);
   const contractedHtml=contractedRows.join('')||'<li class="rel-muted">Nenhuma sessão contratada pendente.</li>';
-  const plannedRows=data.openBudgets.map(row=>`<li><strong>${esc(row.title)}</strong><span>${esc(money(data.budgetTotal(row)))} · apresentado em ${esc(fmt(row.presentedOn))}</span></li>`).join('')||'<li class="rel-muted">Nenhum planejamento em aberto.</li>';
+  const plannedRows=data.openBudgets.map(row=>`<li><strong>${esc(row.title)}</strong><span>${esc(money(data.budgetTotal(row)))} · orçamento mais recente, apresentado em ${esc(fmt(row.presentedOn))}${row.budgetCount>1?' · '+row.budgetCount+' orçamentos deste planejamento — conta só o mais recente, não soma':''}</span></li>`).join('')||'<li class="rel-muted">Nenhum planejamento em aberto.</li>';
   const nextActionRows=[];
   if(next)nextActionRows.push(`<li><strong>${esc(overviewShortDate(next.on))}${next.time?' às '+esc(next.time):''} — ${esc(next.title)}</strong><button type="button" class="rel-link" data-rel-detail-tab="execucao">Ver agendamento</button></li>`);
   for(const task of (detail.tasks||[]).filter(t=>t.status==='pending'))nextActionRows.push(`<li><strong>${esc(task.display_name||task.reason||task.step_label||'Contato')} — ${esc(fmt(task.scheduled_on))}</strong><button type="button" class="rel-link" data-rel-detail-tab="relacionamento">Ver contato</button></li>`);
@@ -955,7 +961,7 @@ globalThis.GeaneRelationshipUI={install(B){
   <div class="ficha-overview-duo">
    <section class="ficha-card"><header><h3>Resumo financeiro</h3><button type="button" class="rel-link" data-rel-detail-tab="financeiro">Ver no Financeiro</button></header>
     <dl class="ficha-finance"><div><dt>Contratado</dt><dd>${esc(money(fin.sales||0))}</dd></div><div><dt>Recebido</dt><dd>${esc(money(fin.netReceived||0))}</dd></div><div><dt>A receber</dt><dd>${esc(money(fin.netPending||0))}</dd></div></dl>
-    ${data.openBudgetTotal?`<p class="rel-muted">Orçamentos em aberto: ${esc(money(data.openBudgetTotal))} — ainda não contratados, não entram no a receber.</p>`:''}
+    ${data.openBudgetTotal?`<p class="rel-muted">Planejado ainda não contratado: ${esc(money(data.openBudgetTotal))} — conta 1 orçamento por planejamento, o mais recente. Não entra no a receber.</p>`:''}
    </section>
    <section class="ficha-card"><header><h3>Próximas ações</h3></header><ul class="ficha-actions-list">${nextActionsHtml}</ul></section>
   </div>

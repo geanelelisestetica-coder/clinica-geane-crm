@@ -24,7 +24,7 @@ test('editar planejamento registra no histórico',()=>{
 test('apresentar gera PDF em nova guia e histórico baixa PDF',()=>{
  assert.match(chart,/pdfWin=window\.open\('','_blank'\)/);
  assert.match(chart,/printProposalDocument\(savedId,pdfWin\)/);
- assert.match(chart,/Baixar PDF · '/);
+ assert.match(chart,/Orçamentos deste planejamento/);
  assert.match(chart,/data-chart-print-proposal=/);
  assert.match(chart,/Plano individual, pensado só para você/);
  assert.match(chart,/Geane Lelis Estética Avançada/);
