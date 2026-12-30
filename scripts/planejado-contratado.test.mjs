@@ -23,7 +23,8 @@ const planSummary=()=>({rows:[
 const planItemUnit=item=>item.unit||'sessões';
 const qtyText=(v,u)=>v+' '+u;
 const esc=v=>String(v??'');
-const {planCompareRows,planCompareHtml}=new Function('entry','planSummary','planItemUnit','qtyText','esc',code+';return {planCompareRows,planCompareHtml};')(entry,planSummary,planItemUnit,qtyText,esc);
+const isPackageItem=()=>false;
+const {planCompareRows,planCompareHtml}=new Function('entry','planSummary','planItemUnit','qtyText','esc','isPackageItem',code+';return {planCompareRows,planCompareHtml};')(entry,planSummary,planItemUnit,qtyText,esc,isPackageItem);
 const proposal={id:'prop1',data:{planId:'plan1',items:[
  {id:'i1',planItemId:'a',name:'Preenchimento',unit:'mL',quantity:6},
  {id:'i2',planItemId:'b',name:'Botox',unit:'aplicações',quantity:1,selected:false},
@@ -36,10 +37,11 @@ test('planejado, nesta proposta, já contratado e restante por item, incluindo f
  assert.deepEqual([b.planned,b.inProposal,b.remaining],[1,0,1]);
  assert.deepEqual([c.planned,c.inProposal,c.remaining],[4,0,4]);
  const html=planCompareHtml({proposal});
- assert.match(html,/Planejado × contratado/);
- assert.match(html,/Restante a contratar/);
+ assert.match(html,/O que está nesta proposta/);
+ assert.match(html,/Nesta proposta/);
  assert.match(html,/Fora desta proposta/);
- assert.match(html,/Total · mL/);
+ assert.match(html,/Registrar no atendimento/);
+ assert.equal(html.includes('Total ·'),false);
 });
 
 test('selecionado no Escolher procedimentos atualiza nesta e restante',()=>{
