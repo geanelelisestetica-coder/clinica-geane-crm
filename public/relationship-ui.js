@@ -1478,7 +1478,7 @@ globalThis.GeaneRelationshipUI={install(B){
   if(modal('Registro clínico — '+firstTitle,`<form id="prontuario-record-form">
    <p class="ficha-alert-note"><strong>Alertas da anamnese:</strong> ${alertText?esc(alertText):'nenhum alerta registrado.'} Origem: Anamnese${alerts.updatedOn?' · Última atualização: '+esc(alerts.updatedOn):''}.</p>
    ${pickerItems?`<section class="ficha-pront-single-pick"><h4>O que foi feito hoje?</h4><div class="ficha-pront-single-items">${pickerItems.length?pickerItems.map(item=>item.disabled||item.disabledReason?`<label class="ficha-pront-pick ficha-pront-pick-disabled"><input type="checkbox" disabled><span><strong>${esc(pickName(item))}</strong><small>${esc(item.sub)}</small>${item.disabledReason?`<small>${esc(item.disabledReason)}</small>`:''}</span></label>`:`<label class="ficha-pront-pick"><input type="checkbox" name="item" value="${esc(item.key)}" ${options.preselect&&(options.preselect===item.key||fold(options.preselect)===fold(item.title))?'checked':''}><span><strong>${esc(pickName(item))}</strong><small>${esc(item.sub)}</small></span></label>`).join(''):'<p class="rel-muted">Nenhum contratado com saldo. Use Registro clínico abaixo.</p>'}</div><div class="ficha-pront-other"><label><input type="radio" name="otherType" value="registro"> Registro clínico</label><label><input type="radio" name="otherType" value="retorno"> Retorno</label><label><input type="radio" name="otherType" value="intercorrencia"> Intercorrência</label></div></section>`:''}
-   <p class="rel-muted">Data: ${esc(fmt(values.performedOn||today()))}</p><input type="hidden" name="performedOn" value="${esc(values.performedOn||today())}"><input type="hidden" name="performedTime" value="${esc(values.performedTime||new Date().toTimeString().slice(0,5))}"><input type="hidden" name="professional" value="Dra. Geane Lelis"><input type="hidden" name="procedureName" value="${esc(values.procedureName||firstTitle)}">
+   ${field('Data do atendimento',`<input type="date" name="performedOn" value="${esc(values.performedOn||today())}" max="${esc(today())}" required>`)}<input type="hidden" name="performedTime" value="${esc(values.performedTime||new Date().toTimeString().slice(0,5))}"><input type="hidden" name="professional" value="Dra. Geane Lelis"><input type="hidden" name="procedureName" value="${esc(values.procedureName||firstTitle)}">
    <div data-prontuario-item-fields></div>
    <div class="ficha-pront-deduction" data-prontuario-deduction aria-live="polite"></div>
    <div class="ficha-pront-duplicate" data-prontuario-duplicate role="alert" hidden></div>
@@ -1554,9 +1554,15 @@ globalThis.GeaneRelationshipUI={install(B){
     const maxQty=itemQtyMax(item);
     if(maxQty&&item.qty>maxQty){$('rel-editor-error').textContent='Quantidade de '+item.title+' acima do saldo ('+maxQty+').';return;}
    }
+   // Data editável retroativa (Geane, 30/12/2026 19:57): atendimento
+   // de outro dia entra no histórico daquele dia, baixa normal.
+   // Futura não: registro é do que já foi feito.
+   const performedOn=String(f.get('performedOn')||'');
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(performedOn)||performedOn>today()){$('rel-editor-error').textContent='Confira a data do atendimento: pode ser hoje ou um dia que já passou, sem data futura.';form.querySelector('[name="performedOn"]')?.focus();return;}
    const dup=duplicateOf(selection,f);
    if(dup&&!(await askConfirm('Já existe “'+dup.title+'” em '+fmt(dup.on)+' nesta ficha. Salvar outro registro mesmo assim?','Salvar mesmo assim')))return;
-   const performedOn=f.get('performedOn'),performedTime=f.get('performedTime')||'';
+   // Retroativo não inventa hora: hora atual só vale para hoje.
+   const performedTime=performedOn===today()?(f.get('performedTime')||''):'';
    const products=[];
    const otherNotes=String(f.get('whatDid-other')||'').trim();
    const p=detail.patient;

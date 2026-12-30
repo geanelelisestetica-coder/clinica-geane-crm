@@ -220,3 +220,22 @@ assert.match(src,/filler:'Preenchimento'/);
 assert.match(src,/Ver termos/);
 assert.match(src,/data-prontuario-pre-none>Não mudou nada/);
 console.log('algo mudou enxuto ok');
+
+// Data editável retroativa (Geane, 30/12/2026 19:57): data era texto
+// fixo + hidden, não dava para registrar atendimento de outro dia.
+assert.match(src,/Data editável retroativa \(Geane, 30\/12\/2026 19:57\)/);
+assert.match(src,/field\('Data do atendimento',`<input type="date" name="performedOn"/);
+assert.match(src,/max="\$\{esc\(today\(\)\)\}" required/);
+assert.doesNotMatch(src,/<p class="rel-muted">Data:/);
+assert.doesNotMatch(src,/type="hidden" name="performedOn"/);
+assert.match(src,/performedOn>today\(\)/);
+assert.match(src,/sem data futura/);
+assert.match(src,/const performedTime=performedOn===today\(\)/);
+// Servidor já aceita passado e recusa futuro em todos os tipos do lote
+assert.match(chart,/entry\.performedOn>clinicToday\(\)/);
+assert.match(chart,/validateContractSession\(entry,\{today:clinicToday\(\)\}\)/);
+assert.match(chart,/validateComboSession\(entry\.data,\{today:clinicToday\(\)\}\)/);
+// Histórico/baixa usam a mesma data escolhida (duplicateOf + entries)
+assert.match(src,/const on=f\.get\('performedOn'\)\|\|today\(\)/);
+assert.ok((src.match(/performedOn,/g)||[]).length>=3);
+console.log('data retroativa ok');

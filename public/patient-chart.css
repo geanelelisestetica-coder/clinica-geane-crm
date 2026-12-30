@@ -894,3 +894,5 @@ body.planning-doc-page{margin:0;padding:24px 16px;background:#F7F0E6;font-family
 #prontuario-record-form .ficha-alert-note{font-size:11.5px;line-height:1.4;padding:7px 9px}
 @media(max-width:600px){#prontuario-record-form .ficha-pront-product-grid{grid-template-columns:minmax(0,1fr)}}
 .ficha-pront-item-fields{border:1px solid #EFE7DB;border-radius:12px;background:#FDFBF8;padding:10px 12px;margin:8px 0}.ficha-pront-item-fields h4{margin:0 0 8px;font-size:13px}.ficha-pront-item-grid{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px;align-items:start}@media(max-width:640px){.ficha-pront-item-grid{grid-template-columns:1fr}}
+/* Data do atendimento editável retroativa (Geane, 30/12/2026) */
+#prontuario-record-form input[type=date]{max-width:220px}
