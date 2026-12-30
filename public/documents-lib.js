@@ -487,11 +487,12 @@ const cleanManualLabel=value=>{
  let label=String(value||'').replace(/\s+/g,' ').trim();
  label=label.replace(/^[\s\-–—•*]+/,'').replace(/^\d+\s*[.)]\s*/,'').replace(/^[IVX]+\s*[.)-]\s*/i,'');
  label=label.replace(/\s*R\$$/,'').replace(/[:;,.]+$/,'').trim();
- if(label.length>70){
-  const segment=label.split(/[,;]/).map(part=>part.trim()).filter(part=>part.length>=10).at(-1);
-  if(segment&&segment.length<=70)label=segment;
- }
- return label.slice(0,120);
+ // Rótulo completo, sem cortar na vírgula: "Saldo a reembolsar à
+ // paciente, antes de eventual multa" é o nome do campo inteiro —
+ // cortar no último trecho deixava "antes de eventual multa" na
+ // conferência e ela não sabia de qual valor se tratava (29/12).
+ if(label)label=label[0].toUpperCase()+label.slice(1);
+ return label.slice(0,160);
 };
 // Rótulo da linha: o texto antes dos dois-pontos que antecedem o
 // espaço em branco ("Valor a devolver: R$ ____" -> "Valor a devolver").
@@ -519,11 +520,31 @@ function detectManualFieldOccurrences(text,{where='body',clauseIndex=null}={}){
   const matches=dateMatch
    ?[{index:dateMatch.index,0:dateMatch[0],dateBlank:true}]
    :[...line.matchAll(MANUAL_BLANK_PATTERN)].map(match=>({index:match.index,0:match[0],placeholder:match[1]||null,bracket:match[2]!==undefined?match[2]:null}));
+  // Linha "Rótulo:" em branco, sem sublinhado (modelo da Geane,
+  // 29/12: "Serviços cancelados (...):" e "Serviços que permanecem
+  // contratados, se houver:"): também é campo manual dedicado, não
+  // só editável no texto integral. Só entra quando a linha seguinte
+  // não é texto corrido — é outro rótulo, uma seção numerada, uma
+  // linha com espaço em branco ou o fim do texto; título de seção
+  // numerado ("2. Demonstrativo financeiro:") não vira campo.
+  if(!matches.length&&/:\s*$/.test(line)&&!/assinatura/i.test(line)){
+   const trimmed=line.trim();
+   const next=nextLine(lineIndex).trim();
+   const nextIsFieldOrSection=!next||/:\s*$/.test(next)||/^\d+\s*[.)]\s/.test(next)||MANUAL_BLANK_PATTERN.test(next);
+   MANUAL_BLANK_PATTERN.lastIndex=0;
+   if(trimmed.length>=4&&trimmed.length<=160&&!/^\d+\s*[.)]\s/.test(trimmed)&&nextIsFieldOrSection){
+    matches.push({index:line.length,0:'',blankLine:true});
+   }
+  }
   for(const match of matches){
    const prefix=line.slice(0,match.index),suffix=line.slice(match.index+match[0].length);
    const onlyBlank=!prefix.trim()&&!suffix.trim();
    let label='',key=null,source='manual',groupKey=null,before=null;
-   if(match.placeholder){
+   if(match.blankLine){
+    label=cleanManualLabel(line.replace(/:\s*$/,''));
+    groupKey='manual:'+normalizeLabelText(label);
+    key='manual_'+manualFieldSlug(label);
+   }else if(match.placeholder){
     if(AUTOMATIC_FIELD_KEYS.includes(match.placeholder)){
      key=match.placeholder;source='automatico';label=DOCUMENT_FIELD_LABELS[key]||humanizePlaceholder(key);groupKey='auto:'+key;
     }else if(DOCUMENT_FIELD_LABELS[match.placeholder]){
@@ -573,7 +594,7 @@ function detectManualFieldOccurrences(text,{where='body',clauseIndex=null}={}){
     if(automaticKey){key=automaticKey;source='automatico';label=DOCUMENT_FIELD_LABELS[key]||label;groupKey='auto:'+key;}
    }
    if(/assinatura/i.test(label))continue;
-   occurrences.push({key,label,source,groupKey,dateBlank:!!match.dateBlank,blank:match[0],prefix,suffix,before,where,clauseIndex,lineIndex,start:match.index,end:match.index+match[0].length});
+   occurrences.push({key,label,source,groupKey,dateBlank:!!match.dateBlank,blankLine:!!match.blankLine,blank:match[0],prefix:match.blankLine?line.trimEnd()+' ':prefix,suffix,before,where,clauseIndex,lineIndex,start:match.index,end:match.index+match[0].length});
   }
  });
  return occurrences;
@@ -595,7 +616,7 @@ function groupManualFields(occurrences){
    byGroup.set(occurrence.groupKey,field);fields.push(field);
   }
   occurrence.fieldKey=field.key;
-  field.occurrences.push({prefix:occurrence.prefix,suffix:occurrence.suffix,...(occurrence.before?{before:occurrence.before}:{}),where:occurrence.where,...(occurrence.clauseIndex!==null&&occurrence.clauseIndex!==undefined?{clauseIndex:occurrence.clauseIndex}:{})});
+  field.occurrences.push({prefix:occurrence.prefix,suffix:occurrence.suffix,...(occurrence.before?{before:occurrence.before}:{}),...(occurrence.blankLine?{blankLine:true}:{}),where:occurrence.where,...(occurrence.clauseIndex!==null&&occurrence.clauseIndex!==undefined?{clauseIndex:occurrence.clauseIndex}:{})});
  }
  return fields;
 }
@@ -627,7 +648,7 @@ function renderManualText(text,occurrences,fields){
   let line=lines[lineIndex];
   for(const occurrence of [...list].sort((a,b)=>b.start-a.start)){
    const shown=String(fields[occurrence.fieldKey]??'').trim()||'____';
-   line=line.slice(0,occurrence.start)+shown+line.slice(occurrence.end);
+   line=occurrence.blankLine?line.trimEnd()+' '+shown:line.slice(0,occurrence.start)+shown+line.slice(occurrence.end);
   }
   lines[lineIndex]=line;
  }
@@ -1325,7 +1346,7 @@ function validatePatientDocument(data){
   ...(d.contractVersion?{contractVersion:d.contractVersion}:{}),
   ...(d.documentVersion?{documentVersion:d.documentVersion}:{}),
   ...(d.manualFieldsDocument?{manualFieldsDocument:true}:{}),
-  ...(d.manualFields?.length?{manualFields:d.manualFields.map(field=>({key:field.key,label:field.label.trim(),source:field.source,occurrences:(field.occurrences||[]).map(occurrence=>({prefix:occurrence.prefix||'',suffix:occurrence.suffix||'',...(occurrence.before?{before:occurrence.before}:{}),where:occurrence.where||'body',...(occurrence.clauseIndex!==undefined?{clauseIndex:occurrence.clauseIndex}:{})}))}))}:{}),
+  ...(d.manualFields?.length?{manualFields:d.manualFields.map(field=>({key:field.key,label:field.label.trim(),source:field.source,occurrences:(field.occurrences||[]).map(occurrence=>({prefix:occurrence.prefix||'',suffix:occurrence.suffix||'',...(occurrence.before?{before:occurrence.before}:{}),...(occurrence.blankLine?{blankLine:true}:{}),where:occurrence.where||'body',...(occurrence.clauseIndex!==undefined?{clauseIndex:occurrence.clauseIndex}:{})}))}))}:{}),
   ...(d.supersedesDocumentId?{supersedesDocumentId:d.supersedesDocumentId}:{}),
   ...(d.supersededByDocumentId?{supersededByDocumentId:d.supersededByDocumentId}:{}),
   ...(d.changes?{changes:d.changes}:{}),

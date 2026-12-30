@@ -293,3 +293,111 @@ test('clicando: Novo documento com modelo de distrato abre a conferência inteir
  assert.ok(editor.querySelector('#doc-review-form'),'conferência inteira aberta após gerar');
  assert.equal(editor.querySelector('#doc-review-form').elements['field-manual_valor_a_devolver'].value,'');
 });
+
+// Modelo igual ao da Geane (TERMO DE CANCELAMENTO, lido em produção
+// 29/12): 16 campos manuais — 2 linhas "Rótulo:" em branco sem
+// sublinhado (serviços cancelados/permanecem), 10 do demonstrativo
+// financeiro e 4 da forma/prazo do acerto. Rótulos longos com
+// vírgula entram inteiros, nunca cortados no último trecho.
+const termoCancelamentoTemplate={
+ id:'tpl-termo-cancelamento-teste',name:'TERMO DE CANCELAMENTO',category:'addendum',version:1,active:true,
+ body:[
+  'TERMO DE CANCELAMENTO E DISTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS',
+  '',
+  'Paciente/Contratante: {{name}}',
+  'CPF: {{cpf}}',
+  'Clínica/Contratada: {{clinicName}}',
+  'CNPJ: {{clinicCnpj}}',
+  'Profissional responsável: {{professionalName}}',
+  'Registro profissional: {{professionalRegistration}}',
+  '',
+  '1. Objeto do distrato',
+  'Serviços cancelados (descrição, quantidade, valor individual e saldo não realizado):',
+  'Serviços que permanecem contratados, se houver:',
+  '',
+  '2. Demonstrativo financeiro',
+  'Valor total contratado: R$ __________',
+  'Valor total pago pela paciente: R$ __________',
+  'Valor dos serviços efetivamente realizados: R$ __________',
+  'Valor dos produtos/insumos utilizados e não recuperáveis: R$ __________',
+  'Taxas de operadora/financeira não reembolsáveis: R$ __________',
+  'Custos administrativos e de agendamento/reserva (quando previstos contratualmente): R$ __________',
+  'Multa/penalidade contratual aplicável, quando aplicável (10% sobre o saldo a devolver): R$ __________',
+  'Outros descontos fundamentados: R$ __________',
+  'Saldo a reembolsar à paciente, antes de eventual multa: R$ __________',
+  'Saldo remanescente devido pela paciente (se houver): R$ __________',
+  '',
+  '3. Critérios e transparência',
+  'O demonstrativo acima considera somente valores comprovados e serviços efetivamente prestados.',
+  '',
+  '4. Forma e prazo do acerto',
+  'forma e prazo de pagamento acordados: __________',
+  'Dados para pagamento (chave PIX/banco/agência/conta/titular): __________',
+  'Prazo e data prevista: __________',
+  'Comprovante e quitação: __________',
+  '',
+  '5. Quitação e efeitos',
+  'Com o pagamento do saldo, as partes dão quitação quanto aos serviços cancelados.',
+ ].join('\n'),
+ clauses:[],signatureAreas:[{role:'patient',label:'Assinatura da paciente'},{role:'professional',label:'Assinatura da profissional'}],
+};
+const termoManualLabels=[
+ 'Serviços cancelados (descrição, quantidade, valor individual e saldo não realizado)',
+ 'Serviços que permanecem contratados, se houver',
+ 'Valor total contratado','Valor total pago pela paciente','Valor dos serviços efetivamente realizados',
+ 'Valor dos produtos/insumos utilizados e não recuperáveis','Taxas de operadora/financeira não reembolsáveis',
+ 'Custos administrativos e de agendamento/reserva (quando previstos contratualmente)',
+ 'Multa/penalidade contratual aplicável, quando aplicável (10% sobre o saldo a devolver)',
+ 'Outros descontos fundamentados','Saldo a reembolsar à paciente, antes de eventual multa',
+ 'Saldo remanescente devido pela paciente (se houver)',
+ 'Forma e prazo de pagamento acordados',
+ 'Dados para pagamento (chave PIX/banco/agência/conta/titular)','Prazo e data prevista','Comprovante e quitação',
+];
+
+test('modelo igual ao dela: 16 campos manuais, rótulos completos, linha em branco sem sublinhado vira campo',()=>{
+ const doc=buildManualFieldsDocument({template:termoCancelamentoTemplate,patient,clinic,today});
+ const manual=doc.manualFields.filter(field=>field.source==='manual');
+ assert.equal(manual.length,16,'14 com sublinhado + 2 linhas em branco dedicadas');
+ assert.deepEqual(manual.map(field=>field.label),termoManualLabels,'rótulos completos, sem corte na vírgula e com maiúscula inicial');
+ assert.deepEqual(doc.manualFields.filter(field=>field.source==='automatico').map(field=>field.key),
+  ['name','cpf','clinicName','clinicCnpj','professionalName','professionalRegistration']);
+ for(const field of manual)assert.equal(doc.fields[field.key],'','manual vazio: '+field.label);
+ assert.match(doc.body,/Serviços cancelados \(descrição, quantidade, valor individual e saldo não realizado\): ____/);
+ assert.match(doc.body,/Serviços que permanecem contratados, se houver: ____/);
+ assert.equal(validatePatientDocument(doc).manualFields.length,doc.manualFields.length,'sobrevive à validação do servidor');
+ const byLabel=Object.fromEntries(manual.map(field=>[field.label,field.key]));
+ const fields={...doc.fields,
+  [byLabel[termoManualLabels[0]]]:'Clube do Botox, 2 sessões não realizadas, saldo R$ 1.760,00.',
+  [byLabel[termoManualLabels[1]]]:'Nenhum.',
+  [byLabel[termoManualLabels[10]]]:'1.760,00'};
+ const applied=applyManualFields(doc.body,doc.clauses,doc.manualFields,fields,doc.fields);
+ assert.match(applied.body,/Serviços cancelados \(descrição, quantidade, valor individual e saldo não realizado\): Clube do Botox, 2 sessões não realizadas, saldo R\$ 1\.760,00\./);
+ assert.match(applied.body,/Serviços que permanecem contratados, se houver: Nenhum\./);
+ assert.match(applied.body,/Saldo a reembolsar à paciente, antes de eventual multa: R\$ 1\.760,00/);
+ const cleared=applyManualFields(applied.body,[],doc.manualFields,{...fields,[byLabel[termoManualLabels[0]]]:''},fields);
+ assert.match(cleared.body,/saldo não realizado\): ____/,'limpar volta para a linha em branco');
+});
+
+test('clicando: termo de cancelamento abre conferência com os 16 campos e aprova refletindo no corpo',async t=>{
+ const {ui,host,editor,entries,render}=await setupUi(t,[termoCancelamentoTemplate]);
+ render();await tick();render();
+ ui.handleClick(host.querySelector('[data-doc-view="templates"]'));render();
+ ui.handleClick(host.querySelector('[data-doc-template-generate]'));
+ await tick();await tick();
+ const docs=entries.filter(row=>row.kind==='patient-document');
+ assert.equal(docs.length,1);
+ const form=editor.querySelector('#doc-review-form');
+ assert.ok(form,'conferência inteira aberta');
+ for(const label of termoManualLabels)assert.ok(editor.textContent.includes(label),'campo dedicado na conferência: '+label);
+ const cancelados=form.querySelector('[name^="field-manual_servicos_cancelados"]');
+ const permanecem=form.querySelector('[name^="field-manual_servicos_que_permanecem"]');
+ assert.ok(cancelados&&permanecem,'os 2 campos sem sublinhado existem como input dedicado');
+ assert.equal(cancelados.value,'');
+ cancelados.value='Clube do Botox, 2 sessões não realizadas.';
+ permanecem.value='Nenhum.';
+ await form.onsubmit({preventDefault(){}});
+ await tick();
+ assert.equal(docs[0].data.status,'awaiting-signature');
+ assert.match(docs[0].data.body,/Serviços cancelados \(descrição, quantidade, valor individual e saldo não realizado\): Clube do Botox, 2 sessões não realizadas\./);
+ assert.match(docs[0].data.body,/Serviços que permanecem contratados, se houver: Nenhum\./);
+});
