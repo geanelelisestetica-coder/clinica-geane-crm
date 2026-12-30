@@ -4,3 +4,10 @@ const base={title:'Plano',status:'presented',presentedOn:'2026-12-30',items:[{id
 test('desconto válido até persiste e totais fecham',()=>{const out=validateProposal({...base,discountValidUntil:'2027-01-06'});assert.equal(out.discountValidUntil,'2027-01-06');assert.equal(out.subtotal,1800);assert.equal(out.discount,600);assert.equal(out.total,1200);assert.equal(out.items[0].region,'Lábios, malar e mento');});
 test('data inválida é recusada',()=>assert.throws(()=>validateProposal({...base,discountValidUntil:'06/01/2027'}),/validade do desconto/));
 test('sem data não inventa prazo',()=>assert.equal(validateProposal(base).discountValidUntil,undefined));
+
+import {readFileSync} from 'node:fs';
+test('documento da paciente sem sessoes/unidades/aplicacoes',()=>{
+ const src=readFileSync(new URL('../public/patient-chart-ui.js',import.meta.url),'utf8');
+ const label=src.slice(src.indexOf('function proposalItemLabel'),src.indexOf('function proposalGrossLine'));
+ assert.ok(!label.includes('qtyText')&&!label.includes('planItemUnit'));
+});
