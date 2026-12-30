@@ -161,24 +161,42 @@ assert.equal(marcados[0].saldo-marcados[0].qty,2);
 assert.notEqual(marcados[0].notes,marcados[1].notes);
 console.log('campo proprio por procedimento ok');
 
-// Salvar registro (Geane, 30/12/2026 19:37): "Atualize a ficha antes
-// de salvar" vinha de requestId com sufixo (uuid+":item") recusado
-// pela validação de UUID do servidor. Um UUID válido e estável por
-// item/alocação; conflito real atualiza a ficha e tenta de novo uma
-// vez sem fechar o formulário nem perder o digitado; item já salvo
-// não repete na nova tentativa.
+// Salvar vários de uma vez (Geane, 30/12/2026 19:37 e 19:43):
+// "Atualize a ficha antes de salvar" ao registrar preenchimento +
+// botox + pacote juntos. Causa: uma chamada por item — a primeira
+// gravava e subia a versão da pessoa, as demais conferiam contra a
+// versão velha, batiam em conflito e ficava parcial (loop no retry).
+// Correção: um envio só (patient-chart-clinical-batch), um requestId
+// do lote, servidor valida tudo contra um retrato e uma versão só,
+// prepara todos antes de gravar e grava numa transação — tudo ou
+// nada, sem parcial; reenviar o mesmo lote não duplica (replay).
 assert.doesNotMatch(src,/formRequestId\+/);
-assert.match(src,/const requestIdFor=key=>\{if\(!formRequestIds\.has\(key\)\)formRequestIds\.set\(key,crypto\.randomUUID\(\)\)/);
-assert.match(src,/requestId:requestIdFor\('contract:'\+item\.key/);
-assert.match(src,/completedSaves\.has\('item:'\+item\.key\)/);
+assert.doesNotMatch(src,/completedSaves/);
+assert.match(src,/const batchRequestId=crypto\.randomUUID\(\)/);
+assert.match(src,/B\.api\('patient-chart-clinical-batch',\{personId:p\.id,personVersion:detail\.patient\.profile_version,requestId:batchRequestId,entries\}\)/);
+assert.equal((src.match(/patient-chart-clinical-batch/g)||[]).length,1);
+assert.match(src,/entries\.push\(\{type:'contract-session'/);
+assert.match(src,/entries\.push\(\{type:'combo-session'/);
+assert.match(src,/entries\.push\(\{type:'procedure'/);
 assert.match(src,/autoRetriedAfterRefresh/);
 assert.match(src,/Atualizando e salvando de novo, sem perder o que você digitou/);
 assert.match(src,/pickerItems\.splice\(0,pickerItems\.length,\.\.\.fresh\)/);
 assert.match(src,/setTimeout\(\(\)=>form\.requestSubmit\(\),0\)/);
+// Servidor: lote serializável, versão anda em sequência dentro do
+// lote, saldo cumulativo entre itens, grava numa transação só e
+// registra o lote para replay sem duplicar.
+assert.match(chart,/action==='patient-chart-clinical-batch'/);
+assert.match(chart,/async function saveClinicalBatch/);
+assert.match(chart,/patient\.patient\.profile_version!==body\.personVersion/);
+assert.match(chart,/let personVersion=body\.personVersion/);
+assert.match(chart,/personVersion\+\+/);
+assert.match(chart,/plannedBefore\.volume/);
+assert.match(chart,/await db\.transaction\(\[/);
+assert.match(chart,/INSERT INTO geane_sheet\.patient_chart_requests/);
+assert.match(chart,/Nada foi gravado/);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 assert.equal(uuid.test(crypto.randomUUID()),true);
-assert.equal(uuid.test(crypto.randomUUID()+':contract:x'),false);
-console.log('salvar registro sem perder digitado ok');
+console.log('salvar varios atomico sem parcial ok');
 
 // Retorno e intercorrência (Geane, 30/12/2026 19:38): opções do
 // registro sem baixa de saldo/sessão, classificadas no histórico.

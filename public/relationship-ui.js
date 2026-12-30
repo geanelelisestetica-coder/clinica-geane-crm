@@ -1484,9 +1484,9 @@ globalThis.GeaneRelationshipUI={install(B){
    <div class="ficha-pront-duplicate" data-prontuario-duplicate role="alert" hidden></div>
    <div class="rel-form-actions"><button class="btn primary">Salvar registro clínico</button></div></form>`,{compact:'sheet'})===false)return;
   const form=$('prontuario-record-form');
-  const formRequestIds=new Map(); // um UUID válido por item/alocação, estável no retry: servidor não duplica
-  const requestIdFor=key=>{if(!formRequestIds.has(key))formRequestIds.set(key,crypto.randomUUID());return formRequestIds.get(key);};
-  const completedSaves=new Set();let autoRetriedAfterRefresh=false;
+  // Um requestId só para o lote inteiro, estável no retry: se a
+  // resposta se perder, reenviar não duplica nada.
+  const batchRequestId=crypto.randomUUID();let autoRetriedAfterRefresh=false;
   // Campo próprio por procedimento (Geane, 30/12/2026 19:25): marcar
   // mais de um junto abre quantidade/unidades e "O que fiz" de cada um,
   // com baixa separada — nada de um campo global misturando botox (U)
@@ -1565,13 +1565,18 @@ globalThis.GeaneRelationshipUI={install(B){
    if(confirmBtn)confirmBtn.textContent='Salvando…';
    setWorking(true);$('rel-editor-error').textContent='';
    try{
+    // Salvar vários de uma vez (Geane, 30/12/2026 19:43): monta todas
+    // as entradas e manda num envio só. Antes era uma chamada por
+    // item: a primeira gravava e mudava a versão da ficha, as demais
+    // batiam em "Atualize a ficha" e ficava parcial. Agora o servidor
+    // valida tudo contra uma versão só e grava tudo ou nada.
+    const entries=[];
     for(const item of selection.items){
-     if(completedSaves.has('item:'+item.key))continue;
      if(item.type==='protocol'){
-      await B.api('patient-chart-save',{personId:p.id,requestId:requestIdFor('protocol:'+item.key),kind:'combo-session',version:0,data:{groupId:item.groupId,sessionNumber:item.sessionNumber,performedOn,performedTime,status:'completed',notes:item.notes,items:[{procedureId:item.procedureId,quantity:item.qty||1,procedureName:item.title,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),executor:f.get('professional')||'',guidanceDelivered:'',applicationUnits:item.botox&&item.qty?item.qty:null,notes:item.notes}]}});completedSaves.add('item:'+item.key);
+      entries.push({type:'combo-session',data:{groupId:item.groupId,sessionNumber:item.sessionNumber,performedOn,performedTime,status:'completed',notes:item.notes,items:[{procedureId:item.procedureId,quantity:item.qty||1,procedureName:item.title,product:'',lot:'',executor:f.get('professional')||'',guidanceDelivered:'',applicationUnits:item.botox&&item.qty?item.qty:null,notes:item.notes}]}});
      }else if(item.type==='quantity'){
       const qty=Number(item.qty)||0;
-      await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:requestIdFor('quantity:'+item.key),procedureKey:item.procedureKey,performedOn,maintenanceOn:null,amount:null,notes:item.notes,chartData:{name:item.name,quantity:item.contracted,volumeMl:qty>0?qty:undefined,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),professional:f.get('professional')||'',guidanceDelivered:'',returnOn:null,performedTime}});completedSaves.add('item:'+item.key);
+      entries.push({type:'procedure',procedureKey:item.procedureKey,performedOn,maintenanceOn:null,amount:null,notes:item.notes,chartData:{name:item.name,quantity:item.contracted,volumeMl:qty>0?qty:undefined,product:'',lot:'',professional:f.get('professional')||'',guidanceDelivered:'',returnOn:null,performedTime}});
      }else if(item.type==='contract'){
       // Pacote baixa 1 sessão; bloco de procedimento baixa o volume/
       // quantidade informado, distribuindo pelas contratações do bloco
@@ -1579,25 +1584,24 @@ globalThis.GeaneRelationshipUI={install(B){
       const allocations=item.allocations?.length?item.allocations:[{control:item.control,itemId:item.itemId,remainingQuantity:item.remainingQuantity}];
       let qtyLeft=item.unit==='mL'?(Number(item.qty)||0):null;
       for(const alloc of allocations){
-       const allocKey='contract:'+item.key+':'+alloc.control.targetId+':'+alloc.itemId;
-       if(completedSaves.has(allocKey)){if(qtyLeft!=null)qtyLeft=Math.round((qtyLeft-Math.min(qtyLeft,alloc.remainingQuantity??qtyLeft))*100)/100;continue;}
        if(qtyLeft!=null&&qtyLeft<=0)break;
        const control=alloc.control;
        const openBalance=(Number(control.balance)>0||Number(control.ledgerBalance)>0)&&!control.paidInFullByCard;
        const due=Math.max(Number(control.balance||0),0);
        if(openBalance&&!(await askConfirm('Essa paciente tem um saldo em aberto'+(due>0?' de '+money(due):'')+'. Registrar mesmo assim?','Registrar mesmo assim')))return;
        const volume=qtyLeft!=null?Math.min(qtyLeft,alloc.remainingQuantity??qtyLeft):item.botox?(Number(item.qty)||null):null;
-       await B.api('patient-chart-contract-session',{personId:p.id,personVersion:p.profile_version,requestId:requestIdFor('contract:'+item.key+':'+control.targetId+':'+alloc.itemId),targetType:control.targetType,targetId:control.targetId,itemId:alloc.itemId,controlVersion:control.controlVersion,targetVersion:control.targetVersion,mode:'record',performedOn,notes:item.notes||('Registro de '+item.title),procedureKey:['botox','filler','biostimulator','cleansing','peeling','microneedling','hair','other'].includes(item.procedureKey)?item.procedureKey:'other',volumeMl:volume,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),executor:f.get('professional')||'',guidanceDelivered:'',...(openBalance?{confirmOpenInstallment:true}:{})});completedSaves.add(allocKey);
+       entries.push({type:'contract-session',targetType:control.targetType,targetId:control.targetId,itemId:alloc.itemId,controlVersion:control.controlVersion,targetVersion:control.targetVersion,mode:'record',performedOn,notes:item.notes||('Registro de '+item.title),procedureKey:['botox','filler','biostimulator','cleansing','peeling','microneedling','hair','other'].includes(item.procedureKey)?item.procedureKey:'other',volumeMl:volume,product:'',lot:'',executor:f.get('professional')||'',guidanceDelivered:'',...(openBalance?{confirmOpenInstallment:true}:{})});
        if(qtyLeft!=null)qtyLeft=Math.round((qtyLeft-volume)*100)/100;
        if(qtyLeft==null)break;
       }
-      if(qtyLeft==null||qtyLeft<=0)completedSaves.add('item:'+item.key);
+     }else if(item.type==='club'){
+      $('rel-editor-error').textContent='A aplicação do clube é registrada no ciclo do clube, não neste registro.';return;
      }
     }
-    if((selection.otherType||!selection.items.length)&&!completedSaves.has('other')){
-     const key=selection.otherType==='avulso'?'other':'other';
-     await B.api('patient-chart-procedure',{personId:p.id,personVersion:p.profile_version,requestId:requestIdFor('other'),procedureKey:key,performedOn,maintenanceOn:null,amount:null,notes:otherNotes||(({retorno:'Retorno',intercorrencia:'Intercorrência'})[selection.otherType]||'Registro clínico'),chartData:{name:({retorno:'Retorno',intercorrencia:'Intercorrência'})[selection.otherType]||'Registro clínico',quantity:1,product:products.map(product=>product.name).filter(Boolean).join('; '),lot:products.map(product=>product.lot).filter(Boolean).join('; '),professional:f.get('professional')||'',guidanceDelivered:'',returnOn:null,performedTime}});completedSaves.add('other');
+    if(selection.otherType||!selection.items.length){
+     entries.push({type:'procedure',procedureKey:'other',performedOn,maintenanceOn:null,amount:null,notes:otherNotes||(({retorno:'Retorno',intercorrencia:'Intercorrência'})[selection.otherType]||'Registro clínico'),chartData:{name:({retorno:'Retorno',intercorrencia:'Intercorrência'})[selection.otherType]||'Registro clínico',quantity:1,product:'',lot:'',professional:f.get('professional')||'',guidanceDelivered:'',returnOn:null,performedTime}});
     }
+    await B.api('patient-chart-clinical-batch',{personId:p.id,personVersion:detail.patient.profile_version,requestId:batchRequestId,entries});
     if(draft)clinicalDrafts=clinicalDrafts.filter(row=>row.id!==draft.id);
     prontuarioSavedFlash={patientId:p.id,title:String(f.get('procedureName')||firstTitle),on:performedOn,time:performedTime};
     clinicalSelection=null;
