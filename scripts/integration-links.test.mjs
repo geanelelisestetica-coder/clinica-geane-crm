@@ -43,7 +43,7 @@ test('existing debt collections contribute cash but never create another sale or
 test('patient financial overview includes only explicit links and separates pending from confirmed credits',()=>{
  const direct=root({crmProcedureId:undefined,paymentMethod:'Pix',sale:200,gross:200,net:190,status:'Recebido',receiptPlan:{version:1,mode:'immediate',installments:1,confirmations:{'1':'2026-10-02'}}},'88888888-8888-4888-a888-888888888888'),unlinked=root({personId:undefined,crmProcedureId:undefined},'99999999-9999-4999-a999-999999999999');
  const projected=projectFinancialItems([root(),direct,unlinked],{patients:[patient],procedures:[procedure]}),overview=patientFinancialState(buildFinanceState(projected,{},fixed),personId);
- assert.equal(overview.items.length,2);assert.equal(overview.receipts.length,4);assert.deepEqual(overview.summary,{sales:1100,gross:1100,netReceived:480,netPending:580,feesReceived:20,receiptsReceived:2,receiptsPending:2});assert(overview.unlinkedHistoricalExcluded);
+ assert.equal(overview.items.length,2);assert.equal(overview.receipts.length,4);assert.deepEqual(overview.summary,{sales:1100,gross:1100,netReceived:480,netPending:580,patientPending:0,bankPending:580,feesReceived:20,receiptsReceived:2,receiptsPending:2});assert(overview.unlinkedHistoricalExcluded);
 });
 
 test('archived patient transactions remain visible for history but are excluded from financial summary',()=>{
