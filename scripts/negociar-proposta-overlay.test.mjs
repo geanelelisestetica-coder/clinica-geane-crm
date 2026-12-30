@@ -30,7 +30,7 @@ assert.doesNotMatch(ui,/Salvar como nova simulação/);
 console.log('negociar-proposta-overlay: ok');
 // Proposta apresentada: WhatsApp + Imprimir/PDF no cartão; cache sincronizado (causa do overlay embutido)
 assert.match(ui,/Enviar pelo WhatsApp','data-chart-whatsapp-proposal/);
-assert.match(ui,/Imprimir \/ PDF','data-chart-print-proposal/);
+assert.match(ui,/Baixar PDF','data-chart-print-proposal/);
 assert.match(ui,/function proposalWhatsAppText/); assert.match(ui,/Investimento total: /); assert.match(ui,/Pagamento: /);
 assert.match(ui,/wa\.me\/'\+phone/);
 assert.match(ui,/chartPrintProposal\)return printProposalDocument/);
