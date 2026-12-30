@@ -822,3 +822,9 @@ video.doc-selfie-media{transform:scaleX(-1)}
 .plan-compare-table{min-width:560px}
 .plan-compare-table tfoot td{background:var(--wash,#F9F6F2);border-top:2px solid var(--line,#E9DDD1)}
 @media(max-width:560px){.plan-compare-table{min-width:520px;font-size:12.5px}.plan-compare-table th,.plan-compare-table td{padding:8px}}
+/* Correção validação 30/12: barra de baixo do planejamento quebra de
+   linha, botão nunca cortado na direita; documento modelo 5 com cor
+   fiel na impressão. */
+.chart-row-actions.planning-actions{justify-content:flex-start;flex-wrap:wrap;max-width:100%;min-width:0}
+.chart-row-actions.planning-actions>.btn{flex:1 1 150px;min-width:0;max-width:100%;white-space:normal;text-align:center}
+.planning-doc{-webkit-print-color-adjust:exact;print-color-adjust:exact}

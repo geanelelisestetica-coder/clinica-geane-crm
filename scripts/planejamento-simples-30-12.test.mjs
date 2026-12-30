@@ -29,3 +29,31 @@ test('apresentar gera PDF em nova guia e histórico baixa PDF',()=>{
  assert.match(chart,/Plano individual, pensado só para você/);
  assert.match(chart,/Geane Lelis Estética Avançada/);
 });
+test('correção validação: guia direta, modelo 5 estilizado, nome completo, botão sem corte',()=>{
+ const negotiate=chart.slice(chart.indexOf('function bindNegotiateForm'),chart.indexOf('function bindCustomizeForm'));
+ // guia abre no Negociar, no clique, antes do primeiro await do salvamento
+ assert.ok(negotiate.includes("pdfWin=window.open('','_blank')"));
+ assert.ok(negotiate.indexOf("pdfWin=window.open")<negotiate.indexOf('await savePlanningView'));
+ assert.ok(negotiate.includes('printProposalDocument(savedId,pdfWin)'));
+ // nome completo, nunca só primeiro nome
+ assert.ok(chart.includes('Elaborado especialmente para ${esc(fullName)}'));
+ assert.equal(chart.includes('Elaborado especialmente para ${esc(firstName)}'),false);
+ // documento estilizado modelo 5 na guia/PDF (histórico usa a mesma função)
+ for(const token of ['@font-face','montserrat.woff2','print-color-adjust:exact','background:#F7F0E6','Você economiza','planning-doc-saving','planning-doc-total'])assert.ok(chart.includes(token),token);
+ assert.ok(chart.includes("data-chart-print-proposal="));
+ // barra de baixo quebra de linha, sem corte na direita
+ assert.ok(chart.includes('chart-row-actions planning-actions'));
+ const css=fs.readFileSync(new URL('../public/patient-chart.css',import.meta.url),'utf8');
+ assert.match(css,/\.chart-row-actions\.planning-actions\{[^}]*flex-wrap:wrap/);
+ assert.match(css,/\.chart-row-actions\.planning-actions>\.btn\{[^}]*min-width:0/);
+});
+test('paciente não vê porcentagem de desconto no PDF nem no WhatsApp',()=>{
+ const doc=chart.slice(chart.indexOf('function proposalDocumentHTML'),chart.indexOf('function planningCustomizeView'));
+ const whats=chart.slice(chart.indexOf('function proposalWhatsAppText'),chart.indexOf('function sendProposalWhatsApp'));
+ for(const part of [doc,whats]){assert.equal(part.includes('pct'),false);assert.equal(/Desconto[^<']*%/.test(part),false);}
+ assert.ok(doc.includes('<span>Desconto</span>'));
+ assert.ok(doc.includes('Total cheio')&&doc.includes('Total com desconto'));
+ assert.ok(whats.includes("'Desconto: − '"));
+ // interno da Geane continua podendo usar porcentagem
+ assert.ok(chart.includes("['percent','Percentual (%)']"));
+});
