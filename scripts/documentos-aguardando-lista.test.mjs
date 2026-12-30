@@ -5,9 +5,8 @@ const ui=await readFile(new URL('../public/patient-chart-documents-ui.js',import
 const css=await readFile(new URL('../public/patient-chart.css',import.meta.url),'utf8');
 
 test('aguardando assinatura é corpo da seção, não ação do título',()=>{
- assert.match(ui,/section\('Documentos aguardando assinatura','',pendingDocs\.length\?docList\(pendingDocs\)/);
- assert.match(ui,/section\('Sessões de assinatura','',openSessions\.length\?`<div class="doc-pending-list">/);
- assert.match(ui,/section\('Documentos assinados','',signedDocs\.length\?`<div class="doc-pending-list">/);
+ assert.doesNotMatch(ui,/Sessões de assinatura/);
+ assert.match(ui,/section\('Documentos assinados',`<div class="chart-row-actions">\$\{button\('Verificar autenticidade','data-doc-verify'\)\}<\/div>`,signedDocs\.length\?`<div class="doc-pending-list">/);
  assert.doesNotMatch(ui,/section\('Documentos aguardando assinatura',pendingDocs/);
 });
 

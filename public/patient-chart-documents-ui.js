@@ -22,7 +22,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  // partir do contrato e do termo de uso de imagem da Geane).
  const CLINIC_DEFAULTS={name:'Geane Lelis Estética Avançada e Saúde LTDA',tradeName:'EstetikHub',cnpj:'59.430.636/0001-16',address:'Avenida Bernardes Filho, nº 155, Bairro Lourdes, CEP 36572-016 – Viçosa/MG',phone:'(31) 99312-6906',email:'geane.biomed@yahoo.com',clinicName:'Geane Lelis Estética Avançada e Saúde LTDA',clinicTradeName:'EstetikHub',clinicCnpj:'59.430.636/0001-16',clinicAddress:'Avenida Bernardes Filho, nº 155, Bairro Lourdes, CEP 36572-016 – Viçosa/MG',clinicPhone:'(31) 99312-6906',clinicEmail:'geane.biomed@yahoo.com',professionalName:'Dra. Geane Aparecida Simões Lelis',professionalRegistration:'CRBM 3ª região nº 13923'};
  const uuid=()=>crypto.randomUUID();
- const DOC_VIEWS=[['overview','Visão geral'],['anamnesis','Anamnese'],['contracts','Autorização de imagem e contratos'],['terms','Termos'],['post','Recomendações pós-procedimento'],['templates','Modelos'],['signatures','Sessões']];
+ const DOC_VIEWS=[['overview','Visão geral'],['anamnesis','Anamnese'],['contracts','Autorização de imagem e contratos'],['terms','Termos'],['post','Recomendações pós-procedimento'],['templates','Modelos']];
  const docNav=active=>`<nav class="doc-subnav" aria-label="Áreas dos documentos">${DOC_VIEWS.map(([mode,label])=>`<button type="button" class="${active===mode?'active':''}" data-doc-view="${mode}">${label}</button>`).join('')}</nav>`;
  const docBack=(label='Voltar à visão geral')=>`<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-view="overview">${ctx.icon?ctx.icon('arrow'):''}${label}</button></div>`;
  const setView=(mode,extra={})=>{view={mode,category:view.category,status:view.status,query:view.query,...extra};ctx.setTab('documentos');};
@@ -447,6 +447,16 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    +cycleStep(2,'Contrato, TCLE e termo de imagem',docsList,docsActions)
    +((cycle.historicalNotes||[]).map(note=>`<p class="migrated-cycle-note" role="status"><strong>${esc(note.target==='anamnesis'?'Anamnese':('Termo — '+procLabel(note.target)))}:</strong> ${esc(note.note)}</p>`).join('')));
  }
+
+ // Documentos assinados na visão geral (Geane, 30/12/2026): a aba
+ // Sessões sumiu; aqui ela clica e vê o PDF assinado pelas duas
+ // partes. Só entra assinado completo: status signed e nenhum
+ // signatário (sem testemunha) pendente, quando a lista existe.
+ const fullySigned=row=>row.data.status==='signed'&&!(row.data.signatories||[]).filter(signatory=>signatory.role!=='witness').some(signatory=>signatory.status!=='signed');
+ function signedDocumentsSection(){
+  const signedDocs=documents().filter(fullySigned).sort((a,b)=>String(b.data.signatures?.at(-1)?.signedOn||b.created_at||'').localeCompare(String(a.data.signatures?.at(-1)?.signedOn||a.created_at||'')));
+  return section('Documentos assinados',`<div class="chart-row-actions">${button('Verificar autenticidade','data-doc-verify')}</div>`,signedDocs.length?`<div class="doc-pending-list">${signedDocs.map(row=>`<article class="doc-pending-row"><div class="doc-pending-info"><h4>${esc(cleanDocTitle(row.data.title))}</h4><p>Assinado em ${row.data.signatures?.at(-1)?.signedOn?fmt(row.data.signatures.at(-1).signedOn):'data a conferir'}${row.data.signatures?.at(-1)?.modality?' · '+esc(D.signatureModalityLabel(row.data.signatures.at(-1).modality)):''} · Código: <strong>${esc(row.data.verificationCode||'—')}</strong></p></div><div class="doc-pending-actions"><button type="button" class="btn primary" data-doc-pdf="${esc(row.id)}">Ver PDF</button><button type="button" class="btn secondary" data-doc-print="${esc(row.id)}">Imprimir</button><button type="button" class="btn secondary" data-doc-evidence="${esc(row.id)}">Relatório de evidências</button></div><div class="doc-pending-status">${docStatusChip(row)}</div></article>`).join('')}</div>`:empty('Nenhum documento assinado ainda.'));
+ }
  function overviewView(){
   const docs=documents(),pending=pendingItems();
   const faltaGerar=pending.filter(item=>!item.documentId&&!/Outro procedimento/.test(item.label));
@@ -460,6 +470,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
     <div><h4>Falta assinar (${faltaAssinar.length})</h4>${faltaAssinar.length?`<ul class="fin-list doc-overview-sign-list">${faltaAssinar.map(row=>`<li><strong>${esc(cleanDocTitle(row.data.title))}</strong><span>${esc(D.documentDisplayStatusLabel(row.data))}</span><span class="doc-cycle-row-actions">${docLineActions(row)}</span></li>`).join('')}</ul>`:empty('Nada aguardando assinatura.')}</div>
    </div>
    <div class="chart-row-actions">${duplicateArchiveCount()?button('Arquivar duplicados ('+duplicateArchiveCount()+')','data-doc-archive-duplicates',true):''}${deletableDocuments().length?button('Excluir definitivamente sem assinatura ('+deletableDocuments().length+')','data-doc-delete-unsigned'):''}</div>`)
+  +signedDocumentsSection()
   +cycleEasySection()
   +migratedDocumentsSection()
   +(notes.length?section('Notas fiscais registradas','',notes.map(row=>{const d=row.data;return `<article class="chart-plan"><header class="chart-record-header"><div><h4>Nota ${esc(d.number)} · ${money(d.amount)}</h4><p>Emitida em ${fmt(d.issuedOn)} · ${esc(d.issuer)} → ${esc(d.taker)}</p></div>${status(d.status==='emitida'?'completed':'pending',d.status)}</header></article>`;}).join('')):'')
@@ -547,27 +558,27 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   +section('Recomendações pós-procedimento',`<div class="chart-row-actions">${button('Gerar recomendação — escolher modelo','data-doc-post-new',true)}</div>`,
    rows.length?docList(rows):empty('Nenhuma recomendação pós-procedimento gerada ainda. Toque em Gerar recomendação e escolha o modelo do procedimento.'));
  }
- function signaturesView(){
-  const openSessions=sessions().filter(row=>row.data.status==='open');
-  const signedDocs=documents().filter(row=>row.data.status==='signed');
-  const pendingDocs=documents().filter(row=>D.DOCUMENT_SIGNABLE_STATUSES.includes(row.data.status)||row.data.status==='awaiting-signature'||row.data.status==='partially-signed');
-  return docNav('signatures')+docBack()
-  +section('EstetikSign — assinatura eletrônica',`<div class="chart-row-actions">${button('Nova sessão de assinatura','data-doc-session-new',true)}${button('Verificar autenticidade','data-doc-verify',true)}</div>`,
-   `<p class="rel-muted">Assinatura eletrônica própria do EstetikHub, sem depender de plataforma externa. Presencial no dispositivo da clínica — sem exigir telefone ou e-mail pessoal da paciente — ou remota por link seguro com código de uso único. Abrir o link não é assinar. O EstetikSign não é certificado ICP-Brasil e não é apresentado como assinatura qualificada.</p>`)
-  +section('Documentos aguardando assinatura','',pendingDocs.length?docList(pendingDocs):empty('Nenhum documento aguardando assinatura.'))
-  +section('Sessões de assinatura','',openSessions.length?`<div class="doc-pending-list">${openSessions.map(row=>{const d=row.data;return `<article class="doc-pending-row"><div class="doc-pending-info"><h4>${esc(cleanDocTitle(d.title))}</h4><p>${d.mode==='presential'?'Presencial':'Remota'} · ${esc(d.signatory?.name||'')} · ${d.documentIds.length} documento(s)${d.remoteLink?.status==='active'?' · Link ativo até '+fmt(d.remoteLink.expiresOn):''}</p></div><div class="doc-pending-actions"><button type="button" class="btn secondary" data-doc-session-open="${esc(row.id)}">Abrir sessão</button></div><div class="doc-pending-status">${status(d.status==='open'?'in_progress':'completed',d.status==='open'?'Aberta':'Concluída')}</div></article>`;}).join('')}</div>`:empty('Nenhuma sessão aberta. Uma sessão reúne vários documentos — anamnese, contrato, termos e autorização — numa só assinatura, cada um com aceite e evidências próprios.'))
-  +section('Documentos assinados','',signedDocs.length?`<div class="doc-pending-list">${signedDocs.map(row=>`<article class="doc-pending-row"><div class="doc-pending-info"><h4>${esc(cleanDocTitle(row.data.title))}</h4><p>Assinado em ${row.data.signatures?.at(-1)?.signedOn?fmt(row.data.signatures.at(-1).signedOn):'data a conferir'}${row.data.signatures?.at(-1)?.modality?' · '+esc(D.signatureModalityLabel(row.data.signatures.at(-1).modality)):''} · Código: <strong>${esc(row.data.verificationCode||'—')}</strong></p></div><div class="doc-pending-actions"><button type="button" class="btn secondary" data-doc-evidence="${esc(row.id)}">Relatório de evidências</button><button type="button" class="btn secondary" data-doc-print="${esc(row.id)}">Imprimir</button></div><div class="doc-pending-status">${docStatusChip(row)}</div></article>`).join('')}</div>`:empty('Nenhum documento assinado ainda.'));
- }
-
- function printDocument(row){
+ function signedDocumentHTML(row,toolbar=false){
   const d=row.data;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(cleanDocTitle(d.title))}</title><link rel="stylesheet" href="/patient-chart.css"></head><body class="chart-print-body">${toolbar?'<p class="planning-doc-toolbar"><button type="button" id="doc-pdf-print">Baixar PDF</button><span>Toque em Baixar PDF e escolha “Salvar como PDF”.</span></p>':''}<h1>Clínica Geane · EstetikHub</h1><h2>${esc(cleanDocTitle(d.title))}</h2><p>Paciente: ${esc(person()?.name||'')}</p><p>Categoria: ${esc(D.documentCategoryLabel(d.category))} · Situação: ${esc(D.documentStatusLabel(d.status))}</p><div class="doc-print-body">${esc(d.body||'')}</div>${(d.clauses||[]).filter(clause=>clause.included).map(clause=>`<h3>${esc(clause.title)}</h3><p>${esc(clause.text)}</p>`).join('')}${(d.signatures||[]).length?`<h3>Assinaturas</h3>${d.signatures.map(signature=>`<p>${esc(signature.name)} · ${esc(D.signatureModalityLabel(signature.modality))} · ${fmt(signature.signedOn)}${signature.selfieData?' · selfie registrada ao assinar':''}</p>${signature.signatureData?`<img class="doc-signature-proof" src="${signature.signatureData}" alt="Assinatura de ${esc(signature.name)}">`:''}${signature.selfieData?`<img class="doc-selfie-proof" src="${signature.selfieData}" alt="Selfie de ${esc(signature.name)} ao assinar">`:''}`).join('')}`:''}${d.verificationCode?`<p>Código de verificação EstetikSign: <strong>${esc(d.verificationCode)}</strong></p>`:''}${d.hash?`<p>Hash SHA-256: ${esc(d.hash)}</p>`:''}<p>Documento gerado pelo EstetikHub. A versão assinada é a preservada no sistema.</p></body></html>`;
+ }
+ function printDocument(row){
   const frame=document.createElement('iframe');
   frame.id='doc-print-frame';frame.title='Impressão do documento';frame.style.cssText='position:fixed;left:-10000px;width:800px;height:1000px;border:0';
   document.body.append(frame);
   const doc=frame.contentDocument;
-  doc.open();
-  doc.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>${esc(cleanDocTitle(d.title))}</title><link rel="stylesheet" href="/patient-chart.css"><body class="chart-print-body"><h1>Clínica Geane · EstetikHub</h1><h2>${esc(cleanDocTitle(d.title))}</h2><p>Paciente: ${esc(person()?.name||'')}</p><p>Categoria: ${esc(D.documentCategoryLabel(d.category))} · Situação: ${esc(D.documentStatusLabel(d.status))}</p><div class="doc-print-body">${esc(d.body||'')}</div>${(d.clauses||[]).filter(clause=>clause.included).map(clause=>`<h3>${esc(clause.title)}</h3><p>${esc(clause.text)}</p>`).join('')}${(d.signatures||[]).length?`<h3>Assinaturas</h3>${d.signatures.map(signature=>`<p>${esc(signature.name)} · ${esc(D.signatureModalityLabel(signature.modality))} · ${fmt(signature.signedOn)}${signature.selfieData?' · selfie registrada ao assinar':''}</p>${signature.signatureData?`<img class="doc-signature-proof" src="${signature.signatureData}" alt="Assinatura de ${esc(signature.name)}">`:''}${signature.selfieData?`<img class="doc-selfie-proof" src="${signature.selfieData}" alt="Selfie de ${esc(signature.name)} ao assinar">`:''}`).join('')}`:''}${d.verificationCode?`<p>Código de verificação EstetikSign: <strong>${esc(d.verificationCode)}</strong></p>`:''}${d.hash?`<p>Hash SHA-256: ${esc(d.hash)}</p>`:''}<p>Documento gerado pelo EstetikHub. A versão assinada é a preservada no sistema.</p></body></html>`);
-  doc.close();frame.contentWindow.focus();setTimeout(()=>frame.contentWindow.print(),100);
+  doc.open();doc.write(signedDocumentHTML(row));doc.close();
+  frame.contentWindow.focus();setTimeout(()=>frame.contentWindow.print(),100);
+ }
+ // Ver PDF (Geane, 30/12/2026): abre o documento assinado em guia
+ // nova, pronto para baixar. CSS externo e clique ligado daqui,
+ // sem estilo/clique inline (CSP da guia nova bloqueia os dois).
+ function openDocumentPdf(row){
+  const win=window.open('','_blank');
+  if(!win)return ctx.toast('Permita abrir nova guia para ver o PDF.');
+  win.document.open();win.document.write(signedDocumentHTML(row,true));win.document.close();win.focus();
+  const printButton=win.document.getElementById('doc-pdf-print');
+  if(printButton)printButton.addEventListener('click',()=>win.print());
  }
  function viewDocumentModal(row){
   const d=row.data;
@@ -929,13 +940,13 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   return currentPad;
  }
 
- // Selfie da paciente no momento de assinar (Geane, 17/12/2026): foto de
- // verdade, não caixinha. Abre a câmera da frente, mostra a prévia, ela
- // tira e pode tirar outra; sem câmera, escolhe/tirar foto pelo aparelho.
- // A foto é reduzida aqui (até 640px, JPEG) e guardada junto da
- // assinatura como prova — não é divulgação nem reconhecimento facial.
+ // Selfie da paciente no momento de assinar (Geane, 17 e 30/12/2026):
+ // UM quadro só, câmera direto — sem galeria/anexar foto. A câmera tenta
+ // abrir sozinha ao abrir a assinatura; se o navegador pedir permissão
+ // ou bloquear, o mesmo botão abre com um toque. Vídeo e prévia ocupam o
+ // mesmo quadro (nunca dois campos: o CSS respeita o hidden).
  function selfieFields(){
-  return `<section class="doc-selfie"><h4>Selfie da paciente ao assinar *</h4><p class="rel-muted">Foto tirada agora, para comprovar que foi a paciente quem assinou. Fica guardada no documento, só a clínica vê — não é divulgação.</p><video id="doc-selfie-video" class="doc-selfie-media" autoplay playsinline muted hidden></video><img id="doc-selfie-preview" class="doc-selfie-media" alt="Selfie da paciente" hidden><div class="chart-row-actions"><button type="button" class="btn secondary" id="doc-selfie-open">Abrir câmera</button><button type="button" class="btn primary" id="doc-selfie-shoot" hidden>Tirar selfie</button><label class="btn secondary doc-selfie-file">Tirar/escolher foto<input type="file" id="doc-selfie-file" accept="image/*" capture="user" hidden></label></div><p class="rel-muted" id="doc-selfie-status" role="status">Nenhuma selfie ainda — sem ela não assina.</p></section>`;
+  return `<section class="doc-selfie"><h4>Selfie da paciente ao assinar *</h4><p class="rel-muted">Foto tirada agora, na câmera, para comprovar que foi a paciente quem assinou. Fica guardada no documento, só a clínica vê — não é divulgação.</p><div class="doc-selfie-frame"><video id="doc-selfie-video" class="doc-selfie-media" autoplay playsinline muted hidden></video><img id="doc-selfie-preview" class="doc-selfie-media" alt="Selfie da paciente" hidden><span class="doc-selfie-placeholder" id="doc-selfie-placeholder">Câmera</span></div><div class="chart-row-actions"><button type="button" class="btn primary" id="doc-selfie-open">Abrir câmera</button><button type="button" class="btn primary" id="doc-selfie-shoot" hidden>Tirar selfie</button></div><p class="rel-muted" id="doc-selfie-status" role="status">Abrindo a câmera… sem selfie não assina.</p></section>`;
  }
  function shrinkSelfie(source,width,height){
   const scale=Math.min(1,640/Math.max(width,height));
@@ -945,31 +956,30 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   return canvas.toDataURL('image/jpeg',0.72);
  }
  function bindSelfieCapture(form){
-  const video=$('doc-selfie-video'),preview=$('doc-selfie-preview'),openBtn=$('doc-selfie-open'),shootBtn=$('doc-selfie-shoot'),file=$('doc-selfie-file'),status=$('doc-selfie-status');
+  const video=$('doc-selfie-video'),preview=$('doc-selfie-preview'),openBtn=$('doc-selfie-open'),shootBtn=$('doc-selfie-shoot'),status=$('doc-selfie-status'),placeholder=$('doc-selfie-placeholder');
   if(!video||!preview)return {data:()=>form._selfieData||null};
-  let stream=null;
-  const stop=()=>{stream?.getTracks?.().forEach(track=>track.stop());stream=null;video.hidden=true;shootBtn.hidden=true;openBtn.textContent=form._selfieData?'Tirar outra selfie':'Abrir câmera';};
+  let stream=null,opening=false;
+  const stop=()=>{stream?.getTracks?.().forEach(track=>track.stop());stream=null;video.hidden=true;shootBtn.hidden=true;openBtn.hidden=false;openBtn.textContent=form._selfieData?'Tirar outra selfie':'Abrir câmera';if(placeholder)placeholder.hidden=!!form._selfieData;};
   const setSelfie=dataUrl=>{form._selfieData=dataUrl;preview.src=dataUrl;preview.hidden=false;status.textContent='Selfie registrada ✓ Pode tirar outra se ficou ruim.';stop();};
-  openBtn.addEventListener('click',async()=>{
-   if(!navigator.mediaDevices?.getUserMedia){status.textContent='Este aparelho não abriu a câmera aqui — use “Tirar/escolher foto”.';return;}
+  const openCamera=async()=>{
+   if(opening||stream)return;opening=true;
+   if(!navigator.mediaDevices?.getUserMedia){status.textContent='Este aparelho não tem câmera aqui — assine em um aparelho com câmera.';opening=false;return;}
    try{
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
-    video.srcObject=stream;video.hidden=false;preview.hidden=true;shootBtn.hidden=false;openBtn.textContent='Câmera aberta';
+    video.srcObject=stream;video.hidden=false;preview.hidden=true;if(placeholder)placeholder.hidden=true;shootBtn.hidden=false;openBtn.hidden=true;
     status.textContent='Enquadre o rosto e toque em “Tirar selfie”.';
     const watcher=setInterval(()=>{if(!document.contains(video)){stop();clearInterval(watcher);}},1000);
-   }catch(error){status.textContent='Câmera não autorizada — use “Tirar/escolher foto” aqui embaixo.';}
-  });
+   }catch(error){status.textContent='Câmera não autorizada — permita a câmera no navegador e toque em “Abrir câmera”.';}
+   opening=false;
+  };
+  openBtn.addEventListener('click',openCamera);
   shootBtn.addEventListener('click',()=>{
    if(!video.videoWidth)return;
    setSelfie(shrinkSelfie(video,video.videoWidth,video.videoHeight));
   });
-  file.addEventListener('change',()=>{
-   const chosen=file.files?.[0];if(!chosen)return;
-   const url=URL.createObjectURL(chosen),image=new Image();
-   image.onload=()=>{setSelfie(shrinkSelfie(image,image.naturalWidth,image.naturalHeight));URL.revokeObjectURL(url);};
-   image.onerror=()=>{status.textContent='Não consegui ler essa foto — tente outra.';URL.revokeObjectURL(url);};
-   image.src=url;file.value='';
-  });
+  // Abre direto ao entrar na assinatura (o navegador pode pedir a
+  // permissão uma vez; sem permissão, fica o botão — nunca galeria).
+  openCamera();
   return {data:()=>form._selfieData||null,stop};
  }
  function signatureFormFields(row,role='patient'){
@@ -1060,31 +1070,6 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
     resultEl.innerHTML=`<div class="doc-verify-result"><h4>Documento autêntico</h4><p><strong>${esc(result.title||'')}</strong> · ${esc(result.category?D.documentCategoryLabel(result.category):'')} · ${esc(result.status?D.documentStatusLabel(result.status):'')}</p><p>Signatário: ${esc(result.signatoryName||'')} · documento ${esc(result.maskedDocument||'')}</p><p>Modalidade: ${esc(result.modality?D.signatureModalityLabel(result.modality):'—')} · assinado em ${result.signedOn?fmt(result.signedOn):'—'}</p><p>Hash SHA-256: <code>${esc(result.hash||'')}</code></p></div>`;}
    catch(error){resultEl.innerHTML=`<p class="rel-notice error">${esc(error.message||'Código não encontrado.')}</p>`;}};
  }
- function sessionNewModal(){
-  const signable=documents().filter(row=>D.DOCUMENT_SIGNABLE_STATUSES.includes(row.data.status)||row.data.status==='awaiting-signature');
-  if(!signable.length)return ctx.toast('Nenhum documento aguardando assinatura para incluir numa sessão.');
-  if(ctx.modal('Nova sessão de assinatura',`<form id="doc-session-form">${field('Título da sessão *',input('title','Sessão de assinatura — '+fmt(today()),'text','required maxlength="240"'))}${field('Modalidade *',`<select name="mode" required><option value="presential">Presencial — no dispositivo da clínica</option><option value="remote">Remota — link seguro</option></select>`)}<h4>Documentos da sessão</h4>${signable.map((row,index)=>`<label class="finance-check"><input type="checkbox" name="doc-${index}" checked> ${esc(cleanDocTitle(row.data.title))} · ${esc(D.documentCategoryLabel(row.data.category))}</label>`).join('')}${field('Nome do signatário *',input('signatoryName',patientFields().name,'text','required maxlength="240"'))}${field('CPF ou documento *',input('signatoryDocument',patientFields().cpf,'text','required maxlength="60"'))}<div class="rel-form-actions"><button class="btn primary">Abrir sessão</button></div></form>`)===false)return;
-  const form=$('doc-session-form');
-  form.onsubmit=event=>{event.preventDefault();
-   const documentIds=signable.filter((row,index)=>form.elements['doc-'+index]?.checked).map(row=>row.id);
-   if(!documentIds.length)return ctx.toast('Escolha ao menos um documento para a sessão.');
-   const data={title:form.elements.title.value.trim(),mode:form.elements.mode.value,status:'open',documentIds,signatory:{name:form.elements.signatoryName.value.trim(),document:form.elements.signatoryDocument.value.trim(),role:'patient'},events:[{on:today(),by:'Equipe',action:'sessao-aberta',note:'Sessão de assinatura aberta com '+documentIds.length+' documento(s).'}]};
-   ctx.submit(form,'patient-chart-save',ctx.request(null,'signature-session',data),'Sessão de assinatura aberta.');};
- }
- function sessionOpenModal(row){
-  const d=row.data;
-  const docs=d.documentIds.map(id=>documents().find(item=>item.id===id)).filter(Boolean);
-  const allSigned=docs.length&&docs.every(item=>item.data.status==='signed');
-  if(ctx.modal('Sessão de assinatura — '+d.title,`<div>${docs.map(item=>`<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(item.data.title)}</h4><p>${esc(D.documentCategoryLabel(item.data.category))}</p></div><div class="chart-record-actions">${docStatusChip(item)}</div></header><div class="chart-row-actions">${item.data.status==='signed'?`<button type="button" class="rel-link" data-doc-evidence="${esc(item.id)}">Relatório de evidências</button>`:`<button type="button" class="btn primary" data-doc-sign="${esc(item.id)}">Assinar presencial</button><button type="button" class="btn secondary" data-doc-remote="${esc(item.id)}">Enviar no WhatsApp da paciente</button>`}</div></article>`).join('')||'<p class="rel-muted">Nenhum documento nesta sessão.</p>'}${allSigned?'<p class="rel-notice">Todos os documentos desta sessão foram assinados.</p>':''}<div class="rel-form-actions"><button type="button" class="btn secondary" data-doc-session-close="${esc(row.id)}" ${allSigned?'':'disabled'}>Concluir sessão</button></div></div>`)===false)return;
-  // O modal vive no editor, fora do listener de cliques da ficha:
-  // liga os botões da sessão ao mesmo handleClick dos documentos.
-  ctx.editor?.querySelectorAll('[data-doc-evidence],[data-doc-sign],[data-doc-remote],[data-doc-session-close]').forEach(button=>button.addEventListener('click',()=>handleClick(button)));
- }
- async function closeSession(row){
-  const data={...row.data,status:'completed',completedOn:today(),events:[...(row.data.events||[]),{on:today(),by:'Equipe',action:'sessao-concluida',note:'Sessão concluída; todos os documentos assinados.'}]};
-  await ctx.saved('patient-chart-save',{personId:person().id,id:row.id,version:row.version,kind:'signature-session',data,requestId:uuid()},'Sessão concluída.');
-  ctx.editor.close();ctx.setTab('documentos');
- }
  function newDocumentModal(category='contract'){
   if(!templates){loadTemplates().then(()=>newDocumentModal(category));return;}
   if(ctx.modal('Novo documento',`<form id="doc-new-form">${field('Categoria *',`<select name="category" required>${options(D.DOCUMENT_CATEGORIES,category)}</select>`)}${field('Modelo *',`<select name="templateId" required id="doc-new-template"></select>`)}${field('Título *',input('title','','text','required maxlength="240"'))}<div class="rel-form-actions"><button class="btn primary">Criar rascunho</button></div></form>`)===false)return;
@@ -1116,7 +1101,6 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(view.mode==='contracts'||view.mode==='authorizations')return contractsView();
   if(view.mode==='terms')return termsView();
   if(view.mode==='post')return postView();
-  if(view.mode==='signatures')return signaturesView();
   return overviewView();
  }
  function bind(){
@@ -1130,6 +1114,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const findDoc=(name)=>{const element=byAttr(name);if(!element)return null;return documents().find(row=>row.id===element.getAttribute('data-doc-'+name))||null;};
   const viewDoc=findDoc('view-doc');if(viewDoc){viewDocumentModal(viewDoc);return true;}
   const printDoc=findDoc('print');if(printDoc){printDocument(printDoc);return true;}
+  const pdfDoc=findDoc('pdf');if(pdfDoc){openDocumentPdf(pdfDoc);return true;}
   const editDoc=findDoc('edit');if(editDoc){editDocumentModal(editDoc);return true;}
   const reviewDoc=findDoc('review');if(reviewDoc){reviewDocumentModal(reviewDoc);return true;}
   const resendDoc=findDoc('edit-resend');if(resendDoc){reviewDocumentModal(resendDoc,{resend:true});return true;}
@@ -1141,7 +1126,6 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const addendumDoc=findDoc('addendum');if(addendumDoc){addendumModal(addendumDoc);return true;}
   const historyDoc=findDoc('history');if(historyDoc){historyModal(historyDoc);return true;}
   const archiveDoc=findDoc('archive');if(archiveDoc){archiveDocument(archiveDoc);return true;}
-  const sessionDoc=findDoc('session-open');if(sessionDoc){sessionOpenModal(sessionDoc);return true;}
   if(byAttr('new')){newDocumentModal();return true;}
   if(byAttr('contract-new')){loadTemplates().then(()=>contractModal());return true;}
   if(byAttr('post-new')){newDocumentModal('post-guidance');return true;}
@@ -1159,7 +1143,6 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(byAttr('anamnesis-review')){anamnesisReviewModal();return true;}
   if(byAttr('auth-edit')){authEditorModal();return true;}
   if(byAttr('auth-revoke')){authRevokeModal();return true;}
-  if(byAttr('session-new')){sessionNewModal();return true;}
   if(byAttr('verify')){verifyModal();return true;}
   if(byAttr('template-new')){templateEditorModal(null);return true;}
   const generateTemplate=byAttr('template-generate');if(generateTemplate){const template=(templates||[]).find(row=>row.id===generateTemplate.getAttribute('data-doc-template-generate'));if(template)generateManualDocument(template).catch(error=>ctx.toast(error.message));return true;}
@@ -1168,7 +1151,6 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const duplicateTemplate=byAttr('template-duplicate');if(duplicateTemplate){const template=(templates||[]).find(row=>row.id===duplicateTemplate.getAttribute('data-doc-template-duplicate'));if(template)templateEditorModal({...template,id:undefined,name:template.name+' (cópia)',version:1});return true;}
   const archiveTemplate=byAttr('template-archive');if(archiveTemplate){const template=(templates||[]).find(row=>row.id===archiveTemplate.getAttribute('data-doc-template-archive'));if(template)ctx.saved('document-template-save',{id:template.id,version:template.version,requestId:uuid(),data:{...template,active:false}},'Modelo arquivado.').then(async()=>{await loadTemplates(true);ctx.setTab('documentos');});return true;}
   const restoreTemplate=byAttr('template-restore');if(restoreTemplate){const template=(templates||[]).find(row=>row.id===restoreTemplate.getAttribute('data-doc-template-restore'));if(template)ctx.saved('document-template-save',{id:template.id,version:template.version,requestId:uuid(),data:{...template,active:true}},'Modelo reativado.').then(async()=>{await loadTemplates(true);ctx.setTab('documentos');});return true;}
-  const closeSessionButton=byAttr('session-close');if(closeSessionButton){const session=sessions().find(row=>row.id===closeSessionButton.getAttribute('data-doc-session-close'));if(session)closeSession(session);return true;}
   return false;
  }
  return {

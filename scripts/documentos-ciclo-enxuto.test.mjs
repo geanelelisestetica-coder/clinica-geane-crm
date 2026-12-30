@@ -28,7 +28,7 @@ test('visão geral e ciclo sem textinhos, linha com Reenviar Assinar aqui Abrir'
  assert.doesNotMatch(ui,/Preciso assinar/);
  assert.doesNotMatch(rel,/Preciso assinar/);
  assert.doesNotMatch(ui,/'Assinaturas'/);
- assert.match(ui,/\['signatures','Sessões'\]/);
+ assert.doesNotMatch(ui,/\['signatures','Sessões'\]/);
  assert.match(premium,/\['documentos','Documentos','file'\]/);
  assert.match(app,/documentos:relationshipBundle/);
  assert.match(rel,/DOCS='documentos'/);

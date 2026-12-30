@@ -42,7 +42,7 @@ test('termos só a lista de baixo, sem resumo duplicado em cima',()=>{
  assert.match(terms,/Gerar termo — escolher qual/);
  assert.doesNotMatch(terms,/cycle\.consents|fin-list|Sem assinatura/);
  // Outras abas sem a mesma duplicação: pós só lista, contratos só lista.
- const post=ui.slice(ui.indexOf('function postView()'),ui.indexOf('function signaturesView()'));
+ const post=ui.slice(ui.indexOf('function postView()'),ui.indexOf('function signedDocumentHTML(row'));
  assert.match(post,/docList\(rows\)/); assert.doesNotMatch(post,/fin-list/);
  assert.match(css,/\.doc-pending-row\{display:grid;grid-template-columns:minmax\(240px,1fr\) auto auto/);
  assert.match(css,/\.doc-pending-actions\{[^}]*max-width:560px/);

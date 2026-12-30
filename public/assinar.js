@@ -72,12 +72,11 @@ async function start(){
   +'<label class="pub-field"><span>Código de 6 dígitos enviado pela clínica *</span><input type="text" name="code" required maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="000000"></label>'
   +'<div class="pub-selfie"><span class="pub-q-label">Sua selfie ao assinar *</span>'
   +'<p class="pub-muted">Tire uma foto sua agora, para comprovar que foi você quem assinou. Ela fica guardada junto do documento, só a clínica vê — não é divulgação.</p>'
-  +'<video id="pub-selfie-video" class="pub-selfie-media" autoplay playsinline muted hidden></video>'
-  +'<img id="pub-selfie-preview" class="pub-selfie-media" alt="Sua selfie" hidden>'
-  +'<div class="pub-selfie-actions"><button type="button" class="pub-btn pub-btn-ghost" id="pub-selfie-open">Abrir câmera</button>'
-  +'<button type="button" class="pub-btn pub-btn-ghost" id="pub-selfie-shoot" hidden>Tirar selfie</button>'
-  +'<label class="pub-btn pub-btn-ghost pub-selfie-file">Tirar/escolher foto<input type="file" id="pub-selfie-file" accept="image/*" capture="user" hidden></label></div>'
-  +'<p class="pub-muted" id="pub-selfie-status" role="status">Nenhuma selfie ainda — sem ela não dá para assinar.</p></div>'
+  +'<div class="pub-selfie-frame"><video id="pub-selfie-video" class="pub-selfie-media" autoplay playsinline muted hidden></video>'
+  +'<img id="pub-selfie-preview" class="pub-selfie-media" alt="Sua selfie" hidden><span class="pub-selfie-placeholder" id="pub-selfie-placeholder">Câmera</span></div>'
+  +'<div class="pub-selfie-actions"><button type="button" class="pub-btn" id="pub-selfie-open">Abrir câmera</button>'
+  +'<button type="button" class="pub-btn" id="pub-selfie-shoot" hidden>Tirar selfie</button></div>'
+  +'<p class="pub-muted" id="pub-selfie-status" role="status">Abrindo a câmera… sem selfie não dá para assinar.</p></div>'
   +'<span class="pub-q-label">Sua assinatura (desenhe com o dedo) *</span>'
   +'<canvas id="pub-pad" class="pub-pad" aria-label="Área de assinatura"></canvas>'
   +'<button type="button" class="pub-btn pub-btn-ghost" id="pub-pad-clear">Limpar assinatura</button>'
@@ -106,29 +105,27 @@ async function start(){
   };
   form.addEventListener('change',apply);form.addEventListener('input',apply);apply();
  }
- // Selfie no momento de assinar: câmera da frente ou foto do aparelho,
- // reduzida aqui (até 640px, JPEG) para caber no envio.
- let selfieData=null,selfieStream=null;
- const selfieVideo=document.getElementById('pub-selfie-video'),selfiePreview=document.getElementById('pub-selfie-preview'),selfieOpen=document.getElementById('pub-selfie-open'),selfieShoot=document.getElementById('pub-selfie-shoot'),selfieFile=document.getElementById('pub-selfie-file'),selfieStatus=document.getElementById('pub-selfie-status');
- const stopSelfieCamera=()=>{selfieStream?.getTracks?.().forEach(track=>track.stop());selfieStream=null;selfieVideo.hidden=true;selfieShoot.hidden=true;selfieOpen.textContent=selfieData?'Tirar outra selfie':'Abrir câmera';};
+ // Selfie no momento de assinar (Geane, 30/12/2026): UM quadro só,
+ // câmera direto, sem galeria/anexar foto. Tenta abrir sozinha; se o
+ // navegador pedir permissão ou bloquear, o botão abre com um toque.
+ let selfieData=null,selfieStream=null,selfieOpening=false;
+ const selfieVideo=document.getElementById('pub-selfie-video'),selfiePreview=document.getElementById('pub-selfie-preview'),selfieOpen=document.getElementById('pub-selfie-open'),selfieShoot=document.getElementById('pub-selfie-shoot'),selfieStatus=document.getElementById('pub-selfie-status'),selfiePlaceholder=document.getElementById('pub-selfie-placeholder');
+ const stopSelfieCamera=()=>{selfieStream?.getTracks?.().forEach(track=>track.stop());selfieStream=null;selfieVideo.hidden=true;selfieShoot.hidden=true;selfieOpen.hidden=false;selfieOpen.textContent=selfieData?'Tirar outra selfie':'Abrir câmera';if(selfiePlaceholder)selfiePlaceholder.hidden=!!selfieData;};
  const shrinkSelfie=(source,width,height)=>{const scale=Math.min(1,640/Math.max(width,height));const shot=document.createElement('canvas');shot.width=Math.max(1,Math.round(width*scale));shot.height=Math.max(1,Math.round(height*scale));shot.getContext('2d').drawImage(source,0,0,shot.width,shot.height);return shot.toDataURL('image/jpeg',0.72);};
  const setSelfie=dataUrl=>{selfieData=dataUrl;selfiePreview.src=dataUrl;selfiePreview.hidden=false;selfieStatus.textContent='Selfie registrada ✓ Pode tirar outra se ficou ruim.';stopSelfieCamera();};
- selfieOpen.addEventListener('click',async()=>{
-  if(!navigator.mediaDevices?.getUserMedia){selfieStatus.textContent='Este aparelho não abriu a câmera aqui — use “Tirar/escolher foto”.';return;}
+ const openSelfieCamera=async()=>{
+  if(selfieOpening||selfieStream)return;selfieOpening=true;
+  if(!navigator.mediaDevices?.getUserMedia){selfieStatus.textContent='Este aparelho não tem câmera aqui — assine em um aparelho com câmera.';selfieOpening=false;return;}
   try{
    selfieStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
-   selfieVideo.srcObject=selfieStream;selfieVideo.hidden=false;selfiePreview.hidden=true;selfieShoot.hidden=false;selfieOpen.textContent='Câmera aberta';
+   selfieVideo.srcObject=selfieStream;selfieVideo.hidden=false;selfiePreview.hidden=true;if(selfiePlaceholder)selfiePlaceholder.hidden=true;selfieShoot.hidden=false;selfieOpen.hidden=true;
    selfieStatus.textContent='Enquadre seu rosto e toque em “Tirar selfie”.';
-  }catch(error){selfieStatus.textContent='Câmera não autorizada — use “Tirar/escolher foto” aqui embaixo.';}
- });
+  }catch(error){selfieStatus.textContent='Câmera não autorizada — permita a câmera no navegador e toque em “Abrir câmera”.';}
+  selfieOpening=false;
+ };
+ selfieOpen.addEventListener('click',openSelfieCamera);
  selfieShoot.addEventListener('click',()=>{if(selfieVideo.videoWidth)setSelfie(shrinkSelfie(selfieVideo,selfieVideo.videoWidth,selfieVideo.videoHeight));});
- selfieFile.addEventListener('change',()=>{
-  const chosen=selfieFile.files?.[0];if(!chosen)return;
-  const url=URL.createObjectURL(chosen),image=new Image();
-  image.onload=()=>{setSelfie(shrinkSelfie(image,image.naturalWidth,image.naturalHeight));URL.revokeObjectURL(url);};
-  image.onerror=()=>{selfieStatus.textContent='Não consegui ler essa foto — tente outra.';URL.revokeObjectURL(url);};
-  image.src=url;selfieFile.value='';
- });
+ openSelfieCamera();
  // Assinatura desenhada.
  const canvas=document.getElementById('pub-pad');
  const context=canvas.getContext('2d');

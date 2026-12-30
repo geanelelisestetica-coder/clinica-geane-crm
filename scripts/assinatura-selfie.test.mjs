@@ -56,7 +56,7 @@ test('profissional assina depois sem repetir a selfie da paciente',()=>{
  assert.ok(!('selfieData' in verified),'verificação pública nunca expõe a foto');
 });
 
-test('link público e presencial pedem a selfie com câmera e alternativa de foto',async()=>{
+test('link público e presencial pedem a selfie só na câmera, sem galeria',async()=>{
  const [publicJs,chartUi,vercel]=await Promise.all([
   readFile('public/assinar.js','utf8'),
   readFile('public/patient-chart-documents-ui.js','utf8'),
@@ -64,7 +64,7 @@ test('link público e presencial pedem a selfie com câmera e alternativa de fot
  ]);
  for(const source of [publicJs,chartUi]){
   assert.match(source,/getUserMedia\(\{video:\{facingMode:'user'\}/);
-  assert.match(source,/capture="user"/);
+  assert.doesNotMatch(source,/Tirar\/escolher foto/,'sem galeria (Geane, 30/12/2026)');
   assert.match(source,/Tirar selfie/);
   assert.match(source,/selfieData/);
  }
