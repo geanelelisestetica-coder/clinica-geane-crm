@@ -872,11 +872,12 @@ globalThis.GeaneDashboardUI={install(B){
  // gravados no servidor (clinic-confirmation) para valer em todos os
  // aparelhos. Enquanto a leitura não chega, vale o modelo padrão.
  const DEFAULT_CONFIRM_TEMPLATE='Olá, {nome}! Confirmando seu atendimento de {data} às {hora} — {procedimento}. Pode confirmar por aqui?';
- let confirmation={template:DEFAULT_CONFIRM_TEMPLATE,templateVersion:0,sent:{},sentVersion:0},confirmationLoading=null,confirmationSaving=false;
+ let confirmation={template:DEFAULT_CONFIRM_TEMPLATE,templateVersion:0,sent:{},sentVersion:0},confirmationLoading=null,confirmationSaving=false,confirmationLoaded=false;
  const renderConfirm=(name,on,time,title)=>confirmation.template.replaceAll('{nome}',firstNameOf(name)).replaceAll('{data}',shortDayLabel(on)).replaceAll('{hora}',time||'').replaceAll('{procedimento}',title||'atendimento').replace(/\s+/g,' ').trim();
- function loadConfirmation(){
+ function loadConfirmation(force=false){
+  if(confirmationLoaded&&!force)return Promise.resolve(confirmation);
   if(confirmationLoading)return confirmationLoading;
-  confirmationLoading=B.api('clinic-confirmation').then(value=>{if(value&&typeof value.template==='string')confirmation={template:value.template,templateVersion:value.templateVersion||0,sent:value.sent||{},sentVersion:value.sentVersion||0};paintDay();return value;}).catch(()=>null).finally(()=>{confirmationLoading=null;});
+  confirmationLoading=B.api('clinic-confirmation').then(value=>{confirmationLoaded=true;if(value&&typeof value.template==='string')confirmation={template:value.template,templateVersion:value.templateVersion||0,sent:value.sent||{},sentVersion:value.sentVersion||0};paintDay();return value;}).catch(()=>null).finally(()=>{confirmationLoading=null;});
   return confirmationLoading;
  }
  async function toggleReminderSent(key){
@@ -892,7 +893,7 @@ globalThis.GeaneDashboardUI={install(B){
    globalThis.GeaneSavedIndicator?.show?.('eh-reminders-panel',{});
   }catch(error){
    B.toast?.(error.message||'Não foi possível salvar a marcação.');
-   void loadConfirmation();
+   void loadConfirmation(true);
   }finally{confirmationSaving=false;}
  }
  function buildReminders(today){
@@ -1264,7 +1265,7 @@ function paintMetrics(){
   for(const id of ['records-section','stats','source-tabs','backup-section','new-record','export'])$(id)?.classList.add('hidden');
   $('page-title').textContent=$('breadcrumb').textContent=view==='agenda'?'Agenda':view==='metrics'?'Métricas':view==='gestao'?'Gestão':'Meu dia';
   $('page-subtitle').textContent=view==='metrics'?'Funil, procedimentos, pacientes e origens.':view==='gestao'?'Financeiro, métricas e precificação da clínica.':'';
-  paint();if(view!=='agenda')void loadFinance(entering);void loadClinical(entering);
+  paint();if(view!=='agenda')void loadFinance();void loadClinical();
   return true;
  }
  return {render,refresh(){if(active){if(screen!=='agenda')void loadFinance(true);void loadClinical(true);}},canRefresh:()=>true,invalidate(){financeLoadedKey='';clinicalLoadedKey='';},clear(){financeGeneration++;finance=null;financeError='';financeLoadedKey='';clinical=null;clinicalError='';clinicalLoadedKey='';agendaOn='';agendaFormCtx=null;document.body.classList.remove('grade-modal-open');agendaMode=defaultAgendaMode();metricsMonth='';metricsPeriod='month';drill=null;dayDrill=null;analyticsAnswer=null;section.replaceChildren();}};
