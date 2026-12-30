@@ -84,7 +84,7 @@ test('o contrato gerado do planejamento preenche os campos dinâmicos e detecta 
  assert.deepEqual(doc.missingFields,[]);
  assert.equal(doc.executionDeadline,'2027-04-26');
  assert.equal(doc.fields.sessionValidity,'26/04/2027');
- assert.equal(DOCUMENT_FIELD_LABELS.sessionValidity,'Validade das sessões (informar data de término)');
+ assert.equal(DOCUMENT_FIELD_LABELS.sessionValidity,'Validade das sessões');
  const defaultValidity=buildContractDocument({patient,clinic,contract:{...contract,terms:{}},planning,template:contractTemplate,today});
  assert.equal(defaultValidity.fields.sessionValidity,'26/10/2027');
  assert.equal(defaultValidity.executionDeadline,'2027-10-26');
@@ -308,8 +308,8 @@ test('ajustes jurídicos: imagem específica, retorno registrado e TCLEs com col
  const botox=templates.find(row=>row.id==='tpl-consent-botox');
  assert.match(botox.body,/entre 15 e 30 dias/);assert.match(botox.body,/após 30 dias, o retorno não será realizado/);
  const contract=templates.find(row=>row.id==='tpl-contract');
- assert.equal(contract.version,4);
- for(const phrase of ['QUADRO-RESUMO DA CONTRATAÇÃO','Forma e condições de pagamento:','Condições específicas da contratação (se houver):','multa compensatória de 10% (dez por cento), exclusivamente sobre o saldo a devolver','prazo mínimo legal de 20 anos','finalidade e prazo serão especificados no respectivo Termo de Consentimento Livre e Esclarecido (TCLE)'])assert.ok(contract.body.includes(phrase),'contrato sem: '+phrase);
+ assert.equal(contract.version,6);
+ for(const phrase of ['QUADRO-RESUMO DA CONTRATAÇÃO','Forma e condições de pagamento:','Condições específicas da contratação:','multa compensatória de 10% (dez por cento), exclusivamente sobre o saldo a devolver','prazo mínimo legal de 20 anos','finalidade e prazo serão especificados no respectivo Termo de Consentimento Livre e Esclarecido (TCLE)'])assert.ok(contract.body.includes(phrase),'contrato sem: '+phrase);
  const guidance=templates.filter(row=>['post-guidance','pre-guidance'].includes(row.category));
  assert.equal(guidance.length,12);
  for(const template of guidance)assert.ok(template.body.includes('Canal para adversidades e intercorrências: comunique a clínica imediatamente pelo WhatsApp (31) 99312-6906'),template.id);

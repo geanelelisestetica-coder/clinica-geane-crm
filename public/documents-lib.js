@@ -118,19 +118,19 @@ const signatureModalityLabel=id=>SIGNATURE_MODALITIES.find(([key])=>key===id)?.[
 
 // Campos dinâmicos (§6): de onde cada valor vem, sem recadastro.
 const DOCUMENT_FIELD_SOURCES={
- patient:['name','cpf','document','birthDate','phone','email','legalGuardian'],
+ patient:['name','cpf','document','birthDate','phone','email','address','legalGuardian'],
  clinic:['clinicName','clinicTradeName','clinicCnpj','clinicAddress','clinicPhone','clinicEmail','professionalName','professionalRegistration'],
  contract:['contractTitle','contractedItems','contractedOn','executionDeadline','sessionValidity','total','discount','finalAmount','paymentMethod','installments','installmentAmount','dueDates','downPayment','courtesies','notContractedItems','objectives','paymentTerms','specificConditions'],
  finance:['credits','barters','payerName','beneficiaryName'],
 };
 const DOCUMENT_FIELD_LABELS={
  name:'Nome da paciente',cpf:'CPF',document:'Documento de identificação',birthDate:'Data de nascimento',
- phone:'Telefone',email:'E-mail',legalGuardian:'Responsável legal',
+ phone:'Telefone',email:'E-mail',address:'Endereço',legalGuardian:'Responsável legal',
  clinicName:'Razão social da clínica',clinicTradeName:'Nome comercial',clinicCnpj:'CNPJ',
  clinicAddress:'Endereço da clínica',clinicPhone:'Telefone/WhatsApp da clínica',clinicEmail:'E-mail da clínica (canal de privacidade)',professionalName:'Profissional responsável',professionalRegistration:'Registro profissional',
  contractTitle:'Contratação',contractedItems:'Serviços contratados',contractedOn:'Data da contratação',
- executionDeadline:'Validade das sessões (conforme procedimento/plano contratado)',sessionValidity:'Validade das sessões (informar data de término)',total:'Valor total antes dos descontos',discount:'Descontos',finalAmount:'Valor final contratado',
- paymentTerms:'Forma e condições de pagamento',specificConditions:'Condições específicas da contratação (se houver)',
+ executionDeadline:'Validade das sessões',sessionValidity:'Validade das sessões',total:'Valor total antes do desconto',discount:'Desconto',finalAmount:'Valor final contratado',
+ paymentTerms:'Forma e condições de pagamento',specificConditions:'Condições específicas da contratação',
  paymentMethod:'Forma de pagamento',installments:'Número de parcelas',installmentAmount:'Valor das parcelas',
  dueDates:'Vencimentos',downPayment:'Entrada',courtesies:'Cortesias',notContractedItems:'Não contratados',
  objectives:'Objetivos do tratamento',credits:'Créditos',barters:'Permutas',
@@ -395,17 +395,37 @@ function whatsappHref(phone,message=''){
 // manuais por contrato, editáveis na conferência antes de aprovar e
 // enviar. Podem vir pré-preenchidos só de fonte real do sistema
 // (forma/parcelas registradas) e continuam editáveis; sem fonte,
-// ficam vazios — nunca inventados. No texto, vazio vira a linha
-// em branco do modelo.
+// ficam vazios — nunca inventados. No texto da cliente, campo
+// vazio some do quadro-resumo (sem linha em branco nem ____).
 const CONTRACT_MANUAL_FIELDS=['paymentTerms','specificConditions'];
+// Quadro-resumo simples (Geane, 30/12/2026): contratante completa
+// quando houver fonte (nome, CPF, nascimento, telefone, e-mail e
+// endereço), serviços, valores, pagamento, data e validade.
+// Instrução de preenchimento
+// entre parênteses e linha ____ são para quem preenche — nunca vão
+// para o texto que a cliente vê. Campo vazio some do quadro;
+// condições específicas só aparecem preenchidas; valor antes do
+// desconto e desconto só aparecem com fonte real, sem inventar.
 const CONTRACT_FIELD_LINES={
- name:'Nome',cpf:'CPF',birthDate:'Data de nascimento',phone:'Telefone',email:'E-mail',
- clinicCnpj:'CNPJ',clinicAddress:'Endereço',clinicPhone:'Telefone/WhatsApp',clinicEmail:'E-mail',
- contractTitle:'Modalidade e título',objectives:'Objetivos do tratamento',contractedOn:'Data da contratação',
- sessionValidity:'Validade das sessões (informar data de término)',total:'Valor total antes dos descontos',
- discount:'Descontos',finalAmount:'Valor final contratado',
- paymentTerms:'Forma e condições de pagamento',specificConditions:'Condições específicas da contratação (se houver)',
+ name:'Paciente',cpf:'CPF',birthDate:'Data de nascimento',phone:'Telefone',
+ email:'E-mail',address:'Endereço',clinicName:'Contratada',clinicCnpj:'CNPJ',
+ professionalName:'Profissional responsável',professionalRegistration:'Registro profissional',
+ contractTitle:'Contratação',contractedItems:'Serviços contratados',contractedOn:'Data da contratação',
+ sessionValidity:'Validade das sessões',total:'Valor total antes do desconto',
+ discount:'Desconto',finalAmount:'Valor final contratado',
+ paymentTerms:'Forma e condições de pagamento',specificConditions:'Condições específicas da contratação',
 };
+// Rótulos antigos do quadro, para limpar contrato já gerado e ainda
+// não assinado ao conferir/editar (assinado nunca passa por aqui).
+const CONTRACT_LEGACY_LABELS=[
+ [/^Nome:/m,'Paciente:'],
+ [/^Modalidade e título:/m,'Contratação:'],
+ [/^Procedimentos efetivamente contratados[^:\n]*:\n/m,'Serviços contratados: '],
+ [/^Validade das sessões \(informar data de término\):/m,'Validade das sessões:'],
+ [/^Valor total antes dos descontos:/m,'Valor total antes do desconto:'],
+ [/^Descontos:/m,'Desconto:'],
+ [/^Condições específicas da contratação \(se houver\):/m,'Condições específicas da contratação:'],
+];
 const escapeRegExp=value=>String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 // Reescreve as linhas "Rótulo: valor" do quadro-resumo a partir dos
 // campos conferidos/editados — inclusive quando o campo nasceu vazio
@@ -421,17 +441,78 @@ function isDuplicateContractTitle(fields={}){
  const title=normalizeContractText(fields.contractTitle),items=normalizeContractText(fields.contractedItems);
  return Boolean(title&&items&&(title===items||items.startsWith(title+' ')||items.includes(' '+title+' ')));
 }
+const parseMoneyText=value=>{const text=String(value??'').replace(/[^\d,.-]/g,'');if(!text)return null;const number=Number(text.includes(',')?text.replace(/\./g,'').replace(',','.'):text);return Number.isFinite(number)?number:null;};
+function cleanContractSummary(text,fields={}){
+ const at=text.search(/\nCLÁUSULA\s/);
+ const head=at>=0?text.slice(0,at):text,rest=at>=0?text.slice(at):'';
+ if(!head.includes('QUADRO-RESUMO'))return text;
+ // Desconto só com fonte: sem desconto real, some também o valor
+ // antes dele (seria só repetir o valor final). Com desconto e sem
+ // valor antes, fica só o desconto — nada é calculado/inventado.
+ const lineValue=label=>{const match=head.match(new RegExp('^'+escapeRegExp(label)+':\\s*(.*)$','m'));return match?match[1].trim():'';};
+ const discountValue=parseMoneyText('discount' in fields?fields.discount:lineValue('Desconto'));
+ const showDiscount=discountValue!==null&&discountValue>0;
+ const lines=[];
+ let section='';
+ for(let line of head.split('\n')){
+  const trimmed=line.trim();
+  if(!trimmed)continue;
+  if(['CONTRATANTE','CONTRATADA','CONTRATAÇÃO'].includes(trimmed)){section=trimmed;continue;}
+  if(/^Objetivos do tratamento:/.test(trimmed))continue;
+  // Contratante completa fica; contato/endereço da clínica sai do
+  // quadro simples (a contratada fica curta: nome, CNPJ, profissional).
+  if(section==='CONTRATADA'&&/^(Telefone|Telefone\/WhatsApp|E-mail|Endereço):/.test(trimmed))continue;
+  if(/^Profissional responsável:/.test(trimmed)&&trimmed.includes(', registro ')){
+   const [who,registration]=trimmed.split(', registro ');
+   if(who.replace(/^Profissional responsável:\s*/,'').trim())lines.push(who.trim());
+   if(registration.trim())lines.push('Registro profissional: '+registration.trim());
+   continue;
+  }
+  // Linha da clínica sem rótulo no modelo antigo: "Nome (comercial)".
+  if(trimmed&&!trimmed.includes(':')&&trimmed!=='CONTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS'&&trimmed!=='QUADRO-RESUMO DA CONTRATAÇÃO'){
+   lines.push('Contratada: '+trimmed.replace(/\s*\([^)]*\)\s*$/,''));
+   continue;
+  }
+  line=line.replace(/\s*_{3,}\s*$/,'').trimEnd();
+  const match=line.match(/^([^:\n]{2,80}):\s*(.*)$/);
+  if(match){
+   const label=match[1].trim(),value=match[2].trim();
+   if(!value||/^_+$/.test(value))continue;
+   if(label==='Desconto'&&!showDiscount)continue;
+   if(label==='Valor total antes do desconto'&&!showDiscount)continue;
+   if(label==='Contratação'&&normalizeContractText(value)==='contratacao')continue;
+  }
+  lines.push(line);
+ }
+ return lines.join('\n').replace('CONTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS\n','CONTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS\n\n').replace('QUADRO-RESUMO DA CONTRATAÇÃO\n','QUADRO-RESUMO DA CONTRATAÇÃO\n\n').trimEnd()+'\n'+rest;
+}
 function applyContractFieldLines(body,fields={}){
  let text=String(body||'');
- if(isDuplicateContractTitle(fields))text=text.replace(/^Modalidade e título:[^\n]*\n?/m,'');
- for(const [key,label] of Object.entries(CONTRACT_FIELD_LINES)){
+ for(const [pattern,label] of CONTRACT_LEGACY_LABELS)text=text.replace(pattern,label);
+ if(isDuplicateContractTitle(fields))text=text.replace(/^Contratação:[^\n]*\n?/m,'');
+ const order=Object.entries(CONTRACT_FIELD_LINES);
+ for(const [key,label] of order){
   if(!(key in fields))continue;
   const value=String(fields[key]??'').trim();
-  const shown=value||(CONTRACT_MANUAL_FIELDS.includes(key)?'______________________________________':'');
-  const pattern=new RegExp('^('+escapeRegExp(label)+':)[^\\n]*','m');
-  if(pattern.test(text))text=text.replace(pattern,'$1 '+(shown||''));
+  const pattern=new RegExp('^'+escapeRegExp(label)+':[^\\n]*(\\n|$)','m');
+  if(pattern.test(text)){text=text.replace(pattern,value?label+': '+value+'$1':'');continue;}
+  // Campo vazio some do quadro; ao preencher na conferência, a
+  // linha volta na posição certa do quadro-resumo.
+  if(!value||!text.includes('QUADRO-RESUMO'))continue;
+  if(key==='contractTitle'&&(isDuplicateContractTitle(fields)||normalizeContractText(value)==='contratacao'))continue;
+  const at=text.search(/\nCLÁUSULA\s/);
+  const head=at>=0?text.slice(0,at):text,rest=at>=0?text.slice(at):'';
+  const lines=head.split('\n');
+  const myIndex=order.findIndex(([rowKey])=>rowKey===key);
+  let insertAt=lines.length;
+  for(let i=0;i<lines.length;i++){
+   const found=order.findIndex(([,rowLabel])=>lines[i].startsWith(rowLabel+':'));
+   if(found>myIndex){insertAt=i;break;}
+  }
+  lines.splice(insertAt,0,label+': '+value);
+  text=lines.join('\n')+rest;
  }
- return text;
+ return cleanContractSummary(text,fields);
 }
 // Frase que o contrato antigo gravava sozinho no campo manual.
 // Campo manual é da Geane: sem fonte, vazio — essa frase nunca é
@@ -487,7 +568,7 @@ const AUTOMATIC_LABEL_KEYS={
  'e-mail':'email','email':'email','e-mail da paciente':'email','email da paciente':'email',
  'clinica':'clinicName','nome da clinica':'clinicName','razao social':'clinicName','razao social da clinica':'clinicName','contratada':'clinicName',
  'nome comercial':'clinicTradeName','cnpj':'clinicCnpj','cnpj da clinica':'clinicCnpj',
- 'endereco da clinica':'clinicAddress','telefone da clinica':'clinicPhone','whatsapp da clinica':'clinicPhone',
+ 'endereco':'address','endereco da paciente':'address','endereco da clinica':'clinicAddress','telefone da clinica':'clinicPhone','whatsapp da clinica':'clinicPhone',
  'e-mail da clinica':'clinicEmail','email da clinica':'clinicEmail',
  'profissional':'professionalName','profissional responsavel':'professionalName','responsavel tecnica':'professionalName',
  'registro profissional':'professionalRegistration',
@@ -748,7 +829,7 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
  const sessionValidity=contract.terms?.sessionValidity||contract.sessionValidity||contract.terms?.endOn||contract.endOn||defaultSessionValidity(contractedOn);
  const executionDeadline=contract.terms?.endOn||contract.endOn||(/^\d{4}-\d{2}-\d{2}/.test(String(sessionValidity))?sessionValidity:defaultSessionValidity(contractedOn));
  const context={
-  patient:{name:patient.name||'',cpf:patient.cpf||'',document:patient.document||'',birthDate:patient.birthDate||'',phone:patient.phone||'',email:patient.email||'',legalGuardian:patient.legalGuardian||''},
+  patient:{name:patient.name||'',cpf:patient.cpf||'',document:patient.document||'',birthDate:patient.birthDate||'',phone:patient.phone||'',email:patient.email||'',address:patient.address||'',legalGuardian:patient.legalGuardian||''},
   clinic:{clinicName:clinic.name||clinic.clinicName||'Clínica Geane',clinicTradeName:clinic.tradeName||clinic.clinicTradeName||'EstetikHub',clinicCnpj:clinic.cnpj||clinic.clinicCnpj||'',clinicAddress:clinic.address||clinic.clinicAddress||'',clinicPhone:clinic.phone||clinic.clinicPhone||'',clinicEmail:clinic.email||clinic.clinicEmail||'',professionalName:clinic.professionalName||'Dra. Geane Lelis',professionalRegistration:clinic.professionalRegistration||''},
   contract:{
    contractTitle:contract.title||'Contratação',
@@ -802,7 +883,7 @@ function buildContractDocument({patient={},clinic={},contract={},planning=null,l
  const manualFields={paymentTerms:context.contract.paymentTerms||'',specificConditions:context.contract.specificConditions||''};
  const missing=[...resolved.missing];
  if(template&&String(template.body||'').includes('Forma e condições de pagamento:')&&!manualFields.paymentTerms&&!missing.includes('paymentTerms'))missing.push('paymentTerms');
- const rendered={body:template?applyContractFieldLines(fillFields(template.body),{contractTitle:context.contract.contractTitle,contractedItems:resolved.values.contractedItems||'',...manualFields}):'',missing};
+ const rendered={body:template?applyContractFieldLines(fillFields(template.body),{...resolved.values,...manualFields}):'',missing:missing.filter(key=>!['total','discount','specificConditions','birthDate','phone','email','address'].includes(key))};
  return {
   category:'contract',title:`Contrato — ${context.contract.contractTitle}`,
   templateId:template?.id||null,templateVersion:template?.version||null,
@@ -1200,7 +1281,7 @@ function buildImageAuthorizationDocument({patient={},clinic={},template=null,pur
  const normalized=validateImageAuthorization({purposes}).purposes;
  const chosenTerm=IMAGE_TERM_OPTIONS.some(([id])=>id===String(term))?String(term):'until-revoked';
  const context={
-  patient:{name:patient.name||'',cpf:patient.cpf||'',document:patient.document||'',birthDate:patient.birthDate||'',phone:patient.phone||'',email:patient.email||'',legalGuardian:patient.legalGuardian||''},
+  patient:{name:patient.name||'',cpf:patient.cpf||'',document:patient.document||'',birthDate:patient.birthDate||'',phone:patient.phone||'',email:patient.email||'',address:patient.address||'',legalGuardian:patient.legalGuardian||''},
   clinic:{clinicName:clinic.name||clinic.clinicName||'Clínica Geane',clinicTradeName:clinic.tradeName||clinic.clinicTradeName||'EstetikHub',clinicCnpj:clinic.cnpj||clinic.clinicCnpj||'',clinicAddress:clinic.address||clinic.clinicAddress||'',clinicPhone:clinic.phone||clinic.clinicPhone||'',clinicEmail:clinic.email||clinic.clinicEmail||'',professionalName:clinic.professionalName||'Dra. Geane Lelis',professionalRegistration:clinic.professionalRegistration||''},
  };
  const rendered=template?renderDocumentBody(template,context):{body:'Termo de uso de imagem',missing:[]};
@@ -2043,37 +2124,29 @@ Estas orientações complementam o termo de consentimento (TCLE) do procedimento
 
 ${DOC_CUIDADOS_RODAPE}`,clauses:[],questions:[],procedureKeys:['botox'],signatureAreas:[],active:true},
  // ── Contrato geral adaptável ────────────────────────────────────────
- {id:'tpl-contract',version:4,name:'Contrato de prestação de serviços estéticos',category:'contract',description:'Contrato consolidado (Geane, 29/12/2026) — quadro-resumo preenchido pela contratação, forma de pagamento e condições específicas editáveis por contrato na conferência antes do envio.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`CONTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS
+ {id:'tpl-contract',version:6,name:'Contrato de prestação de serviços estéticos',category:'contract',description:'Contrato consolidado (Geane, 29/12/2026) — quadro-resumo preenchido pela contratação, forma de pagamento e condições específicas editáveis por contrato na conferência antes do envio.',header:DOC_HEADER,footer:DOC_FOOTER,logoText:DOC_LOGO,body:`CONTRATO DE PRESTAÇÃO DE SERVIÇOS ESTÉTICOS
 
 QUADRO-RESUMO DA CONTRATAÇÃO
 
-CONTRATANTE
-Nome: {{name}}
+Paciente: {{name}}
 CPF: {{cpf}}
 Data de nascimento: {{birthDate}}
 Telefone: {{phone}}
 E-mail: {{email}}
-
-CONTRATADA
-{{clinicName}} ({{clinicTradeName}})
+Endereço: {{address}}
+Contratada: {{clinicName}}
 CNPJ: {{clinicCnpj}}
-Endereço: {{clinicAddress}}
-Telefone/WhatsApp: {{clinicPhone}}
-E-mail: {{clinicEmail}}
-Profissional responsável: {{professionalName}}, registro {{professionalRegistration}}
-
-CONTRATAÇÃO
-Modalidade e título: {{contractTitle}}
-Procedimentos efetivamente contratados (descrição, região, número de sessões e valor atribuído a cada item, já considerado o desconto):
-{{contractedItems}}
-Objetivos do tratamento: {{objectives}}
+Profissional responsável: {{professionalName}}
+Registro profissional: {{professionalRegistration}}
+Contratação: {{contractTitle}}
+Serviços contratados: {{contractedItems}}
 Data da contratação: {{contractedOn}}
-Validade das sessões (informar data de término): {{sessionValidity}}
-Valor total antes dos descontos: {{total}}
-Descontos: {{discount}}
+Validade das sessões: {{sessionValidity}}
+Valor total antes do desconto: {{total}}
+Desconto: {{discount}}
 Valor final contratado: {{finalAmount}}
-Forma e condições de pagamento: ______________________________________
-Condições específicas da contratação (se houver): ______________________________________
+Forma e condições de pagamento: {{paymentTerms}}
+Condições específicas da contratação: {{specificConditions}}
 
 CLÁUSULA 1ª – DO OBJETO
 O presente contrato tem por objeto os serviços estéticos descritos no quadro-resumo, que integra este instrumento. A CONTRATADA disponibilizará profissionais habilitados e regularmente inscritos nos respectivos conselhos, observadas as normas técnicas, sanitárias e éticas aplicáveis.

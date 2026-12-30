@@ -97,7 +97,7 @@ test('clicando: gerar, conferir inteiro, manuais, aprovar, enviar, editar e reen
  assert.equal(v1.data.fields.discount,'','sem fonte de desconto = vazio editável');
  assert.match(v1.data.fields.finalAmount,/2\.400/);
  assert.match(v1.data.body,/Botox terço superior \(3 sessões\) — R\$\s2\.400,00/);
- assert.match(v1.data.body,/Forma e condições de pagamento: _{10,}/);
+ assert.doesNotMatch(v1.data.body.split('CLÁUSULA')[0],/Forma e condições de pagamento:|_{3,}/,'manual vazio some do quadro, sem linha ____');
  assert.match(v1.data.body,/multa compensatória de 10% \(dez por cento\), exclusivamente sobre o saldo a devolver/);
  assert.match(v1.data.body,/prazo mínimo legal de 20 anos/);
  assert.doesNotMatch(v1.data.body,/optou por contratar apenas parte|multa de 20%/);
@@ -122,14 +122,13 @@ test('clicando: gerar, conferir inteiro, manuais, aprovar, enviar, editar e reen
  form.elements['field-specificConditions'].value='Liberação da 2ª sessão após a quitação da segunda parte.';
  form.elements['field-total'].value='R$ 2.640,00';
  form.elements['field-discount'].value='R$ 240,00';
- form.elements['field-objectives'].value='Suavizar linhas do terço superior mantendo naturalidade.';
  await form.onsubmit({preventDefault(){}});
  await tick();
  assert.equal(v1.data.status,'awaiting-signature','aprovado libera para enviar');
  assert.match(v1.data.body,/Forma e condições de pagamento: Pix de R\$ 1\.200,00 hoje/);
- assert.match(v1.data.body,/Condições específicas da contratação \(se houver\): Liberação da 2ª sessão/);
- assert.match(v1.data.body,/Valor total antes dos descontos: R\$ 2\.640,00/);
- assert.match(v1.data.body,/Objetivos do tratamento: Suavizar linhas/);
+ assert.match(v1.data.body,/Condições específicas da contratação: Liberação da 2ª sessão/);
+ assert.match(v1.data.body,/Valor total antes do desconto: R\$ 2\.640,00/);assert.match(v1.data.body,/Desconto: R\$ 240,00/);
+ assert.doesNotMatch(v1.data.body.split('CLÁUSULA')[0],/Objetivos do tratamento:|se houver|_{3,}/);
  assert.ok(v1.data.previewApprovedOn);
 
  // 3) Enviar no WhatsApp da paciente (link 1).
@@ -214,9 +213,9 @@ test('validação 29/12: contrato antigo regenera no texto consolidado, manual v
  assert.match(refreshed.body,/CLÁUSULA 9ª – DOS REGISTROS CLÍNICOS/);
  assert.doesNotMatch(refreshed.body,/Valor e forma de pagamento|CLÁUSULA 9ª – Riscos/);
  assert.match(refreshed.body,/Forma e condições de pagamento: Pix/,'manual no quadro-resumo');
- assert.match(refreshed.body,/Condições específicas da contratação \(se houver\): _{10,}/);
+ assert.doesNotMatch(refreshed.body.split('CLÁUSULA')[0],/Condições específicas|se houver|_{3,}/);
  assert.deepEqual(refreshed.clauses,[]);
- assert.equal(refreshed.templateVersion,4);
+ assert.equal(refreshed.templateVersion,6);
  // Já consolidado: não regenera, só limpa a frase inventada se voltar.
  const again=refreshLegacyContract({...refreshed,fields:{...refreshed.fields,specificConditions:'Sem condições específicas além das previstas neste contrato.'}},template);
  assert.equal(again.body,refreshed.body);

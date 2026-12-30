@@ -61,7 +61,7 @@ test('read devolve os 28 modelos padrão harmonizados, com as 4 anamneses/avalia
  }
  const contract=templates.find(row=>row.id==='tpl-contract');
  assert.match(contract.body,/QUADRO-RESUMO DA CONTRATAÇÃO/);
- assert.match(contract.body,/Validade das sessões \(informar data de término\): \{\{sessionValidity\}\}/);
+ assert.match(contract.body,/Validade das sessões: \{\{sessionValidity\}\}/);assert.doesNotMatch(contract.body.split('CLÁUSULA')[0],/informar data de término|se houver|_{3,}/);
  assert.match(contract.body,/multa compensatória de 10% \(dez por cento\), exclusivamente sobre o saldo a devolver/);
  assert.doesNotMatch(contract.body,/conta como sessão realizada e será descontada/);
  const botoxReturn='O retorno do botox deve ser realizado entre 15 e 30 dias após a aplicação; após 30 dias, o retorno não será realizado.';
