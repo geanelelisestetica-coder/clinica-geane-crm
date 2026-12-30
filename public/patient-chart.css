@@ -828,3 +828,16 @@ video.doc-selfie-media{transform:scaleX(-1)}
 .chart-row-actions.planning-actions{justify-content:flex-start;flex-wrap:wrap;max-width:100%;min-width:0}
 .chart-row-actions.planning-actions>.btn{flex:1 1 150px;min-width:0;max-width:100%;white-space:normal;text-align:center}
 .planning-doc{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+/* Guia nova do orçamento (Apresentar / Baixar PDF): a CSP do site é
+   style-src 'self' sem unsafe-inline, e a guia about:blank herda essa
+   CSP — <style> inline era bloqueado e o documento saía texto puro
+   serifado. Por isso TODO o visual da guia mora neste CSS externo,
+   carregado por <link>, igual aos outros documentos de impressão. */
+@font-face{font-family:Montserrat;src:url('/assets/montserrat.woff2') format('woff2');font-weight:400 900;font-display:swap}
+body.planning-doc-page{margin:0;padding:24px 16px;background:#F7F0E6;font-family:Montserrat,Arial,sans-serif;color:#3A3230;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.planning-doc-toolbar{max-width:760px;margin:0 auto 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px}
+.planning-doc-toolbar button{font:inherit;font-weight:800;padding:12px 20px;border-radius:999px;border:0;background:#3A3230;color:#FFF7E8;cursor:pointer}
+.planning-doc-wait{max-width:760px;margin:32px auto;background:#FFFDF9;border:1px solid #E9DDD1;border-top:4px solid #D4AF72;border-radius:18px;padding:36px 28px;text-align:center}
+.planning-doc-wait .planning-doc-brand{margin-bottom:12px}
+@media print{body.planning-doc-page{background:#fff;padding:0}.planning-doc-toolbar{display:none}}

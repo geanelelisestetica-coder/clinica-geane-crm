@@ -39,13 +39,22 @@ test('correção validação: guia direta, modelo 5 estilizado, nome completo, b
  assert.ok(chart.includes('Elaborado especialmente para ${esc(fullName)}'));
  assert.equal(chart.includes('Elaborado especialmente para ${esc(firstName)}'),false);
  // documento estilizado modelo 5 na guia/PDF (histórico usa a mesma função)
- for(const token of ['@font-face','montserrat.woff2','print-color-adjust:exact','background:#F7F0E6','Você economiza','planning-doc-saving','planning-doc-total'])assert.ok(chart.includes(token),token);
+ // CSP style-src/script-src 'self' bloqueia <style>/onclick inline na guia
+ // nova: visual mora no CSS externo, carregado por <link>.
+ for(const token of ['Você economiza','planning-doc-saving','planning-doc-total'])assert.ok(chart.includes(token),token);
+ const printDoc=chart.slice(chart.indexOf('function printProposalDocument'),chart.indexOf('function planningReviewView'));
+ assert.ok(printDoc.includes('<link rel="stylesheet" href="/patient-chart.css">'));
+ assert.equal(printDoc.includes('<style>'),false);
+ assert.equal(printDoc.includes('onclick='),false);
+ assert.ok(printDoc.includes("getElementById('planning-doc-print')"));
+ assert.equal(negotiate.includes('<style>'),false);
  assert.ok(chart.includes("data-chart-print-proposal="));
  // barra de baixo quebra de linha, sem corte na direita
  assert.ok(chart.includes('chart-row-actions planning-actions'));
  const css=fs.readFileSync(new URL('../public/patient-chart.css',import.meta.url),'utf8');
  assert.match(css,/\.chart-row-actions\.planning-actions\{[^}]*flex-wrap:wrap/);
  assert.match(css,/\.chart-row-actions\.planning-actions>\.btn\{[^}]*min-width:0/);
+ for(const token of ['@font-face','montserrat.woff2','print-color-adjust:exact','body.planning-doc-page','background:#F7F0E6','.planning-doc-toolbar','.planning-doc-wait','.planning-doc-total','.planning-doc-saving'])assert.ok(css.includes(token),token);
 });
 test('paciente não vê porcentagem de desconto no PDF nem no WhatsApp',()=>{
  const doc=chart.slice(chart.indexOf('function proposalDocumentHTML'),chart.indexOf('function planningCustomizeView'));
