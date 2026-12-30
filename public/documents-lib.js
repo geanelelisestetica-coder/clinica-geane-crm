@@ -452,6 +452,248 @@ function refreshLegacyContract(doc,template=null){
  const missingFields=[...new Set([...(doc.missingFields||[]),...CONTRACT_MANUAL_FIELDS])].filter(key=>!String(fields[key]||'').trim());
  return {...doc,fields,body,clauses:[],templateId:model.id,templateVersion:model.version,missingFields};
 }
+// Distrato e modelos personalizados (Geane, 29/12/2026): o modelo dela
+// (Configurações > Documentos) tem partes de preenchimento manual —
+// linhas com ____, {{placeholders}} sem fonte automática e
+// [preencher]/[campo]. Ao gerar, cada parte vira um campo editável
+// nomeado pelo rótulo antes dos dois-pontos na mesma linha (ex.:
+// "Valor a devolver: ____" -> campo "Valor a devolver"), vazio por
+// padrão e nunca inventado. Dados da ficha/clínica (nome, CPF,
+// nascimento, telefone, e-mail, clínica, CNPJ, profissional) preenchem
+// sozinhos — por {{placeholder}} ou pelo rótulo da linha — e continuam
+// editáveis na conferência. Fluxo igual ao do contrato: conferir o
+// documento inteiro (manuais no topo + texto integral editável),
+// aprovar, enviar no WhatsApp; editar e reenviar antes de assinado
+// gera nova versão e invalida o link anterior; assinado é imutável.
+const MANUAL_TEMPLATE_PATTERN=/distrato|rescis|cancelamento/i;
+const normalizeLabelText=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const AUTOMATIC_FIELD_KEYS=[...DOCUMENT_FIELD_SOURCES.patient,...DOCUMENT_FIELD_SOURCES.clinic];
+const AUTOMATIC_LABEL_KEYS={
+ 'nome':'name','nome da paciente':'name','nome completo':'name','paciente':'name','contratante':'name',
+ 'cpf':'cpf','cpf da paciente':'cpf','documento':'document','documento de identificacao':'document',
+ 'data de nascimento':'birthDate','nascimento':'birthDate',
+ 'telefone':'phone','telefone da paciente':'phone','whatsapp':'phone','whatsapp da paciente':'phone','celular':'phone',
+ 'e-mail':'email','email':'email','e-mail da paciente':'email','email da paciente':'email',
+ 'clinica':'clinicName','nome da clinica':'clinicName','razao social':'clinicName','razao social da clinica':'clinicName','contratada':'clinicName',
+ 'nome comercial':'clinicTradeName','cnpj':'clinicCnpj','cnpj da clinica':'clinicCnpj',
+ 'endereco da clinica':'clinicAddress','telefone da clinica':'clinicPhone','whatsapp da clinica':'clinicPhone',
+ 'e-mail da clinica':'clinicEmail','email da clinica':'clinicEmail',
+ 'profissional':'professionalName','profissional responsavel':'professionalName','responsavel tecnica':'professionalName',
+ 'registro profissional':'professionalRegistration',
+};
+const manualFieldSlug=value=>normalizeLabelText(value).replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'campo';
+const humanizePlaceholder=key=>{const words=String(key||'').replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').trim().toLowerCase();return words?words[0].toUpperCase()+words.slice(1):'Campo a preencher';};
+const cleanManualLabel=value=>{
+ let label=String(value||'').replace(/\s+/g,' ').trim();
+ label=label.replace(/^[\s\-–—•*]+/,'').replace(/^\d+\s*[.)]\s*/,'').replace(/^[IVX]+\s*[.)-]\s*/i,'');
+ label=label.replace(/\s*R\$$/,'').replace(/[:;,.]+$/,'').trim();
+ if(label.length>70){
+  const segment=label.split(/[,;]/).map(part=>part.trim()).filter(part=>part.length>=10).at(-1);
+  if(segment&&segment.length<=70)label=segment;
+ }
+ return label.slice(0,120);
+};
+// Rótulo da linha: o texto antes dos dois-pontos que antecedem o
+// espaço em branco ("Valor a devolver: R$ ____" -> "Valor a devolver").
+function manualLabelFromPrefix(prefix){
+ const text=String(prefix||'');
+ const colon=text.lastIndexOf(':');
+ if(colon<0)return '';
+ const before=text.slice(0,colon);
+ const segment=before.split(/(?:\.\s|;\s)/).at(-1);
+ return cleanManualLabel(segment);
+}
+const MANUAL_BLANK_PATTERN=/\{\{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*\}\}|\[\s*(?:preencher|campo)\b([^\]]*)\]|_{3,}(?:\s*[/.\-]\s*_{2,})*/gi;
+const MANUAL_DATE_PATTERN=/_{2,}\s+de\s+_{3,}\s+de\s+_{2,}/;
+// Detecta as partes de preenchimento de um texto (corpo ou cláusula).
+// Linha só de ____ é assinatura/decoração e fica fora, salvo quando a
+// linha anterior é um rótulo terminado em dois-pontos.
+function detectManualFieldOccurrences(text,{where='body',clauseIndex=null}={}){
+ const lines=String(text||'').split('\n');
+ const occurrences=[];
+ let fallbackCount=0;
+ const previousLine=index=>{for(let i=index-1;i>=0;i--)if(lines[i].trim())return lines[i];return '';};
+ const nextLine=index=>{for(let i=index+1;i<lines.length;i++)if(lines[i].trim())return lines[i];return '';};
+ lines.forEach((line,lineIndex)=>{
+  const dateMatch=line.match(MANUAL_DATE_PATTERN);
+  const matches=dateMatch
+   ?[{index:dateMatch.index,0:dateMatch[0],dateBlank:true}]
+   :[...line.matchAll(MANUAL_BLANK_PATTERN)].map(match=>({index:match.index,0:match[0],placeholder:match[1]||null,bracket:match[2]!==undefined?match[2]:null}));
+  for(const match of matches){
+   const prefix=line.slice(0,match.index),suffix=line.slice(match.index+match[0].length);
+   const onlyBlank=!prefix.trim()&&!suffix.trim();
+   let label='',key=null,source='manual',groupKey=null,before=null;
+   if(match.placeholder){
+    if(AUTOMATIC_FIELD_KEYS.includes(match.placeholder)){
+     key=match.placeholder;source='automatico';label=DOCUMENT_FIELD_LABELS[key]||humanizePlaceholder(key);groupKey='auto:'+key;
+    }else if(DOCUMENT_FIELD_LABELS[match.placeholder]){
+     // Placeholder conhecido mas sem fonte neste documento (ex.:
+     // {{paymentTerms}} num distrato): campo manual com o rótulo dele.
+     key=match.placeholder;label=manualLabelFromPrefix(prefix)||DOCUMENT_FIELD_LABELS[key];groupKey='manual:'+key;
+    }else{
+     label=manualLabelFromPrefix(prefix)||humanizePlaceholder(match.placeholder);
+     key='manual_'+manualFieldSlug(label);groupKey='manual:'+normalizeLabelText(label);
+    }
+   }else if(match.bracket!==null&&match.bracket!==undefined){
+    const inner=String(match.bracket||'').replace(/^[:\s-]+/,'').trim();
+    label=manualLabelFromPrefix(prefix)||cleanManualLabel(inner);
+    if(!label){fallbackCount++;label='Campo a preencher '+fallbackCount;groupKey='fallback:'+where+':'+clauseIndex+':'+lineIndex+':'+match.index;}
+    else groupKey='manual:'+normalizeLabelText(label);
+    key='manual_'+manualFieldSlug(label);
+   }else if(match.dateBlank){
+    label=manualLabelFromPrefix(prefix)||'Data';
+    groupKey='manual:'+normalizeLabelText(label);
+    key='manual_'+manualFieldSlug(label);
+   }else{
+    label=manualLabelFromPrefix(prefix);
+    if(!label&&onlyBlank){
+     const previous=previousLine(lineIndex);
+     if(/:\s*$/.test(previous)&&!/assinatura/i.test(previous)){
+      label=cleanManualLabel(previous.replace(/:\s*$/,''));
+      before=previous;
+     }
+    }
+    if(!label){
+     // Sem rótulo: linha só de ____ é assinatura; espaço no meio da
+     // frase vira campo nomeado pelo trecho anterior, sem agrupar.
+     if(onlyBlank)continue;
+     if(/assinatura/i.test(prefix))continue;
+     const tail=cleanManualLabel(prefix.replace(/R\$\s*$/,'')).split(' ').filter(Boolean).slice(-6).join(' ');
+     fallbackCount++;
+     label=tail?tail[0].toUpperCase()+tail.slice(1):'Campo a preencher '+fallbackCount;
+     groupKey='fallback:'+where+':'+clauseIndex+':'+lineIndex+':'+match.index;
+     key='manual_'+manualFieldSlug(label)+'_'+fallbackCount;
+    }else{
+     groupKey='manual:'+normalizeLabelText(label);
+     key='manual_'+manualFieldSlug(label);
+    }
+   }
+   if(source==='manual'&&label){
+    const automaticKey=AUTOMATIC_LABEL_KEYS[normalizeLabelText(label)];
+    if(automaticKey){key=automaticKey;source='automatico';label=DOCUMENT_FIELD_LABELS[key]||label;groupKey='auto:'+key;}
+   }
+   if(/assinatura/i.test(label))continue;
+   occurrences.push({key,label,source,groupKey,dateBlank:!!match.dateBlank,blank:match[0],prefix,suffix,before,where,clauseIndex,lineIndex,start:match.index,end:match.index+match[0].length});
+  }
+ });
+ return occurrences;
+}
+function groupManualFields(occurrences){
+ const fields=[];const byGroup=new Map();const usedKeys=new Set();
+ const ordered=[...occurrences.filter(occurrence=>!occurrence.dateBlank),...occurrences.filter(occurrence=>occurrence.dateBlank)];
+ for(const occurrence of ordered){
+  if(occurrence.dateBlank&&occurrence.label==='Data'){
+   const dataField=fields.find(field=>field.source==='manual'&&normalizeLabelText(field.label).startsWith('data'));
+   if(dataField)occurrence.groupKey='manual:'+normalizeLabelText(dataField.label);
+  }
+  let field=byGroup.get(occurrence.groupKey);
+  if(!field){
+   let key=occurrence.key;
+   if(usedKeys.has(key)){let n=2;while(usedKeys.has(key+'_'+n))n++;key=key+'_'+n;}
+   usedKeys.add(key);
+   field={key,label:occurrence.label,source:occurrence.source,occurrences:[]};
+   byGroup.set(occurrence.groupKey,field);fields.push(field);
+  }
+  occurrence.fieldKey=field.key;
+  field.occurrences.push({prefix:occurrence.prefix,suffix:occurrence.suffix,...(occurrence.before?{before:occurrence.before}:{}),where:occurrence.where,...(occurrence.clauseIndex!==null&&occurrence.clauseIndex!==undefined?{clauseIndex:occurrence.clauseIndex}:{})});
+ }
+ return fields;
+}
+const isManualFieldsTemplate=template=>{
+ if(!template)return false;
+ const hay=normalizeLabelText((template.name||template.title||'')+' '+(template.category||''));
+ if(MANUAL_TEMPLATE_PATTERN.test(hay))return true;
+ if(['anamnesis','consent','image-authorization','contract'].includes(template.category))return false;
+ const texts=[template.body||'',...(template.clauses||[]).map(clause=>clause.text||'')];
+ return texts.some(text=>detectManualFieldOccurrences(text).some(occurrence=>occurrence.source==='manual'));
+};
+const isManualFieldsDocument=doc=>Boolean(doc&&doc.category!=='contract'&&(doc.manualFieldsDocument===true||(Array.isArray(doc.manualFields)&&doc.manualFields.length>0)));
+const manualFieldLabel=(doc,key)=>(doc?.manualFields||[]).find(field=>field.key===key)?.label||DOCUMENT_FIELD_LABELS[key]||key;
+function automaticFieldValue(key,patient,clinic){
+ const clinicKeys={clinicName:'name',clinicTradeName:'tradeName',clinicCnpj:'cnpj',clinicAddress:'address',clinicPhone:'phone',clinicEmail:'email'};
+ const value=DOCUMENT_FIELD_SOURCES.patient.includes(key)?patient?.[key]:(clinic?.[key]??clinic?.[clinicKeys[key]]);
+ return formatFieldValue(key,value??'');
+}
+// Renderiza o texto do modelo com os valores: automático preenchido,
+// manual vazio continua como linha em branco (____), nunca inventado.
+function renderManualText(text,occurrences,fields){
+ const lines=String(text||'').split('\n');
+ const byLine=new Map();
+ for(const occurrence of occurrences){
+  if(!byLine.has(occurrence.lineIndex))byLine.set(occurrence.lineIndex,[]);
+  byLine.get(occurrence.lineIndex).push(occurrence);
+ }
+ for(const [lineIndex,list] of byLine){
+  let line=lines[lineIndex];
+  for(const occurrence of [...list].sort((a,b)=>b.start-a.start)){
+   const shown=String(fields[occurrence.fieldKey]??'').trim()||'____';
+   line=line.slice(0,occurrence.start)+shown+line.slice(occurrence.end);
+  }
+  lines[lineIndex]=line;
+ }
+ return lines.join('\n');
+}
+// Reaplica os campos conferidos/editados sobre o texto integral (que
+// ela também pode ter editado): cada ocorrência é localizada pelo
+// trecho antes/depois do espaço em branco na mesma linha.
+function applyManualFields(body,clauses,manualFields,fields,previousFields={}){
+ let text=String(body||'');
+ const clauseTexts=(clauses||[]).map(clause=>({...clause}));
+ const seen=new Map();
+ for(const field of manualFields||[]){
+  const shown=String(fields?.[field.key]??'').trim()||'____';
+  const previous=String(previousFields?.[field.key]??'').trim();
+  for(const occurrence of field.occurrences||[]){
+   const signature=[occurrence.where||'body',occurrence.clauseIndex??'',occurrence.before||'',occurrence.prefix||'',occurrence.suffix||''].join('\u0001');
+   const nth=seen.get(signature)||0;seen.set(signature,nth+1);
+   const target=occurrence.where==='clause'&&clauseTexts[occurrence.clauseIndex]?clauseTexts[occurrence.clauseIndex].text:text;
+   let updated=null;
+   const middle=occurrence.suffix?'[\\s\\S]*?':'[^\\n]*?';
+   const pattern=new RegExp((occurrence.before?escapeRegExp(occurrence.before)+'\\n':'^')+escapeRegExp(occurrence.prefix||'')+middle+escapeRegExp(occurrence.suffix||'')+'$','gm');
+   const matches=[...target.matchAll(pattern)];
+   const match=matches[nth]||matches[0];
+   if(match){
+    const head=(occurrence.before?occurrence.before+'\n':'')+(occurrence.prefix||'');
+    updated=target.slice(0,match.index)+head+shown+(occurrence.suffix||'')+target.slice(match.index+match[0].length);
+   }else if(previous&&previous!==shown&&target.includes(previous)){
+    updated=target.replace(previous,()=>shown);
+   }else{
+    const labelPattern=new RegExp('^([^\\n]*'+escapeRegExp(field.label)+'\\s*:)[^\\n]*','m');
+    if(labelPattern.test(target))updated=target.replace(labelPattern,(whole,head)=>head+' '+shown+(occurrence.suffix||''));
+    else if(/_{3,}|\[\s*(?:preencher|campo)\b[^\]]*\]|\{\{[^}]+\}\}/.test(target))updated=target.replace(/_{3,}|\[\s*(?:preencher|campo)\b[^\]]*\]|\{\{[^}]+\}\}/,()=>shown);
+   }
+   if(updated===null)continue;
+   if(occurrence.where==='clause'&&clauseTexts[occurrence.clauseIndex])clauseTexts[occurrence.clauseIndex].text=updated;
+   else text=updated;
+  }
+ }
+ return {body:text,clauses:clauseTexts};
+}
+function buildManualFieldsDocument({template,patient={},clinic={},title=null,signatories=null,today=null}={}){
+ if(!template||!required(template.body,200000))fail('Escolha o modelo do documento.');
+ const bodyOccurrences=detectManualFieldOccurrences(template.body,{where:'body'});
+ const clauseOccurrences=(template.clauses||[]).flatMap((clause,index)=>detectManualFieldOccurrences(clause.text||'',{where:'clause',clauseIndex:index}));
+ const manualFields=groupManualFields([...bodyOccurrences,...clauseOccurrences]);
+ const fields={};
+ for(const field of manualFields)fields[field.key]=field.source==='automatico'?automaticFieldValue(field.key,patient,clinic):'';
+ const category=['contract','consent','anamnesis','image-authorization'].includes(template.category)?'custom':(template.category||'custom');
+ return {
+  category,title:title||template.name||'Documento personalizado',
+  templateId:template.id||null,templateVersion:template.version||null,
+  status:'awaiting-review',manualFieldsDocument:true,documentVersion:1,
+  fields,manualFields,
+  missingFields:manualFields.filter(field=>!String(fields[field.key]||'').trim()).map(field=>field.key),
+  body:renderManualText(template.body,bodyOccurrences,fields),
+  clauses:(template.clauses||[]).map((clause,index)=>({id:clause.id,title:clause.title,text:renderManualText(clause.text||'',clauseOccurrences.filter(occurrence=>occurrence.clauseIndex===index),fields),included:!clause.optional})),
+  signatories:signatories||[
+   {role:'patient',name:patient.name||'',document:patient.cpf||patient.document||'',status:'pending'},
+   {role:'professional',name:clinic.professionalName||'',document:clinic.professionalRegistration||'',status:'pending'},
+  ],
+  signatures:[],modality:null,verificationCode:null,hash:null,
+  versionHistory:[],audit:[{on:today||null,by:'Sistema',action:'gerado',note:'Documento gerado a partir do modelo '+(template.name||'personalizado')+', com campos manuais para conferir e preencher antes de enviar.'}],
+ };
+}
+
 function buildContractDocument({patient={},clinic={},contract={},planning=null,ledger=null,template=null,today}={}){
  const plannedItems=(planning?.items||[]).map(item=>({id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||1),unit:item.unit||'un.',unitPrice:Number(item.unitPrice||0)}));
  const contractedItems=(contract?.items||contract?.terms?.items||[]).map(item=>{const planned=(planning?.items||[]).find(row=>String(row.id||row.planItemId||row.name)===String(item.id||item.planItemId||item.name)||row.name===item.name);return {id:item.id||item.planItemId||item.name,name:item.name,quantity:Number(item.quantity||planned?.quantity||1),unit:item.unit||planned?.unit||'un.',unitPrice:Number(item.unitPrice||item.quotedAmount||planned?.unitPrice||0),region:item.region||planned?.region||''};});
@@ -989,6 +1231,15 @@ function validatePatientDocument(data){
  if(d.contractedOn!==undefined&&d.contractedOn!==null&&!day(d.contractedOn))fail('Confira a data da contratação.');
  if(d.previewApprovedOn!==undefined&&d.previewApprovedOn!==null&&!day(d.previewApprovedOn))fail('Confira a data de aprovação da prévia.');
  if(d.contractVersion!==undefined&&d.contractVersion!==null&&(!Number.isInteger(d.contractVersion)||d.contractVersion<1||d.contractVersion>999))fail('Confira a versão do contrato.');
+ if(d.documentVersion!==undefined&&d.documentVersion!==null&&(!Number.isInteger(d.documentVersion)||d.documentVersion<1||d.documentVersion>999))fail('Confira a versão do documento.');
+ if(d.manualFieldsDocument!==undefined&&typeof d.manualFieldsDocument!=='boolean')fail('Confira os campos manuais do documento.');
+ if(d.manualFields!==undefined){
+  if(!Array.isArray(d.manualFields)||d.manualFields.length>60)fail('Confira os campos manuais do documento.');
+  for(const field of d.manualFields){
+   if(!own(field)||!required(field.key,100)||!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(field.key)||!required(field.label,240)||!['manual','automatico'].includes(field.source))fail('Confira os campos manuais do documento.');
+   if(field.occurrences!==undefined&&(!Array.isArray(field.occurrences)||field.occurrences.length>20||field.occurrences.some(occurrence=>!own(occurrence)||!string(occurrence.prefix||'',500)||!string(occurrence.suffix||'',500)||(occurrence.before!==undefined&&!string(occurrence.before,500))||!['body','clause'].includes(occurrence.where||'body')||(occurrence.clauseIndex!==undefined&&(!Number.isInteger(occurrence.clauseIndex)||occurrence.clauseIndex<0||occurrence.clauseIndex>100)))))fail('Confira os campos manuais do documento.');
+  }
+ }
  if(d.supersedesDocumentId!==undefined&&d.supersedesDocumentId!==null&&!uuid(d.supersedesDocumentId))fail('Confira o vínculo da versão anterior do contrato.');
  if(d.supersededByDocumentId!==undefined&&d.supersededByDocumentId!==null&&!uuid(d.supersededByDocumentId))fail('Confira o vínculo da nova versão do contrato.');
  if(d.procedureIds!==undefined&&(!Array.isArray(d.procedureIds)||d.procedureIds.some(id=>!uuid(id))))fail('Confira os procedimentos vinculados.');
@@ -1072,6 +1323,9 @@ function validatePatientDocument(data){
   ...(d.imageAuthorization?{imageAuthorization:{purposes:validateImageAuthorization({purposes:d.imageAuthorization.purposes||{}}).purposes,term:String(d.imageAuthorization.term||'until-revoked'),termLabel:imageTermLabel(d.imageAuthorization.term),expiresOn:d.imageAuthorization.expiresOn||null}}:{}),
   ...(d.originalDocumentId?{originalDocumentId:d.originalDocumentId}:{}),
   ...(d.contractVersion?{contractVersion:d.contractVersion}:{}),
+  ...(d.documentVersion?{documentVersion:d.documentVersion}:{}),
+  ...(d.manualFieldsDocument?{manualFieldsDocument:true}:{}),
+  ...(d.manualFields?.length?{manualFields:d.manualFields.map(field=>({key:field.key,label:field.label.trim(),source:field.source,occurrences:(field.occurrences||[]).map(occurrence=>({prefix:occurrence.prefix||'',suffix:occurrence.suffix||'',...(occurrence.before?{before:occurrence.before}:{}),where:occurrence.where||'body',...(occurrence.clauseIndex!==undefined?{clauseIndex:occurrence.clauseIndex}:{})}))}))}:{}),
   ...(d.supersedesDocumentId?{supersedesDocumentId:d.supersedesDocumentId}:{}),
   ...(d.supersededByDocumentId?{supersededByDocumentId:d.supersededByDocumentId}:{}),
   ...(d.changes?{changes:d.changes}:{}),
@@ -1238,8 +1492,8 @@ function validateDocumentAction(action,body){
   return {};
  }
  if(action==='patient-document-edit-resend'){
-  if(!uuid(body.documentId)||!Number.isInteger(body.documentVersion)||body.documentVersion<1)fail('Confira o contrato que será editado e reenviado.');
-  if(!own(body.data))fail('Confira o texto corrigido do contrato.');
+  if(!uuid(body.documentId)||!Number.isInteger(body.documentVersion)||body.documentVersion<1)fail('Confira o documento que será editado e reenviado.');
+  if(!own(body.data))fail('Confira o texto corrigido do documento.');
   validatePatientDocument(body.data);
   return {};
  }
@@ -2003,6 +2257,7 @@ async function extractModelFileText(file){
     extractModelFileText,
     MODEL_FILE_LIMIT,
     buildContractDocument,groupContractControlsByDay,whatsappHref,normalizeWhatsappPhone,CONTRACT_MANUAL_FIELDS,applyContractFieldLines,refreshLegacyContract,cleanSpecificConditions,
+    detectManualFieldOccurrences,isManualFieldsTemplate,isManualFieldsDocument,manualFieldLabel,buildManualFieldsDocument,applyManualFields,
     PARTIAL_CONTRACT_CLAUSE,
     buildAddendumDocument,
     suggestConsentTerms,duplicateDocumentKey,duplicateDocumentGroups,dedupedCycleDocuments,DOCUMENT_DEDUP_UNSIGNED_STATUSES,DOCUMENT_DELETE_UNSIGNED_STATUSES,deletableUnsignedDocument,
