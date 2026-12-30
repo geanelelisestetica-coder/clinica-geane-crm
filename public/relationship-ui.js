@@ -1004,6 +1004,14 @@ globalThis.GeaneRelationshipUI={install(B){
  const clampPercent=(done,total)=>total>0?Math.max(0,Math.min(100,Math.round(done/total*100))):0;
  const fmtUnit=(value,unit)=>unit==='mL'?fmtMl(value):Number(value).toLocaleString('pt-BR')+' '+unit;
  const isBotoxItem=(key,name='')=>key==='botox'||/botox|toxina|terço superior|full face|nefertite/i.test(name||'');
+ // Avulso soma saldos de todas as contratações num bloco só (Geane,
+ // 30/12/2026 19:14): sobrou 1 mL do plano passado + contratou 4 mL
+ // hoje = faltam 5 mL de preenchedor. Só pacote fechado e clube não
+ // se misturam entre si — cada um continua separado. A chave é a do
+ // procedimento (preenchedor/preenchimento = filler), não o nome
+ // escrito nem o plano; botox segue por região.
+ const canonicalProcedureKey=(key,name='')=>{if(key&&key!=='other')return key;const text=fold(name);if(/preenchedor|preenchimento|filler|hialuron/.test(text))return 'filler';if(/capilar/.test(text))return 'hair';if(/microagulhamento/.test(text))return 'microneedling';if(/bioestimulador|radiesse|sculptra/.test(text))return 'biostimulator';if(isBotoxItem(key,name))return 'botox';return key||'';};
+ const procedureBlockKey=(key,name,unit='',botox=false)=>botox?'botox|'+fold(name):(canonicalProcedureKey(key,name)?'key:'+canonicalProcedureKey(key,name)+'|'+unit:'name:'+fold(name)+'|'+unit);
  const regionOfName=name=>{const text=String(name||'').toLowerCase();if(/terço superior/.test(text))return 'Terço superior da face';if(/mandib/.test(text))return 'Mandíbula';if(/labial|lábio/.test(text))return 'Lábios';if(/olheira/.test(text))return 'Olheiras';return '';};
  const regionOf=(proc,meta)=>regionOfName((meta?.name||'')+' '+(proc?.procedure_name||''));
  const nowTime=()=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
@@ -1096,7 +1104,7 @@ globalThis.GeaneRelationshipUI={install(B){
   // é a soma dos volumes aplicados. Unidades incompatíveis não se somam.
   const plannedByName=new Map();
   for(const plan of data.planning.filter(row=>row.mode==='procedure-plan'&&row.status!=='cancelled'))for(const item of plan.items||[]){
-   const key=fold(item.name);
+   const key=procedureBlockKey(item.procedureKey,item.name,unitForKey(item.procedureKey,item.name));
    if(!plannedByName.has(key))plannedByName.set(key,{name:item.name,planned:0,unit:unitForKey(item.procedureKey,item.name),procedureKey:item.procedureKey});
    plannedByName.get(key).planned+=Number(item.quantity||0);
   }
@@ -1107,14 +1115,14 @@ globalThis.GeaneRelationshipUI={install(B){
    if(meta.volumeMl==null)continue;
    // Botox não vira saldo de unidades: U usada fica só no histórico.
    if(isBotoxItem(proc.procedure_key,chart?.ready()?chart.procedureName(proc):proc.procedure_name))continue;
-   const name=chart?.ready()?chart.procedureName(proc):proc.procedure_name,key=fold(name);
+   const name=chart?.ready()?chart.procedureName(proc):proc.procedure_name,key=procedureBlockKey(proc.procedure_key,name,unitForKey(proc.procedure_key,name));
    if(!byName.has(key))byName.set(key,{name,contracted:Number(meta.quantity||0),executed:0,unit:unitForKey(proc.procedure_key,name),procedureKey:proc.procedure_key,procedureId:proc.id,region:regionOf(proc,meta),product:meta.product||'',lot:meta.lot||'',firstOn:proc.performed_on});
    const balance=byName.get(key);
    balance.executed+=Number(meta.volumeMl||0);
    if(proc.performed_on<balance.firstOn){balance.firstOn=proc.performed_on;balance.contracted=Number(meta.quantity||0);balance.procedureId=proc.id;}
   }
   const balances=[...byName.values()].map(balance=>{
-   const planned=plannedByName.get(fold(balance.name));
+   const planned=plannedByName.get(procedureBlockKey(balance.procedureKey,balance.name,balance.unit));
    // Registro antigo pode guardar quantity=1 (atendimento) com volume de
    // 4 mL: o contratado é o planejado/contratado em mL, não 1 sessão.
    const contracted=planned&&balance.contracted<balance.executed&&balance.executed<=planned.planned?planned.planned:balance.contracted;
@@ -1123,7 +1131,7 @@ globalThis.GeaneRelationshipUI={install(B){
   return {data,groups,history,balances};
  }
  const taggedName=(title,tag)=>tag&&!new RegExp(tag,'i').test(title)?title+' — '+tag:title;
- const pickName=item=>taggedName(item.title,item.type==='club'?'Clube':item.isPackage||item.type==='protocol'?'Pacote':'');
+ const pickName=item=>taggedName(item.title,item.type==='club'?'Clube':item.isPackage?'Pacote':'');
  function prontuarioProtocols(){
   const {data,groups,balances}=prontuarioData(),cards=[];
   if(data.club){
@@ -1135,6 +1143,7 @@ globalThis.GeaneRelationshipUI={install(B){
    })});
   }
   for(const group of groups){
+   if(group.kind&&group.kind!=='package')continue;
    const total=group.openEnded?null:group.total;
    cards.push({kind:'protocolo',icon:'board',title:group.name,sub:'Pacote',done:group.done,total,remaining:total==null?null:Math.max(0,total-group.done),unit:'sessões',sessions:Array.from({length:total||Math.max(group.done,1)},(_,index)=>{
     const n=index+1,session=group.sessions.find(row=>row.number===n);
@@ -1148,21 +1157,26 @@ globalThis.GeaneRelationshipUI={install(B){
   // aplicação, sem unidade fixa (U só no atendimento), o resto é
   // quantidade contratado/feito/falta. Sessão definida só em pacote e
   // clube — cada pacote/clube continua separado, porque é um pacote.
-  const isPackageControl=control=>['package','continuity'].includes(control.contractType)||/pacote|combo|protocolo/i.test(control.title||'');
+  // Sem vincular ao plano (Geane, 30/12/2026 19:13): só blocos dos
+  // procedimentos contratados, sem agrupar pelo nome do planejamento
+  // (Rejuvenescimento global não aparece aqui). Avulso soma os saldos
+  // de todas as contratações (19:14: 1 mL que sobrou + 4 mL novos =
+  // faltam 5 mL); só pacote fechado e clube não se misturam entre si.
+  const isPackageControl=control=>!control.planningItems&&(['package','continuity'].includes(control.contractType)||/pacote|combo|protocolo/i.test(control.title||''));
   const blocks=new Map();
-  const blockFor=(name,unit,botox=false)=>{
-   const key=fold(name)+'|'+(botox?'botox':unit);
+  const blockFor=(name,unit,botox=false,procedureKey='')=>{
+   const key=procedureBlockKey(procedureKey,name,unit,botox);
    if(!blocks.has(key))blocks.set(key,{kind:'bloco',icon:'target',title:name,sub:botox?'Botox':'Procedimento',done:0,total:0,unit:botox?'':unit,botox,remaining:0,sessions:[],action:null});
    return blocks.get(key);
   };
   for(const balance of balances){
    const unit=balance.unit==='sessões'?'':balance.unit;
-   const block=blockFor(balance.name,unit);
+   const block=blockFor(balance.name,unit,false,balance.procedureKey);
    block.done+=balance.executed;block.total+=Math.max(balance.contracted,balance.executed);block.remaining+=balance.remaining;
    if(balance.region&&!block.sub.includes(balance.region))block.sub=balance.region;
    if(balance.remaining>0&&!block.action)block.action={kind:'new-quantity',name:balance.name,label:'Registrar o que foi feito',key:'quantity:'+fold(balance.name)};
   }
-  const groupProcedureIds=new Set(groups.flatMap(group=>group.procedures.map(proc=>proc.id)));
+  const groupProcedureIds=new Set(groups.filter(group=>!group.kind||group.kind==='package').flatMap(group=>group.procedures.map(proc=>proc.id)));
   const balanceProcedureIds=new Set(balances.map(balance=>balance.procedureId).filter(Boolean));
   for(const control of data.contracts||[]){
    if(control.club)continue;
@@ -1185,6 +1199,11 @@ globalThis.GeaneRelationshipUI={install(B){
     continue;
    }
    for(const item of control.items||[]){
+    if(control.planningItems&&(item.isPackage||/pacote/i.test(item.name||''))){
+     const total=item.quantity,used=item.used||0,pending=Math.max(0,total-used);
+     if(total>0)cards.push({kind:'pacote',icon:'board',title:item.name,sub:'Pacote',done:used,total,remaining:pending,unit:'sessões',sessions:[],action:pending>0?{name:item.name,label:'Registrar sessão do pacote',key:'contract:'+control.targetId+':'+item.id}:null});
+     continue;
+    }
     const botox=isBotoxItem(item.procedureKey,item.name||control.title)||item.unit==='U';
     const unit=botox?'':item.unit==='sessões'?'':(item.unit||'');
     // Botox conta aplicações da região, nunca unidades contratadas.
@@ -1192,7 +1211,7 @@ globalThis.GeaneRelationshipUI={install(B){
     const done=botox?Number(item.used||0):unit?Number(item.executedQuantity||0):Number(item.used||0);
     const remaining=botox?Math.max(0,contracted-done):unit?Number(item.remainingQuantity??Math.max(0,contracted-done)):Math.max(0,contracted-done);
     if(contracted<=0&&done<=0)continue;
-    const block=blockFor(item.name||control.title,unit,botox);
+    const block=blockFor(item.name||control.title,unit,botox,item.procedureKey);
     block.done+=done;block.total+=Math.max(contracted,done);block.remaining+=remaining;
     if(remaining>0&&!block.action)block.action={name:item.name||control.title,label:'Registrar o que foi feito',key:'contract:'+control.targetId+':'+item.id};
    }
@@ -1272,12 +1291,14 @@ globalThis.GeaneRelationshipUI={install(B){
    const word=qtyWord(card,card.remaining);
    return (card.remaining===1?'Falta ':'Faltam ')+num(card.remaining)+(word?' '+word:'');
   };
-  const protocolCards=cards.map(card=>{
+  const protocolCardHtml=card=>{
    const sessionRows=protocolSessionRows(card);
    const pct=card.total?Math.round(clampPercent(card.done,card.total)/5)*5:0;
    const sub=card.kind==='bloco'&&card.sub&&!['Procedimento','Botox'].includes(card.sub)?card.sub:'';
    return `<details class="ficha-pront-protocol${card===featured?' ficha-pront-protocol-featured':''}"><summary class="ficha-pront-block-row"><span class="ficha-pront-protocol-text"><strong>${esc(cardName(card))}</strong>${sub?`<small>${esc(sub)}</small>`:''}<span class="ficha-pront-bar"><span data-bar-width="${pct}"></span></span></span><span class="ficha-pront-block-progress"><strong>${esc(progressText(card))}</strong><small>${esc(saldoText(card))}</small></span></summary><div class="ficha-pront-protocol-body">${sessionRows?`<ul class="ficha-pront-sessions">${sessionRows}</ul>`:''}<div class="ficha-pront-action">${card.action?`<button type="button" class="btn secondary" data-prontuario-new data-prontuario-preselect="${esc(card.action.key||card.action.name||'')}">${esc(card.action.label)}</button>`:''}</div></div></details>`;
-  }).join('')||'<p class="rel-muted">Nenhum protocolo ou contratação com saldo.</p>';
+  };
+  // Só blocos de procedimentos, sem agrupar pelo plano.
+  const protocolCards=cards.map(protocolCardHtml).join('')||'<p class="rel-muted">Nenhum protocolo ou contratação com saldo.</p>';
   const railNew=`<section class="ficha-card ficha-rail-new"><header><span class="ficha-card-icon" aria-hidden="true">${B.icon('file')}</span><h3>Novo Registro Clínico</h3></header>
    <p><strong>O que será realizado hoje?</strong></p>
    <p class="rel-muted">Tratamentos contratados disponíveis</p>
@@ -1344,6 +1365,7 @@ globalThis.GeaneRelationshipUI={install(B){
  function contractedPickerItems(){
   const {data,groups,balances}=prontuarioData(),items=[];
   for(const group of groups){
+   if(group.kind&&group.kind!=='package')continue;
    const total=group.openEnded?null:group.total;
    const next=Array.from({length:total||Math.max(group.done+1,1)},(_,i)=>i+1).find(n=>!group.sessions.some(row=>row.number===n&&row.status==='completed'));
    if(next==null)continue;
@@ -1362,15 +1384,16 @@ globalThis.GeaneRelationshipUI={install(B){
   // "Novo Registro Clínico" quando ainda há sessões contratadas a
   // realizar, mesmo com saldo devedor — nesse caso o registro pede a
   // confirmação do aviso, sem bloquear (Geane, 12/12/2026).
-  const groupProcedureIds=new Set(groups.flatMap(group=>group.procedures.map(proc=>proc.id)));
+  const groupProcedureIds=new Set(groups.filter(group=>!group.kind||group.kind==='package').flatMap(group=>group.procedures.map(proc=>proc.id)));
   const balanceProcedureIds=new Set(balances.map(balance=>balance.procedureId).filter(Boolean));
   const pickerBlocks=new Map();
   for(const control of data.contracts||[]){
    if(control.club)continue;
    const procedureIds=control.procedureIds||[];
    if(procedureIds.some(id=>groupProcedureIds.has(id)||balanceProcedureIds.has(id)))continue;
-   const isPackage=['package','continuity'].includes(control.contractType)||/pacote|combo|protocolo/i.test(control.title||'');
+   const controlIsPackage=!control.planningItems&&(['package','continuity'].includes(control.contractType)||/pacote|combo|protocolo/i.test(control.title||''));
    for(const item of control.items||[]){
+    const isPackage=controlIsPackage||Boolean(control.planningItems&&(item.isPackage||/pacote/i.test(item.name||'')));
     const pending=item.quantity==null?null:Math.max(0,item.quantity-item.used);
     const remainingQuantity=item.remainingQuantity??null;
     if((pending==null||pending<=0)&&!(remainingQuantity>0))continue;
@@ -1385,7 +1408,7 @@ globalThis.GeaneRelationshipUI={install(B){
      // Bloco do procedimento: várias contratações do mesmo procedimento
      // viram uma escolha só, com o saldo somado. A baixa distribui pelas
      // contratações na ordem, sem o usuário ver contratação por contratação.
-     const blockKey=fold(title)+'|'+(item.unit||'');
+     const blockKey=procedureBlockKey(item.procedureKey,title,botox?'':(item.unit||''),botox);
      if(!pickerBlocks.has(blockKey)){entry.allocations=[];entry.remainingQuantity=0;entry.pending=0;entry.contractedQuantity=0;pickerBlocks.set(blockKey,entry);items.push(entry);}
      const block=pickerBlocks.get(blockKey);
      block.allocations.push({control,itemId:item.id,remainingQuantity,pending,openBalance});
@@ -1403,7 +1426,7 @@ globalThis.GeaneRelationshipUI={install(B){
   const merged=[],byBlock=new Map();
   for(const item of items){
    if(item.isPackage||item.type==='protocol'||item.type==='club'){merged.push(item);continue;}
-   const key=fold(item.title);
+   const key=procedureBlockKey(item.procedureKey,item.title,item.botox?'':(item.unit||''),item.botox);
    if(!byBlock.has(key)){byBlock.set(key,item);merged.push(item);continue;}
    const block=byBlock.get(key);
    if(item.allocations?.length){block.allocations=[...(block.allocations||[]),...item.allocations];block.type='contract';block.key=item.key;block.unit=item.unit;block.procedureKey=item.procedureKey;block.botox=block.botox||item.botox;}

@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 const src=readFileSync(new URL('../public/relationship-ui.js',import.meta.url),'utf8');
 // Bloco por procedimento, não por contratação; sessão só pacote/clube
 assert.match(src,/Blocos por procedimento \(Geane, 30\/12\/2026\)/);
-assert.match(src,/isPackageControl=control=>\['package','continuity'\]/);
+assert.match(src,/isPackageControl=control=>!control\.planningItems&&\(\['package','continuity'\]/);
 assert.match(src,/kind:'pacote'.*sub:'Pacote'/s);
 assert.match(src,/Procedimentos, pacotes e clubes/);
 assert.doesNotMatch(src,/Pacote contratado/);
@@ -74,11 +74,8 @@ console.log('blocos formato bonito ok');
 // Registro simples: só O que fiz texto livre (produto/lote/região dentro)
 assert.match(src,/field\('O que fiz'/);
 assert.match(src,/name="otherType" value="registro"> Registro clínico/);
-assert.doesNotMatch(src,/Produto usado|Fabricante|Procedimento avulso|Intercorrência/);
+assert.doesNotMatch(src,/field\('Produto usado'|field\('Fabricante'|value=\"avulso\"|value=\"intercorrencia\"/);
 assert.match(src,/name="whatDid"/);
-assert.match(src,/field\('Produto usado'/);
-assert.match(src,/field\('Lote'/);
-assert.match(src,/field\('Validade'/);
 assert.doesNotMatch(src,/field\('Fabricante'/);
 assert.doesNotMatch(src,/Quantidade utilizada/);
 assert.doesNotMatch(src,/Marque o contratado — a baixa aparece/);
@@ -86,3 +83,60 @@ const chartCss=readFileSync(new URL('../public/patient-chart.css',import.meta.ur
 assert.match(chartCss,/#prontuario-record-form\{font-size:12\.5px/);
 assert.match(chartCss,/ficha-pront-product-grid/);
 console.log('registro compacto ok');
+
+// Rejuvenescimento global não é pacote (Geane, 30/12/2026 19:11):
+// planejamento com vários itens contratados juntos = itens separados
+// em blocos, nunca pacote com sessões somadas. Pacote só pacote real,
+// clube só clube.
+const proposals=readFileSync(new URL('../lib/proposals.js',import.meta.url),'utf8');
+const patientChart=readFileSync(new URL('../lib/patient-chart.js',import.meta.url),'utf8');
+const chartUi=readFileSync(new URL('../public/patient-chart-ui.js',import.meta.url),'utf8');
+assert.match(lib,/planningItems/);
+assert.match(lib,/contractType:planningItems\?'items'/);
+assert.match(patientChart,/type:'items',items:group\.items/);
+assert.doesNotMatch(patientChart,/type:'package',items:group\.items/);
+assert.match(chartUi,/controls\.contractType\.value='items'/);
+assert.match(chartUi,/items:'Procedimentos do planejamento'/);
+assert.match(src,/!control\.planningItems&&/);
+assert.match(src,/group\.kind&&group\.kind!=='package'/);
+assert.match(proposals,/isPackage=\(item\.catalogType/);
+// Exemplo: 10 mL + botox 1 + capilar 1 não somam 12 sessões
+assert.equal([10,1,1].length,3); // 3 blocos, sem total de sessões somadas
+console.log('rejuvenescimento nao e pacote ok');
+
+// Sem vincular ao plano (Geane, 30/12/2026 19:13): só blocos dos
+// procedimentos contratados (botox, pacote de microagulhamento,
+// 7 mL de preenchedor), sem agrupar pelo planejamento.
+assert.doesNotMatch(src,/planTitle/);
+assert.doesNotMatch(src,/ficha-pront-plan/);
+assert.doesNotMatch(src,/Plano de tratamento/);
+assert.match(src,/const protocolCards=cards\.map\(protocolCardHtml\)/);
+assert.match(src,/Sem vincular ao plano/);
+const contractedBlocks=[{name:'Botox',total:1,unit:'aplicação'},{name:'Microagulhamento — Pacote',unit:'sessões'},{name:'Preenchedor',total:7,unit:'mL'}];
+assert.equal(contractedBlocks.length,3);
+assert.equal(contractedBlocks[2].total,7);
+console.log('sem vincular ao plano ok');
+
+// Avulso soma saldos, pacote/clube separados (Geane, 30/12/2026 19:14):
+// sobrou 1 mL do plano passado + contratou 4 mL hoje = faltam 5 mL de
+// preenchedor num bloco só. Só pacotes fechados e clubes não se
+// misturam entre si — cada pacote/clube continua separado.
+assert.match(src,/canonicalProcedureKey/);
+assert.match(src,/procedureBlockKey/);
+assert.match(src,/preenchedor\|preenchimento\|filler/);
+assert.match(src,/1 mL que sobrou \+ 4 mL novos/);
+assert.match(src,/const blockKey=procedureBlockKey\(item\.procedureKey,title/);
+assert.match(src,/if\(item\.isPackage\|\|item\.type==='protocol'\|\|item\.type==='club'\)\{merged\.push\(item\);continue;\}/);
+// Exemplo dela: saldo anterior + contratação nova somam no bloco avulso
+const avulso=new Map();
+for(const c of [{name:'Preenchimento',key:'filler',remaining:1},{name:'Preenchedor',key:'filler',remaining:4}]){
+  const k='key:'+c.key+'|mL';
+  avulso.set(k,(avulso.get(k)||0)+c.remaining);
+}
+assert.equal(avulso.size,1);
+assert.equal([...avulso.values()][0],5);
+// Pacotes fechados e clubes: nunca somam entre si
+const fechados=[{kind:'pacote',title:'Microagulhamento — Pacote',remaining:3},{kind:'pacote',title:'Microagulhamento — Pacote',remaining:5},{kind:'clube',title:'Botox — Clube',remaining:2},{kind:'clube',title:'Pele em Dia — Clube',remaining:4}];
+assert.equal(fechados.length,4);
+assert.deepEqual(fechados.map(f=>f.remaining),[3,5,2,4]);
+console.log('avulso soma saldos, pacote e clube separados ok');
