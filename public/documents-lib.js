@@ -61,6 +61,11 @@ const DOCUMENT_STATUSES=[
 ];
 const DOCUMENT_STATUS_IDS=DOCUMENT_STATUSES.map(([id])=>id);
 const documentStatusLabel=id=>DOCUMENT_STATUSES.find(([key])=>key===id)?.[1]||id||'Sem situação';
+// Anamnese preenchida/revisada já só falta assinar: em toda lista ela é
+// 'Aguardando assinatura', igual ao ciclo — nunca 'Preenchido' num lugar
+// e 'aguardando assinatura' noutro (Geane, 30/12/2026). Só exibição;
+// o status guardado continua filled/reviewed.
+const documentDisplayStatusLabel=data=>data?.category==='anamnesis'&&['filled','reviewed'].includes(data.status)?'Aguardando assinatura':documentStatusLabel(data?.status);
 // Situações que ainda pedem alguma ação da equipe ou da paciente.
 const DOCUMENT_PENDING_STATUSES=['awaiting-review','awaiting-fill','awaiting-signature','partially-signed','needs-update'];
 const DOCUMENT_SIGNABLE_STATUSES=['awaiting-signature','partially-signed','reviewed','filled'];
@@ -964,7 +969,8 @@ function annualDocumentCycle({documents=[],historicalDocuments=[],procedureKeys=
  const dataOf=row=>row.data||row;
  const latest=(rows)=>rows.sort((a,b)=>String(documentSignedOn(dataOf(b))||b.created_at||'').localeCompare(String(documentSignedOn(dataOf(a))||a.created_at||'')))[0]||null;
  const anamnesisRow=latest(docs.filter(row=>dataOf(row).category==='anamnesis'));
- const anamnesis={...annualDocumentStatus(anamnesisRow?{...dataOf(anamnesisRow),id:anamnesisRow.id}:null,today),title:anamnesisRow?dataOf(anamnesisRow).title||'Anamnese':'Anamnese'};
+ const anamnesisBase=annualDocumentStatus(anamnesisRow?{...dataOf(anamnesisRow),id:anamnesisRow.id}:null,today);
+ const anamnesis={...anamnesisBase,state:anamnesisRow&&dataOf(anamnesisRow).status==='awaiting-fill'?'awaiting-fill':anamnesisBase.state,title:anamnesisRow?dataOf(anamnesisRow).title||'Anamnese':'Anamnese'};
  const consents=[...new Set(procedureKeys||[])].map(procedureKey=>{
   const rows=docs.filter(row=>dataOf(row).category==='consent'&&(dataOf(row).procedureKeys||[]).includes(procedureKey));
   const signedRow=latest(rows.filter(row=>dataOf(row).status==='signed'));
@@ -2358,6 +2364,7 @@ async function extractModelFileText(file){
     DOCUMENT_STATUSES,
     DOCUMENT_STATUS_IDS,
     documentStatusLabel,
+    documentDisplayStatusLabel,
     DOCUMENT_PENDING_STATUSES,
     DOCUMENT_SIGNABLE_STATUSES,
     IMAGE_PURPOSES,

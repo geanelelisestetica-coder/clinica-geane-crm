@@ -843,19 +843,23 @@ body.planning-doc-page{margin:0;padding:24px 16px;background:#F7F0E6;font-family
 @media print{body.planning-doc-page{background:#fff;padding:0}.planning-doc-toolbar{display:none}}
 
 /* Documentos aguardando assinatura (Geane, 30/12/2026): lista única
-   alinhada em largura total — documento, situação e botões na mesma
-   linha quando couber, sem cards desencontrados nem espaços vazios. */
-.doc-pending-list{display:grid;gap:8px;width:100%;min-width:0}
-.doc-pending-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px 14px;width:100%;min-width:0;border:1px solid #E9DDD1;border-radius:12px;background:#fff;padding:11px 14px}
+   alinhada ocupando toda a largura do cartão — documento à esquerda,
+   botões e situação encostada na borda direita, sem terço vazio.
+   Validação .11: a lista parava em 2/3; seção, lista e linha agora
+   forçam largura total com box-sizing, sem max-width herdado. */
+.chart-section:has(>.doc-pending-list){width:100%;max-width:none;box-sizing:border-box}
+.doc-pending-list{display:grid;gap:8px;width:100%;max-width:none;min-width:0;box-sizing:border-box}
+.doc-pending-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px 14px;width:100%;max-width:none;min-width:0;box-sizing:border-box;border:1px solid #E9DDD1;border-radius:12px;background:#fff;padding:11px 14px}
 .doc-pending-info{min-width:0}
 .doc-pending-info h4{margin:0;font-size:14px;line-height:1.45;color:#2A2320;overflow-wrap:anywhere}
 .doc-pending-info p{margin:2px 0 0;font-size:12.5px;line-height:1.5;color:#6F655E;overflow-wrap:anywhere}
-.doc-pending-status{white-space:nowrap}
+.doc-pending-status{white-space:nowrap;justify-self:end;text-align:right}
 .doc-pending-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .doc-pending-actions .btn{min-height:38px;padding:8px 13px;font-size:12.5px;white-space:nowrap}
 @media(max-width:980px){
  .doc-pending-row{grid-template-columns:minmax(0,1fr) auto}
- .doc-pending-actions{grid-column:1/-1;justify-content:flex-start}
+ .doc-pending-actions{grid-column:1/-1;grid-row:2;justify-content:flex-start}
+ .doc-pending-status{grid-column:2;grid-row:1}
 }
 @media(max-width:560px){
  .doc-pending-row{padding:11px 12px}
