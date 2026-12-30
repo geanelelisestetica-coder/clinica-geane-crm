@@ -74,7 +74,7 @@ console.log('blocos formato bonito ok');
 // Registro simples: só O que fiz texto livre (produto/lote/região dentro)
 assert.match(src,/field\('O que fiz'/);
 assert.match(src,/name="otherType" value="registro"> Registro clínico/);
-assert.doesNotMatch(src,/field\('Produto usado'|field\('Fabricante'|value=\"avulso\"|value=\"intercorrencia\"/);
+assert.doesNotMatch(src,/field\('Produto usado'|field\('Fabricante'|value=\"avulso\"/);
 assert.match(src,/whatDid-/);
 assert.doesNotMatch(src,/field\('Fabricante'/);
 assert.doesNotMatch(src,/Quantidade utilizada/);
@@ -160,3 +160,30 @@ const marcados=[{title:'Preenchimento',qty:5,unit:'mL',saldo:7,notes:'Lábios 1 
 assert.equal(marcados[0].saldo-marcados[0].qty,2);
 assert.notEqual(marcados[0].notes,marcados[1].notes);
 console.log('campo proprio por procedimento ok');
+
+// Salvar registro (Geane, 30/12/2026 19:37): "Atualize a ficha antes
+// de salvar" vinha de requestId com sufixo (uuid+":item") recusado
+// pela validação de UUID do servidor. Um UUID válido e estável por
+// item/alocação; conflito real atualiza a ficha e tenta de novo uma
+// vez sem fechar o formulário nem perder o digitado; item já salvo
+// não repete na nova tentativa.
+assert.doesNotMatch(src,/formRequestId\+/);
+assert.match(src,/const requestIdFor=key=>\{if\(!formRequestIds\.has\(key\)\)formRequestIds\.set\(key,crypto\.randomUUID\(\)\)/);
+assert.match(src,/requestId:requestIdFor\('contract:'\+item\.key/);
+assert.match(src,/completedSaves\.has\('item:'\+item\.key\)/);
+assert.match(src,/autoRetriedAfterRefresh/);
+assert.match(src,/Atualizando e salvando de novo, sem perder o que você digitou/);
+assert.match(src,/pickerItems\.splice\(0,pickerItems\.length,\.\.\.fresh\)/);
+assert.match(src,/setTimeout\(\(\)=>form\.requestSubmit\(\),0\)/);
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+assert.equal(uuid.test(crypto.randomUUID()),true);
+assert.equal(uuid.test(crypto.randomUUID()+':contract:x'),false);
+console.log('salvar registro sem perder digitado ok');
+
+// Retorno e intercorrência (Geane, 30/12/2026 19:38): opções do
+// registro sem baixa de saldo/sessão, classificadas no histórico.
+assert.match(src,/name="otherType" value="retorno"> Retorno/);
+assert.match(src,/name="otherType" value="intercorrencia"> Intercorrência/);
+assert.match(src,/Retorno — não conta sessão/);
+assert.match(src,/Intercorrência — não conta sessão/);
+assert.match(src,/kind:\/\^retorno\$\/i\.test\(procTitle\)\?'retorno':\/\^intercorr\/i\.test\(procTitle\)\?'intercorrencia'/);
