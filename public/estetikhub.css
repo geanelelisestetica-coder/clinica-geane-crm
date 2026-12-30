@@ -879,6 +879,7 @@ body[data-screen="settings"]:not(.luxury-dark) .settings-tabs .active{background
    removido, nenhum texto mudado, nenhuma função alterada. No celular os dois
    cartões continuam empilhados. */
 .ficha-pront-duo{display:grid;gap:16px}
+.ficha-pront-terms{font-size:12px;color:#8F8883;margin-top:10px}.ficha-pront-terms summary{cursor:pointer}.ficha-pront-terms ul{margin:6px 0 0;padding-left:16px}
 @media(min-width:761px){
  /* Dois cartões lado a lado, mesma altura (stretch), formato mais quadrado. */
  .ficha-pront-duo{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}

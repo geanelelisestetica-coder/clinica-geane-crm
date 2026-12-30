@@ -200,7 +200,7 @@ const bridge={esc,api,load,render,navigate,relationshipNav,route:()=>view,synchr
    A ordem dos scripts de cada pacote respeita as dependências lidas na
    instalação (ex.: receipt/finance antes de relationship; offer-editor
    antes de procedure-pricing; proposta e simulador antes da ficha). */
-const ASSET_VERSION='2026-12-30.23';
+const ASSET_VERSION='2026-12-30.24';
 const assetUrl=path=>path+'?v='+ASSET_VERSION;
 const loadedStyles=new Set([...document.querySelectorAll('link[rel="stylesheet"]')].map(link=>new URL(link.href).pathname+'?v='+ASSET_VERSION)),loadedScripts=new Set(),loadingBundles=new Map();
 function loadStyle(path){

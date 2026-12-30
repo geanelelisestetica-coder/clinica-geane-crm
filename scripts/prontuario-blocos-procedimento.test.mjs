@@ -187,3 +187,18 @@ assert.match(src,/name="otherType" value="intercorrencia"> Intercorrência/);
 assert.match(src,/Retorno — não conta sessão/);
 assert.match(src,/Intercorrência — não conta sessão/);
 assert.match(src,/kind:\/\^retorno\$\/i\.test\(procTitle\)\?'retorno':\/\^intercorr\/i\.test\(procTitle\)\?'intercorrencia'/);
+
+// Algo mudou enxuto (Geane, 30/12/2026 19:40): só pergunta, confirmar,
+// resultado e validade resumida; termos em português ao abrir "Ver
+// termos"; alertas só o importante, sem legenda de origem.
+assert.doesNotMatch(src,/Pergunte a cada sessão/);
+assert.doesNotMatch(src.slice(src.indexOf('ficha-pront-duo'),src.indexOf('ficha-pront-layout')),/Informações filtradas da anamnese/);
+assert.doesNotMatch(src.slice(src.indexOf('ficha-pront-duo'),src.indexOf('ficha-pront-layout')),/Origem: Anamnese/);
+assert.doesNotMatch(src,/Termo \$\{esc\(row\.procedureKey\)\}/);
+assert.match(src,/Medicamento novo, doença nova, gravidez, alergia nova ou procedimento em outro lugar\?/);
+assert.match(src,/Anamnese e \$\{consents\.length\}/);
+assert.match(src,/hair:'Tratamento capilar'/);
+assert.match(src,/filler:'Preenchimento'/);
+assert.match(src,/Ver termos/);
+assert.match(src,/data-prontuario-pre-none>Não mudou nada/);
+console.log('algo mudou enxuto ok');
