@@ -75,7 +75,7 @@ console.log('blocos formato bonito ok');
 assert.match(src,/field\('O que fiz'/);
 assert.match(src,/name="otherType" value="registro"> Registro clínico/);
 assert.doesNotMatch(src,/field\('Produto usado'|field\('Fabricante'|value=\"avulso\"|value=\"intercorrencia\"/);
-assert.match(src,/name="whatDid"/);
+assert.match(src,/whatDid-/);
 assert.doesNotMatch(src,/field\('Fabricante'/);
 assert.doesNotMatch(src,/Quantidade utilizada/);
 assert.doesNotMatch(src,/Marque o contratado — a baixa aparece/);
@@ -140,3 +140,23 @@ const fechados=[{kind:'pacote',title:'Microagulhamento — Pacote',remaining:3},
 assert.equal(fechados.length,4);
 assert.deepEqual(fechados.map(f=>f.remaining),[3,5,2,4]);
 console.log('avulso soma saldos, pacote e clube separados ok');
+
+// Campo próprio por procedimento (Geane, 30/12/2026 19:25): marcar
+// preenchimento + botox junto abre quantidade (mL) e "O que fiz" do
+// preenchimento e unidades (U) e "O que fiz" do botox, baixa separada.
+assert.match(src,/Campo próprio por procedimento \(Geane, 30\/12\/2026 19:25\)/);
+assert.match(src,/data-prontuario-item-fields/);
+assert.match(src,/name="\$\{esc\(qtyName\)\}"/);
+assert.match(src,/'qty-'\+item\.key/);
+assert.match(src,/'whatDid-'\+item\.key/);
+assert.match(src,/itemQtyLabel=item=>item\.botox\?'Unidades usadas \(U\)'/);
+assert.match(src,/notes:item\.notes/);
+assert.doesNotMatch(src,/name="qtyExecuted"/);
+assert.doesNotMatch(src,/name="whatDid"/);
+assert.match(chartCss,/ficha-pront-item-fields/);
+// Exemplo da foto: preenchimento baixa 5 de 7 (ficam 2), botox 5 U —
+// quantidades e textos não se misturam
+const marcados=[{title:'Preenchimento',qty:5,unit:'mL',saldo:7,notes:'Lábios 1 ml, malar 1 ml'},{title:'Botox',qty:5,unit:'U',notes:'Terço superior'}];
+assert.equal(marcados[0].saldo-marcados[0].qty,2);
+assert.notEqual(marcados[0].notes,marcados[1].notes);
+console.log('campo proprio por procedimento ok');
