@@ -9,8 +9,8 @@ test('documentos por tipo, visão geral simples',()=>{
  assert.match(ui,/\['overview','Visão geral'\],\['anamnesis','Anamnese'\],\['contracts','Autorização de imagem e contratos'\],\['terms','Termos'\],\['post','Recomendações pós-procedimento'\]/);
  assert.match(ui,/Falta gerar/); assert.match(ui,/Falta assinar/);
  assert.match(ui,/Gerar novo documento/); assert.match(ui,/Todas as fichas de anamnese/);
- assert.match(ui,/Um contrato novo a cada serviço contratado/);
- assert.match(ui,/Gerar termo — escolher qual/); assert.match(ui,/Termo vale por 1 ano depois de assinado/);
+ assert.doesNotMatch(ui,/Um contrato novo a cada serviço contratado/);
+ assert.match(ui,/Gerar termo — escolher qual/); assert.doesNotMatch(ui,/Termo vale por 1 ano depois de assinado/);
  assert.match(ui,/Gerar recomendação — escolher modelo/);
  assert.match(css,/\.doc-overview-grid\{[^}]*width:100%;max-width:none/);
 });
@@ -40,7 +40,7 @@ test('ciclo de documentos em largura total, situação na borda direita',()=>{
  assert.match(css,/\.chart-section:has\(\.doc-cycle-step\)\{width:100%;max-width:none/);
  assert.match(css,/\.doc-cycle-step\{width:100%;max-width:none/);
  assert.match(css,/\.doc-cycle-list\{[^}]*width:100%;max-width:none/);
- assert.match(css,/\.doc-cycle-list li\{display:grid;grid-template-columns:minmax\(0,1fr\) auto;[^}]*width:100%/);
+ assert.match(css,/\.doc-cycle-list li\{display:grid;grid-template-columns:minmax\(0,1fr\) auto auto;[^}]*width:100%/);
  assert.match(css,/\.doc-cycle-status\{justify-self:end;text-align:right/);
  assert.match(ui,/doc-cycle-doc/); assert.match(ui,/doc-cycle-status/);
 });

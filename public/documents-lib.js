@@ -77,7 +77,28 @@ const documentStatusLabel=id=>DOCUMENT_STATUSES.find(([key])=>key===id)?.[1]||id
 // 'Aguardando assinatura', igual ao ciclo — nunca 'Preenchido' num lugar
 // e 'aguardando assinatura' noutro (Geane, 30/12/2026). Só exibição;
 // o status guardado continua filled/reviewed.
-const documentDisplayStatusLabel=data=>data?.category==='anamnesis'&&['filled','reviewed'].includes(data.status)?'Aguardando assinatura':documentStatusLabel(data?.status);
+// Quem falta assinar de verdade (Geane, 30/12/2026): 'Parcialmente
+// assinado' não diz nada. Olha os signatários pendentes; se a lista
+// estiver velha, infere pelas assinaturas registradas.
+const pendingSignatoryRoles=data=>{
+ const signatories=(data?.signatories||[]).filter(row=>row.role!=='witness');
+ const pending=signatories.filter(row=>row.status!=='signed').map(row=>row.role);
+ if(pending.length)return [...new Set(pending)];
+ const signed=new Set((data?.signatures||[]).map(row=>row.role||'patient'));
+ return ['patient','professional'].filter(role=>!signed.has(role));
+};
+const professionalSignaturePending=data=>data?.status==='partially-signed'&&pendingSignatoryRoles(data).includes('professional')&&!pendingSignatoryRoles(data).includes('patient');
+const documentDisplayStatusLabel=data=>{
+ if(data?.category==='anamnesis'&&['filled','reviewed'].includes(data.status))return 'Aguardando assinatura da paciente';
+ if(data?.status==='partially-signed'){
+  const pending=pendingSignatoryRoles(data);
+  if(pending.length===1&&pending[0]==='professional')return 'Aguardando assinatura do profissional';
+  if(pending.length===1&&pending[0]==='patient')return 'Aguardando assinatura da paciente';
+  return 'Aguardando assinaturas';
+ }
+ if(data?.status==='awaiting-signature')return 'Aguardando assinatura da paciente';
+ return documentStatusLabel(data?.status);
+};
 // Situações que ainda pedem alguma ação da equipe ou da paciente.
 const DOCUMENT_PENDING_STATUSES=['awaiting-review','awaiting-fill','awaiting-signature','partially-signed','needs-update'];
 const DOCUMENT_SIGNABLE_STATUSES=['awaiting-signature','partially-signed','reviewed','filled'];
@@ -2376,7 +2397,7 @@ async function extractModelFileText(file){
     DOCUMENT_STATUSES,
     DOCUMENT_STATUS_IDS,
     documentStatusLabel,
-    documentDisplayStatusLabel,
+    documentDisplayStatusLabel,pendingSignatoryRoles,professionalSignaturePending,
     DOCUMENT_PENDING_STATUSES,
     DOCUMENT_SIGNABLE_STATUSES,
     IMAGE_PURPOSES,

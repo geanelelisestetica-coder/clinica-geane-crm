@@ -21,11 +21,12 @@ globalThis.GeaneRelationshipUI={install(B){
  'use strict';
  const R=globalThis.GeaneReceiptUI;
  const $=id=>document.getElementById(id),esc=B.esc,fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
- const WEEK='relationship-week',POST='relationship-post',PATIENTS='relationship-patients',BOARD='relationship-board',BIRTHDAYS='relationship-birthdays',RULES='relationship-settings',CLUBS='relationship-clubs',GROUPS=[['overdue','Vencidas'],['today','Hoje'],['week','Esta semana'],['upcoming','Próximas'],['undated','Sem data definida']];
+ const WEEK='relationship-week',POST='relationship-post',PATIENTS='relationship-patients',BOARD='relationship-board',BIRTHDAYS='relationship-birthdays',RULES='relationship-settings',CLUBS='relationship-clubs',DOCS='documentos',GROUPS=[['overdue','Vencidas'],['today','Hoje'],['week','Esta semana'],['upcoming','Próximas'],['undated','Sem data definida']];
  let data=null,loading=null,active=WEEK,query='',weekStage='',patientStatus='active',selectedGroup='priority',boardScope='all',boardScroll=0,patientStage='',patientTypeFilter='all',stageMoving=false,stageDrag=null,weekMode='grouped',taskStatusFilter='pending',postFilter='pending',ownerFilter='',detail=null,detailTab='visao-geral',modalDirty=false,saving=false,messageTask=null,generation=0,stale=true,dataGeneration=0,refreshQueued=false,weekGridCell=null,birthdayMonth=null;
  const shown=new Map(),pending=new Set(),detailPanels=new Map(),queries=new Map();let chart=null,detailSection=null,detailReturn=null,weekAdvanced=false;
  // Cobrança dos clubes: parcelamentos do financeiro (cobrados pelo Asaas).
  let clubFinance=null,clubFinanceLoading=null;
+ let docsPending=null,docsPendingError='',docsPendingLoading=false;
 
  const editAreas=[['registration','Cadastro'],['care','Atendimentos'],['financial','Valores e pagamentos'],['relationship','Relacionamento'],['documents','Documentos e propostas']];
  let editArea='registration',editReturn='visao-geral';
@@ -154,17 +155,32 @@ globalThis.GeaneRelationshipUI={install(B){
   else if(focusAppointment)chart?.focusAppointment?.(focusAppointment);
   else dialog.querySelector('.rel-detail-tabs [aria-pressed=true]')?.focus({preventScroll:true});
  }});
- function invalidate(){stale=true;dataGeneration++;}
+ function invalidate(){stale=true;dataGeneration++;docsPending=null;}
  async function refresh(){
   if(loading){if(stale)refreshQueued=true;return loading;}const token=dataGeneration;
   if(stageDrag||stageMoving)return data; loading=B.api('relationship-state').then(value=>{if(token!==dataGeneration){stale=true;refreshQueued=true;return value;}if(stageDrag||stageMoving||editor.open&&modalDirty&&!saving){stale=true;return value;}data=value;stale=false;if([WEEK,POST,PATIENTS,BOARD,BIRTHDAYS,RULES,CLUBS].includes(active))paint();return value;}).catch(error=>{if([WEEK,POST,PATIENTS,BOARD,BIRTHDAYS,RULES,CLUBS].includes(active)&&!editor.open){host.innerHTML=([WEEK,POST,BOARD,BIRTHDAYS].includes(active)?relationshipNav(active):'')+`<div class="rel-empty" role="alert"><h2>Não foi possível carregar o relacionamento.</h2><p>${esc(error.message)}</p><button type="button" class="btn secondary" data-rel-refresh>Tentar novamente</button></div>`;}throw error;}).finally(()=>{loading=null;if(refreshQueued){refreshQueued=false;if(!editor.open)void refresh().catch(reportRefreshError);}});return loading;
  }
 
- function display(view){active=view;query=queries.get(view)||'';for(const id of ['source-tabs','stats','records-section','backup-section','priority-dashboard','workflow-section','operations-section','recovery-section'])$(id)?.classList.add('hidden');host.classList.remove('hidden');$('new-record')?.classList.add('hidden');$('export')?.classList.add('hidden');document.querySelector('.view-switch')?.classList.add('hidden');$('page-title').textContent=[WEEK,POST,BOARD,BIRTHDAYS].includes(view)?'Relacionamento':view===RULES?'Regras do CRM':view===CLUBS?'Planos de Recorrência':'Pacientes';$('breadcrumb').textContent=$('page-title').textContent;$('page-subtitle').textContent=view===POST?'Contatos pós-procedimento: o que falta fazer, o que foi realizado e o que não foi.':view===BIRTHDAYS?'Quem faz aniversário no mês, por dia — com o crédito do Clube do Botox.':[WEEK,BOARD].includes(view)?'Organize as fases do CRM e acompanhe contatos e campanhas.':view===RULES?'Cadências e critérios usados no acompanhamento.':view===CLUBS?'Quantos pacientes fazem parte de cada plano de cuidado planejado por 1 ano.':'Encontre, consulte e cadastre fichas de pacientes.';}
+ function display(view){active=view;query=queries.get(view)||'';for(const id of ['source-tabs','stats','records-section','backup-section','priority-dashboard','workflow-section','operations-section','recovery-section'])$(id)?.classList.add('hidden');host.classList.remove('hidden');$('new-record')?.classList.add('hidden');$('export')?.classList.add('hidden');document.querySelector('.view-switch')?.classList.add('hidden');$('page-title').textContent=[WEEK,POST,BOARD,BIRTHDAYS].includes(view)?'Relacionamento':view===RULES?'Regras do CRM':view===CLUBS?'Planos de Recorrência':view===DOCS?'Documentos':'Pacientes';$('breadcrumb').textContent=$('page-title').textContent;$('page-subtitle').textContent=view===POST?'Contatos pós-procedimento: o que falta fazer, o que foi realizado e o que não foi.':view===BIRTHDAYS?'Quem faz aniversário no mês, por dia — com o crédito do Clube do Botox.':[WEEK,BOARD].includes(view)?'Organize as fases do CRM e acompanhe contatos e campanhas.':view===RULES?'Cadências e critérios usados no acompanhamento.':view===CLUBS?'Quantos pacientes fazem parte de cada plano de cuidado planejado por 1 ano.':view===DOCS?'':'Encontre, consulte e cadastre fichas de pacientes.';}
  function paint(){
   host.classList.toggle('rel-board-view',active===BOARD);
+  if(active===DOCS){paintDocuments();return;}
   if(!data){host.innerHTML='<p class="rel-loading" role="status">Organizando seus contatos…</p>';return;}
   if(active===WEEK)paintWeek();else if(active===POST)paintPost();else if(active===BOARD)paintBoard();else if(active===BIRTHDAYS)paintBirthdays();else if(active===RULES)paintRules();else if(active===CLUBS)paintClubs();else paintPatients();
+ }
+ // Documentos (menu lateral, Geane 30/12/2026): tudo que falta a
+ // profissional assinar, de todas as pacientes. Sem textinho.
+ async function loadDocumentsPending(){
+  if(docsPendingLoading)return;docsPendingLoading=true;docsPendingError='';
+  try{const result=await B.api('patient-chart-documents-pending');docsPending=result.items||[];}
+  catch(error){docsPendingError=error.message||'Não foi possível carregar os documentos.';}
+  finally{docsPendingLoading=false;if(active===DOCS)paintDocuments();}
+ }
+ function paintDocuments(){
+  if(docsPending===null&&!docsPendingError){host.innerHTML='<p class="rel-loading" role="status">Carregando documentos…</p>';void loadDocumentsPending();return;}
+  if(docsPendingError){host.innerHTML=`<div class="rel-empty" role="alert"><p>${esc(docsPendingError)}</p><button type="button" class="btn secondary" data-rel-docs-retry>Tentar novamente</button></div>`;return;}
+  const rows=docsPending||[];
+  host.innerHTML=`<section class="rel-detail-section"><h2>Aguardando assinatura do profissional (${rows.length})</h2>${rows.length?`<div class="doc-pending-list">${rows.map(row=>`<article class="doc-pending-row"><div class="doc-pending-info"><h4>${esc(row.patientName||'Paciente')}</h4><p>${esc(row.title||'Documento')}</p></div><div class="doc-pending-actions"><button type="button" class="btn primary" data-rel-doc-sign="${esc(row.id)}" data-rel-doc-person="${esc(row.personId)}">Assinar aqui</button><button type="button" class="btn secondary" data-rel-doc-open="${esc(row.personId)}">Abrir ficha</button></div><div class="doc-pending-status"><span class="chart-status pending">Aguardando assinatura do profissional</span></div></article>`).join('')}</div>`:'<p class="rel-muted">Nada aguardando sua assinatura.</p>'}</section>`;
  }
  function paintRules(){
   // Auditoria 14/12/2026: nomes humanos no lugar dos códigos D
@@ -1880,7 +1896,9 @@ globalThis.GeaneRelationshipUI={install(B){
   if(event.target.id==='rel-search'){query=event.target.value;queries.set(active,query);const pos=event.target.selectionStart;paint();$('rel-search')?.focus();$('rel-search')?.setSelectionRange(pos,pos);}
  });
  host.addEventListener('change',event=>{if(event.target.matches('[data-rel-stage-move]')){void moveStage(event.target.dataset.relStageMove,event.target.value,true);return;}if(event.target.id==='rel-patient-status')patientStatus=event.target.value;else if(event.target.id==='rel-patient-stage')patientStage=event.target.value;else if(event.target.id==='rel-patient-type')patientTypeFilter=event.target.value;else if(event.target.id==='rel-board-scope')boardScope=event.target.value;else if(event.target.id==='rel-task-status')taskStatusFilter=event.target.value;else if(event.target.id==='rel-due-filter')selectedGroup=event.target.value;else if(event.target.id==='rel-owner-filter')ownerFilter=event.target.value;else if(event.target.id==='rel-birthday-month-select')birthdayMonth=event.target.value;else return;shown.clear();paint();});
- async function handleClick(event){const target=event.target.closest('button');if(!target)return;
+ async function handleClick(event){const target=event.target.closest('button');if(!target)return;if(target.hasAttribute('data-rel-docs-retry')){docsPending=null;docsPendingError='';paintDocuments();return;}
+  if(target.dataset.relDocOpen){await openPatient(target.dataset.relDocOpen,'documentos');chart?.bindDocuments?.();return;}
+  if(target.dataset.relDocSign){const opened=await openPatient(target.dataset.relDocPerson,'documentos');if(opened){chart?.bindDocuments?.();chart?.signProfessionalDocument?.(target.dataset.relDocSign);}return;}
   if(target.dataset.relBoardScroll){
    const board=$('rel-crm-board');
    const lane=board.querySelector('.rel-crm-column');
@@ -1963,5 +1981,5 @@ globalThis.GeaneRelationshipUI={install(B){
  /* I22: sem polling próprio — a sincronização é feita pelo agendador único
     de public/app.js (scheduleSyncCycle), que chama pollSync e invalida as
     visões; este módulo só reage via refresh()/invalidate(). */
- return {render(view){if(active===BOARD)boardScroll=host.querySelector('.rel-crm-board')?.scrollLeft??boardScroll;if(![WEEK,POST,PATIENTS,BOARD,BIRTHDAYS,RULES,CLUBS].includes(view)){active=null;host.classList.add('hidden');return false;}const entering=active!==view;display(view);if(!editor.open){if(data&&view!==BOARD&&stale)host.innerHTML='<p class="rel-loading" role="status">Atualizando pacientes…</p>';else paint();}if((!data||stale)&&!editor.open)refresh().catch(reportRefreshError);return true;},refresh,invalidate,hasUnsavedChanges(){return modalDirty&&editor.open;},canRefresh(){return !dialog.open&&!editor.open&&!saving&&!stageDrag&&!stageMoving;},clear(){finishStageDrag(null,false);editorErrorObserver.disconnect();dialogCurrency?.clear();editorCurrency?.clear();confirmBox.remove();},state:()=>data,taskCard,handleAction(event){return handleClick(event);},ensureData(){if(data)return Promise.resolve(data);if(loading)return loading;return refresh().catch(()=>null);}};
+ return {render(view){if(active===BOARD)boardScroll=host.querySelector('.rel-crm-board')?.scrollLeft??boardScroll;if(![WEEK,POST,PATIENTS,BOARD,BIRTHDAYS,RULES,CLUBS,DOCS].includes(view)){active=null;host.classList.add('hidden');return false;}const entering=active!==view;display(view);if(!editor.open){if(data&&view!==BOARD&&stale)host.innerHTML='<p class="rel-loading" role="status">Atualizando pacientes…</p>';else paint();}if(view!==DOCS&&(!data||stale)&&!editor.open)refresh().catch(reportRefreshError);return true;},refresh,invalidate,hasUnsavedChanges(){return modalDirty&&editor.open;},canRefresh(){return !dialog.open&&!editor.open&&!saving&&!stageDrag&&!stageMoving;},clear(){finishStageDrag(null,false);editorErrorObserver.disconnect();dialogCurrency?.clear();editorCurrency?.clear();confirmBox.remove();},state:()=>data,taskCard,handleAction(event){return handleClick(event);},ensureData(){if(data)return Promise.resolve(data);if(loading)return loading;return refresh().catch(()=>null);}};
 }};

@@ -22,7 +22,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  // partir do contrato e do termo de uso de imagem da Geane).
  const CLINIC_DEFAULTS={name:'Geane Lelis Estética Avançada e Saúde LTDA',tradeName:'EstetikHub',cnpj:'59.430.636/0001-16',address:'Avenida Bernardes Filho, nº 155, Bairro Lourdes, CEP 36572-016 – Viçosa/MG',phone:'(31) 99312-6906',email:'geane.biomed@yahoo.com',clinicName:'Geane Lelis Estética Avançada e Saúde LTDA',clinicTradeName:'EstetikHub',clinicCnpj:'59.430.636/0001-16',clinicAddress:'Avenida Bernardes Filho, nº 155, Bairro Lourdes, CEP 36572-016 – Viçosa/MG',clinicPhone:'(31) 99312-6906',clinicEmail:'geane.biomed@yahoo.com',professionalName:'Dra. Geane Aparecida Simões Lelis',professionalRegistration:'CRBM 3ª região nº 13923'};
  const uuid=()=>crypto.randomUUID();
- const DOC_VIEWS=[['overview','Visão geral'],['anamnesis','Anamnese'],['contracts','Autorização de imagem e contratos'],['terms','Termos'],['post','Recomendações pós-procedimento'],['templates','Modelos'],['signatures','Assinaturas']];
+ const DOC_VIEWS=[['overview','Visão geral'],['anamnesis','Anamnese'],['contracts','Autorização de imagem e contratos'],['terms','Termos'],['post','Recomendações pós-procedimento'],['templates','Modelos'],['signatures','Sessões']];
  const docNav=active=>`<nav class="doc-subnav" aria-label="Áreas dos documentos">${DOC_VIEWS.map(([mode,label])=>`<button type="button" class="${active===mode?'active':''}" data-doc-view="${mode}">${label}</button>`).join('')}</nav>`;
  const docBack=(label='Voltar à visão geral')=>`<div class="chart-row-actions"><button type="button" class="btn secondary" data-doc-view="overview">${ctx.icon?ctx.icon('arrow'):''}${label}</button></div>`;
  const setView=(mode,extra={})=>{view={mode,category:view.category,status:view.status,query:view.query,...extra};ctx.setTab('documentos');};
@@ -40,7 +40,22 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  const cleanDocTitle=title=>String(title||'Documento').replace(/\bfiller\b/gi,'Preenchimento').replace(/\bbiostimulator\b/gi,'Bioestimulador de colágeno').replace(/\bmicroneedling\b/gi,'Microagulhamento').replace(/\bcleansing\b/gi,'Limpeza de pele').replace(/\bintradermotherapy\b/gi,'Intradermoterapia / mesoterapia').replace(/\bhydration-detox\b/gi,'Hidratação profunda e detox de pele').replace(/\bhair\b/gi,'Tratamento capilar');
  const signedOnOf=row=>D.documentSignedOn?D.documentSignedOn(row.data):null;
  const validityText=row=>{const signed=signedOnOf(row);if(row.data.category==='consent'){if(!signed)return 'Validade: 1 ano, começa quando assinar';const exp=D.addOneYear(signed);return exp<today()?'Vencido em '+fmt(exp)+' — gerar termo novo':exp<=new Date(Date.parse(today()+'T12:00:00')+30*864e5).toISOString().slice(0,10)?'Válido até '+fmt(exp)+' — vencendo, renovar':'Válido até '+fmt(exp);}if(row.data.category==='anamnesis'&&signed)return 'Válida até '+fmt(D.addOneYear(signed));return signed?'Assinado em '+fmt(signed):'Ainda não assinado';};
- const docRow=(row,detail='')=>`<article class="doc-pending-row"><div class="doc-pending-info"><h4>${esc(cleanDocTitle(row.data.title))}</h4><p>${esc(D.documentCategoryLabel(row.data.category))}${row.created_at?' · '+fmt(String(row.created_at).slice(0,10)):''} · ${esc(detail||validityText(row))}</p></div><div class="doc-pending-actions"><button type="button" class="btn secondary" data-doc-view-doc="${esc(row.id)}">Ver documento</button>${['awaiting-signature','partially-signed'].includes(row.data.status)||(row.data.category==='anamnesis'&&['filled','reviewed'].includes(row.data.status))?`<button type="button" class="btn primary" data-doc-sign="${esc(row.id)}">Assinar presencial</button><button type="button" class="btn doc-wa-btn" data-doc-remote="${esc(row.id)}">${row.data.category==='anamnesis'?'Reenviar no WhatsApp':'Enviar no WhatsApp'}</button>`:''}${row.data.status==='awaiting-review'?`<button type="button" class="btn primary" data-doc-review="${esc(row.id)}">Conferir e aprovar</button>`:''}${row.data.status!=='signed'?`<button type="button" class="rel-link" data-doc-physical="${esc(row.id)}">Anexar versão assinada</button><button type="button" class="rel-link chart-danger" data-doc-archive="${esc(row.id)}">Arquivar</button>`:''}</div><div class="doc-pending-status">${docStatusChip(row)}</div></article>`;
+ const needsPatientSignature=row=>['awaiting-signature'].includes(row.data.status)||(row.data.category==='anamnesis'&&['filled','reviewed','awaiting-fill'].includes(row.data.status))||(row.data.status==='partially-signed'&&(D.pendingSignatoryRoles?.(row.data)||[]).includes('patient'));
+ const needsProfessionalSignature=row=>Boolean(D.professionalSignaturePending?.(row.data));
+ // Linha enxuta (Geane, 30/12/2026): documento · situação · Reenviar ·
+ // Assinar aqui · Abrir. Sem textinho explicando.
+ const docLineActions=row=>{
+  const actions=[];
+  if(needsPatientSignature(row))actions.push(row.data.category==='anamnesis'&&row.data.status==='awaiting-fill'
+   ?'<button type="button" class="btn doc-wa-btn" data-doc-cycle-anamnesis-wa>Reenviar no WhatsApp</button>'
+   :`<button type="button" class="btn doc-wa-btn" data-doc-remote="${esc(row.id)}">Reenviar no WhatsApp</button>`);
+  if(needsProfessionalSignature(row))actions.push(`<button type="button" class="btn primary" data-doc-cycle-sign-professional="${esc(row.id)}">Assinar aqui</button>`);
+  else if(needsPatientSignature(row)&&row.data.status!=='awaiting-fill')actions.push(`<button type="button" class="btn primary" data-doc-sign="${esc(row.id)}">Assinar aqui</button>`);
+  if(row.data.status==='awaiting-review')actions.push(`<button type="button" class="btn primary" data-doc-review="${esc(row.id)}">Conferir e aprovar</button>`);
+  actions.push(`<button type="button" class="btn secondary" data-doc-view-doc="${esc(row.id)}">Abrir</button>`);
+  return actions.join('');
+ };
+ const docRow=(row,detail='')=>`<article class="doc-pending-row"><div class="doc-pending-info"><h4>${esc(cleanDocTitle(row.data.title))}</h4><p>${esc(D.documentCategoryLabel(row.data.category))}${row.created_at?' · '+fmt(String(row.created_at).slice(0,10)):''} · ${esc(detail||validityText(row))}</p></div><div class="doc-pending-actions">${docLineActions(row)}${row.data.status!=='signed'?`<button type="button" class="rel-link" data-doc-physical="${esc(row.id)}">Anexar versão assinada</button><button type="button" class="rel-link chart-danger" data-doc-archive="${esc(row.id)}">Arquivar</button>`:''}</div><div class="doc-pending-status">${docStatusChip(row)}</div></article>`;
  const docList=rows=>rows.length?`<div class="doc-pending-list">${rows.map(row=>docRow(row)).join('')}</div>`:'';
  const person=()=>ctx.person();
  function patientFields(){
@@ -288,7 +303,8 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  const waPhone=(phone=patientFields().phone)=>D.normalizeWhatsappPhone?D.normalizeWhatsappPhone(phone):'';
  const cycleDocuments=()=>D.dedupedCycleDocuments(documents().filter(row=>['contract','consent','image-authorization'].includes(row.data.category)&&!['cancelled','superseded','archived'].includes(row.data.status)));
  const unsignedCycleDocuments=()=>cycleDocuments().filter(row=>row.data.status!=='signed');
- const professionalPending=()=>documents().filter(row=>row.data.status==='partially-signed'&&(row.data.signatories||[]).some(signatory=>signatory.role==='professional'&&signatory.status!=='signed'));
+ const professionalPending=()=>documents().filter(row=>needsProfessionalSignature(row));
+ function professionalSignaturesModal(){const rows=professionalPending();if(ctx.modal('Documentos',rows.length?`<div class="doc-pending-list">${rows.map(row=>`<article class="doc-pending-row"><div class="doc-pending-info"><h4>${esc(cleanDocTitle(row.data.title))}</h4><p>${esc(D.documentCategoryLabel(row.data.category))}</p></div><div class="doc-pending-actions">${docLineActions(row)}</div><div class="doc-pending-status">${docStatusChip(row)}</div></article>`).join('')}</div>`:empty('Nada para você assinar.'))===false)return;}
  async function generateCycleDocuments({quiet=false}={}){
   if(generatingDocuments)return 0;
   generatingDocuments=true;
@@ -412,7 +428,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  function cycleEasySection(){
   const cycle=cycleStatus();
   const anamnesis=latestAnamnesis();
-  const docs=cycleDocuments(),unsigned=unsignedCycleDocuments(),profPending=professionalPending();
+  const docs=cycleDocuments(),unsigned=unsignedCycleDocuments();
   const controls=(ctx.contractControls?.()||[]);
   const anamnesisState={current:'<p><strong>Assinada e vigente</strong>'+(cycle.anamnesis.signedOn?' · '+fmt(cycle.anamnesis.signedOn)+' · válida até '+fmt(cycle.anamnesis.expiresOn):'')+'</p>',expiring:'<p><strong>Vencendo</strong> · válida até '+fmt(cycle.anamnesis.expiresOn)+' — renove no retorno.</p>',expired:'<p><strong>Vencida</strong> · assinada em '+fmt(cycle.anamnesis.signedOn)+' — precisa de anamnese nova.</p>',unsigned:'<p><strong>Preenchida, aguardando assinatura</strong> da paciente.</p>',missing:'<p><strong>Sem anamnese assinada</strong> do ciclo anual.</p>','awaiting-fill':'<p><strong>Enviada para preencher</strong> — aguardando a paciente responder pelo link.</p>'}[cycle.anamnesis.state]||'';
   const anamnesisActions=[
@@ -420,40 +436,28 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
    ...(cycle.anamnesis.state==='unsigned'&&anamnesis?[`<button type="button" class="btn doc-wa-btn" data-doc-remote="${esc(anamnesis.id)}">Reenviar no WhatsApp</button>`]:[`<button type="button" class="btn doc-wa-btn" data-doc-cycle-anamnesis-wa>${anamnesis?.data?.status==='awaiting-fill'?'Reenviar no WhatsApp':'Enviar anamnese no WhatsApp'}</button>`]),
    ...(cycle.anamnesis.state==='unsigned'&&anamnesis?[`<button type="button" class="btn secondary" data-doc-sign="${esc(anamnesis.id)}">Assinar presencial</button>`]:[]),
   ].join('');
-  const docsState=docs.length
-   ?'<ul class="fin-list doc-cycle-list">'+docs.map(row=>`<li><strong class="doc-cycle-doc">${esc(cleanDocTitle(row.data.title))}</strong><span class="doc-cycle-status">${docStatusChip(row)}</span></li>`).join('')+'</ul>'
-   :'<p>'+(controls.length?'Contratação lançada — gere o contrato, o(s) TCLE(s) e o termo de imagem de uma vez.':'Ao lançar a contratação, o contrato, o(s) TCLE(s) e o termo de imagem são gerados automaticamente aqui.')+'</p>';
+  const docsState='';
   const docsActions=[
    button('Gerar documentos da contratação','data-doc-cycle-generate',!docs.length),
    ...(docs.length?[button('Conferir documentos','data-doc-cycle-confer')]:[]),
   ].join('');
-  const signState=unsigned.length
-   ?'<p><strong>'+unsigned.length+' documento(s) aguardando a assinatura</strong> da paciente.</p>'
-   :docs.length?'<p><strong>Tudo assinado pela paciente.</strong></p>':'<p>Gere os documentos no passo 2 para enviar.</p>';
-  const signActions=[
-   ...(unsigned.length?['<button type="button" class="btn doc-wa-btn" data-doc-cycle-send-wa>Enviar para assinar no WhatsApp</button>']:[]),
-   ...unsigned.map(row=>`<button type="button" class="btn secondary" data-doc-sign="${esc(row.id)}">Assinar presencial · ${esc(cleanDocTitle(row.data.title))}</button>`),
-   ...profPending.map(row=>`<button type="button" class="btn primary" data-doc-cycle-sign-professional="${esc(row.id)}">Assinar como profissional · ${esc(cleanDocTitle(row.data.title))}</button>`),
-  ].join('');
+  const docsList=docs.length?'<ul class="fin-list doc-cycle-list">'+docs.map(row=>`<li><strong class="doc-cycle-doc">${esc(cleanDocTitle(row.data.title))}</strong><span class="doc-cycle-status">${docStatusChip(row)}</span><span class="doc-cycle-row-actions">${docLineActions(row)}</span></li>`).join('')+'</ul>':'';
   return section('Ciclo de documentos','',
-   '<p class="rel-muted">O caminho fácil, numa tela só: anamnese, documentos da contratação gerados automaticamente, conferência e assinatura — presencial ou pelo WhatsApp da paciente.</p>'
-   +cycleStep(1,'Anamnese',anamnesisState,anamnesisActions)
-   +cycleStep(2,'Contrato, TCLE e termo de imagem',docsState,docsActions)
-   +cycleStep(3,'Assinatura da paciente',signState,signActions)
+   cycleStep(1,'Anamnese',anamnesisState,anamnesisActions)
+   +cycleStep(2,'Contrato, TCLE e termo de imagem',docsList,docsActions)
    +((cycle.historicalNotes||[]).map(note=>`<p class="migrated-cycle-note" role="status"><strong>${esc(note.target==='anamnesis'?'Anamnese':('Termo — '+procLabel(note.target)))}:</strong> ${esc(note.note)}</p>`).join('')));
  }
  function overviewView(){
   const docs=documents(),pending=pendingItems();
   const faltaGerar=pending.filter(item=>!item.documentId&&!/Outro procedimento/.test(item.label));
   const faltaAssinar=docs.filter(row=>['awaiting-signature','partially-signed'].includes(row.data.status)||(row.data.category==='anamnesis'&&['filled','reviewed','awaiting-fill'].includes(row.data.status)));
-  const pendingLine=item=>`<li><strong>${esc(cleanDocTitle(item.label))}</strong>${item.detail?' · '+esc(item.detail):''}</li>`;
+  const pendingLine=item=>`<li><strong>${esc(cleanDocTitle(item.label))}</strong></li>`;
   const notes=ctx.entries('fiscal-note');
   return docNav('overview')
   +section('Visão geral',`<div class="chart-row-actions">${button('Gerar novo documento','data-doc-new',true)}${button('Preparar documentos','data-doc-prepare')}</div>`,
-   `<p class="rel-muted">Só o que falta, sem rodeio. Contrato é novo a cada serviço contratado; termo tem validade de 1 ano depois de assinado.</p>
-   <div class="doc-overview-grid">
+   `   <div class="doc-overview-grid">
     <div><h4>Falta gerar (${faltaGerar.length})</h4>${faltaGerar.length?`<ul class="fin-list">${faltaGerar.map(pendingLine).join('')}</ul>`:empty('Nada faltando gerar.')}</div>
-    <div><h4>Falta assinar (${faltaAssinar.length})</h4>${faltaAssinar.length?`<ul class="fin-list">${faltaAssinar.map(row=>`<li><strong>${esc(cleanDocTitle(row.data.title))}</strong> · ${esc(D.documentDisplayStatusLabel(row.data))} <button type="button" class="rel-link" data-doc-view-doc="${esc(row.id)}">Abrir</button></li>`).join('')}</ul>`:empty('Nada aguardando assinatura.')}</div>
+    <div><h4>Falta assinar (${faltaAssinar.length})</h4>${faltaAssinar.length?`<ul class="fin-list doc-overview-sign-list">${faltaAssinar.map(row=>`<li><strong>${esc(cleanDocTitle(row.data.title))}</strong><span>${esc(D.documentDisplayStatusLabel(row.data))}</span><span class="doc-cycle-row-actions">${docLineActions(row)}</span></li>`).join('')}</ul>`:empty('Nada aguardando assinatura.')}</div>
    </div>
    <div class="chart-row-actions">${duplicateArchiveCount()?button('Arquivar duplicados ('+duplicateArchiveCount()+')','data-doc-archive-duplicates',true):''}${deletableDocuments().length?button('Excluir definitivamente sem assinatura ('+deletableDocuments().length+')','data-doc-delete-unsigned'):''}</div>`)
   +cycleEasySection()
@@ -526,15 +530,14 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   const rows=documents().filter(row=>row.data.category==='contract'&&!['cancelled','superseded','archived'].includes(row.data.status)).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
   return authorizationsView()
   +section('Contratos',`<div class="chart-row-actions">${button('Gerar contrato novo','data-doc-contract-new',true)}</div>`,
-   `<p class="rel-muted">Um contrato novo a cada serviço contratado. Aqui você vê se cada um já foi assinado ou ainda falta assinar.</p>${rows.length?docList(rows):empty('Nenhum contrato gerado ainda para esta paciente.')}`);
+   rows.length?docList(rows):empty('Nenhum contrato gerado ainda.'));
  }
  function termsView(){
   const rows=documents().filter(row=>['consent','addendum'].includes(row.data.category)&&!['cancelled','superseded','archived'].includes(row.data.status)).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
   const cycle=cycleStatus();
   return docNav('terms')+docBack()
   +section('Termos da paciente',`<div class="chart-row-actions">${button('Gerar termo — escolher qual','data-doc-new-consent',true)}</div>`,
-   `<p class="rel-muted">Termo vale por 1 ano depois de assinado. Vencido ou vencendo pede termo novo.</p>
-   ${cycle.consents.length?`<ul class="fin-list">${cycle.consents.filter(row=>row.procedureKey!=='other').map(row=>`<li><strong>Termo — ${esc(procLabel(row.procedureKey))}</strong> · ${esc(cycleStateLabel(row.state))}${row.signedOn?' · assinado em '+fmt(row.signedOn)+' · válido até '+fmt(row.expiresOn):''}${row.state==='expiring'?' · faltam '+row.daysLeft+' dia(s)':''}</li>`).join('')}</ul>`:''}
+    `   ${cycle.consents.length?`<ul class="fin-list">${cycle.consents.filter(row=>row.procedureKey!=='other').map(row=>`<li><strong>Termo — ${esc(procLabel(row.procedureKey))}</strong> · ${esc(cycleStateLabel(row.state))}${row.signedOn?' · assinado em '+fmt(row.signedOn)+' · válido até '+fmt(row.expiresOn):''}${row.state==='expiring'?' · faltam '+row.daysLeft+' dia(s)':''}</li>`).join('')}</ul>`:''}
    ${rows.length?docList(rows):empty('Nenhum termo gerado ainda. Toque em Gerar termo e escolha qual.')}`);
  }
  function postView(){
@@ -550,7 +553,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   return docNav('signatures')+docBack()
   +section('EstetikSign — assinatura eletrônica',`<div class="chart-row-actions">${button('Nova sessão de assinatura','data-doc-session-new',true)}${button('Verificar autenticidade','data-doc-verify',true)}</div>`,
    `<p class="rel-muted">Assinatura eletrônica própria do EstetikHub, sem depender de plataforma externa. Presencial no dispositivo da clínica — sem exigir telefone ou e-mail pessoal da paciente — ou remota por link seguro com código de uso único. Abrir o link não é assinar. O EstetikSign não é certificado ICP-Brasil e não é apresentado como assinatura qualificada.</p>`)
-  +section('Documentos aguardando assinatura','',pendingDocs.length?`<div class="doc-pending-list">${pendingDocs.map(row=>`<article class="doc-pending-row"><div class="doc-pending-info"><h4>${esc(cleanDocTitle(row.data.title))}</h4><p>${esc(D.documentCategoryLabel(row.data.category))}</p></div><div class="doc-pending-actions"><button type="button" class="btn primary" data-doc-sign="${esc(row.id)}">Assinar presencial</button><button type="button" class="btn doc-wa-btn" data-doc-remote="${esc(row.id)}">${row.data.category==='anamnesis'?'Reenviar no WhatsApp':'Enviar no WhatsApp'}</button><button type="button" class="btn secondary" data-doc-view-doc="${esc(row.id)}">Ver documento</button></div><div class="doc-pending-status">${docStatusChip(row)}</div></article>`).join('')}</div>`:empty('Nenhum documento aguardando assinatura.'))
+  +section('Documentos aguardando assinatura','',pendingDocs.length?docList(pendingDocs):empty('Nenhum documento aguardando assinatura.'))
   +section('Sessões de assinatura','',openSessions.length?`<div class="doc-pending-list">${openSessions.map(row=>{const d=row.data;return `<article class="doc-pending-row"><div class="doc-pending-info"><h4>${esc(cleanDocTitle(d.title))}</h4><p>${d.mode==='presential'?'Presencial':'Remota'} · ${esc(d.signatory?.name||'')} · ${d.documentIds.length} documento(s)${d.remoteLink?.status==='active'?' · Link ativo até '+fmt(d.remoteLink.expiresOn):''}</p></div><div class="doc-pending-actions"><button type="button" class="btn secondary" data-doc-session-open="${esc(row.id)}">Abrir sessão</button></div><div class="doc-pending-status">${status(d.status==='open'?'in_progress':'completed',d.status==='open'?'Aberta':'Concluída')}</div></article>`;}).join('')}</div>`:empty('Nenhuma sessão aberta. Uma sessão reúne vários documentos — anamnese, contrato, termos e autorização — numa só assinatura, cada um com aceite e evidências próprios.'))
   +section('Documentos assinados','',signedDocs.length?`<div class="doc-pending-list">${signedDocs.map(row=>`<article class="doc-pending-row"><div class="doc-pending-info"><h4>${esc(cleanDocTitle(row.data.title))}</h4><p>Assinado em ${row.data.signatures?.at(-1)?.signedOn?fmt(row.data.signatures.at(-1).signedOn):'data a conferir'}${row.data.signatures?.at(-1)?.modality?' · '+esc(D.signatureModalityLabel(row.data.signatures.at(-1).modality)):''} · Código: <strong>${esc(row.data.verificationCode||'—')}</strong></p></div><div class="doc-pending-actions"><button type="button" class="btn secondary" data-doc-evidence="${esc(row.id)}">Relatório de evidências</button><button type="button" class="btn secondary" data-doc-print="${esc(row.id)}">Imprimir</button></div><div class="doc-pending-status">${docStatusChip(row)}</div></article>`).join('')}</div>`:empty('Nenhum documento assinado ainda.'));
  }
@@ -1149,6 +1152,7 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
   if(byAttr('cycle-send-wa')){sendWhatsAppSession(unsignedCycleDocuments(),'documents').catch(error=>ctx.toast(error.message));return true;}
   if(byAttr('cycle-anamnesis-wa')){anamnesisWhatsApp().catch(error=>ctx.toast(error.message));return true;}
   const professionalDoc=findDoc('cycle-sign-professional');if(professionalDoc){signModal(professionalDoc,'professional');return true;}
+  if(byAttr('professional-list')){professionalSignaturesModal();return true;}
   if(byAttr('prepare')){prepareModal();return true;}
   if(byAttr('anamnesis-fill')){anamnesisFillModal();return true;}
   if(byAttr('anamnesis-review')){anamnesisReviewModal();return true;}
@@ -1169,6 +1173,6 @@ globalThis.GeanePatientDocumentsUI={install(ctx){
  return {
   render,bind,handleClick,
   reset(){view={mode:'overview',category:'',status:'',query:''};templates=null;templatesError='';currentPad=null;currentSessionDocs=[];},
-  pendingItems,anamnesisAlerts,cycleStatus,openAnamnesisUpdate,prepareConsentTerms,generateCycleDocuments,
+  pendingItems,anamnesisAlerts,cycleStatus,openAnamnesisUpdate,prepareConsentTerms,generateCycleDocuments,professionalPendingCount:()=>professionalPending().length,openProfessionalSignatures:professionalSignaturesModal,signProfessionalDocument:id=>{const row=documents().find(item=>item.id===id);if(row&&needsProfessionalSignature(row))signModal(row,'professional');},
  };
 }};

@@ -698,7 +698,12 @@ body:not(.luxury-dark) .ficha-timeline-item.ficha-timeline-item-new{background:#
 .doc-cycle-step h4{margin:0;font-size:14.5px;color:#51463C}
 .doc-cycle-step p{margin:2px 0 0}
 .doc-cycle-list{margin:4px 0 0;width:100%;max-width:none;min-width:0;box-sizing:border-box}
-.doc-cycle-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 14px;width:100%;max-width:none;min-width:0;box-sizing:border-box}
+.doc-cycle-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px 12px;width:100%;max-width:none;min-width:0;box-sizing:border-box;padding:7px 0;border-bottom:1px solid #F0E6D8}
+.doc-cycle-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+.doc-cycle-row-actions .btn{min-height:36px;padding:7px 11px;font-size:12.5px;white-space:nowrap}
+.doc-overview-sign-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:7px 0;border-bottom:1px solid #F0E6D8}
+.doc-overview-sign-list .doc-cycle-row-actions{grid-column:1/-1;justify-content:flex-start}
+@media(max-width:760px){.doc-cycle-list li{grid-template-columns:minmax(0,1fr) auto}.doc-cycle-row-actions{grid-column:1/-1;justify-content:flex-start}}
 .doc-cycle-doc{min-width:0;overflow-wrap:anywhere}
 .doc-cycle-status{justify-self:end;text-align:right;white-space:nowrap}
 .doc-cycle-actions{justify-content:flex-start;margin-top:10px;gap:8px}
