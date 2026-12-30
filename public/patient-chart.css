@@ -887,3 +887,12 @@ body.planning-doc-page{margin:0;padding:24px 16px;background:#F7F0E6;font-family
 .doc-overview-grid>div{min-width:0}
 .doc-overview-grid h4{margin:0 0 8px;font-size:14px;color:#2A2320}
 @media(max-width:760px){.doc-overview-grid{grid-template-columns:1fr}}
+
+/* Planejamento parcial (Geane 30/12): planejado x contratado x falta */
+.planning-table-wrap{overflow-x:auto;width:100%}
+.plan-partial-table{width:100%;border-collapse:collapse}
+.plan-partial-table th,.plan-partial-table td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid #E9DDD1;white-space:nowrap}
+.plan-partial-table th:first-child,.plan-partial-table td:first-child{white-space:normal;min-width:180px}
+.plan-partial-table tfoot td{border-bottom:0;background:#F7EFDD}
+.plan-partial-totals{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:640px){.plan-partial-totals{grid-template-columns:1fr}}

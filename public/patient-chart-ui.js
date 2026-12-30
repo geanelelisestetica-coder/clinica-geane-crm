@@ -730,11 +730,11 @@ globalThis.GeanePatientChartUI={install(B){
   const controlByTarget=new Map(controls.map(row=>[row.targetId,row]));
   const contractEntryById=new Map(entries('contract').map(row=>[row.id,row]));
   const rows=items.map(planItem=>{
-   let contracted=0,performed=0;const contractIds=new Set(),proposalItemIds=[];
+   let contracted=0,performed=0,contractedValue=0;const contractIds=new Set(),proposalItemIds=[];
    for(const [proposalItemId,{item}] of proposalItems){
     if(item.planItemId!==planItem.id||!item.contractId)continue;
     proposalItemIds.push(proposalItemId);contractIds.add(item.contractId);
-    contracted+=Number(item.quantity)||0;
+    contracted+=Number(item.quantity)||0;contractedValue+=chartLineAmount(Number(item.quantity)||0,Number(item.unitPrice)||0);
     const control=controlByTarget.get(item.contractId);
     if(control){
      const isSingle=contractEntryById.get(item.contractId)?.data?.terms?.type==='single';
@@ -758,7 +758,7 @@ globalThis.GeanePatientChartUI={install(B){
    else if(toPerform===0&&movedOut>0)status='movido';
    else if(performed>0)status='parcial';
    else status='contratado';
-   return {id:planItem.id,name:planItem.name,region:planItem.region||'',unit:planItem.unit,procedureKey:planItem.procedureKey,isPackage:isPackageItem(planItem),sessions:isPackageItem(planItem)?(Number(planItem.pricing?.sessions)||Number(planItem.quantity)||0):0,planned,contracted,performed,movedOut,toPerform,toContract,contractIds:[...contractIds],proposalItemIds,status,movedLabel};
+   const unitPrice=Number(planItem.unitPrice)||0;return {id:planItem.id,name:planItem.name,region:planItem.region||'',unit:planItem.unit,procedureKey:planItem.procedureKey,isPackage:isPackageItem(planItem),sessions:isPackageItem(planItem)?(Number(planItem.pricing?.sessions)||Number(planItem.quantity)||0):0,planned,contracted,performed,movedOut,toPerform,toContract,unitPrice,plannedValue:chartLineAmount(planned,unitPrice),contractedValue,remainingValue:chartLineAmount(toContract,unitPrice),contractIds:[...contractIds],proposalItemIds,status,movedLabel};
   });
   const totalsByUnit=new Map();
   for(const row of rows){const t=totalsByUnit.get(row.unit)||{unit:row.unit,planned:0,contracted:0,performed:0,toPerform:0,toContract:0};for(const key of ['planned','contracted','performed','toPerform','toContract'])t[key]+=row[key];totalsByUnit.set(row.unit,t);}
@@ -782,9 +782,16 @@ globalThis.GeanePatientChartUI={install(B){
  const planningBack=(label='Voltar')=>`<div class="chart-row-actions"><button type="button" class="btn secondary" data-chart-planning-view="landing">${B.icon('arrow')}${label}</button></div>`;
  const isPackageItem=item=>{const type=item?.catalogType||item?.pricing?.catalogType;return type==='annual-club'||type==='combo'||type==='package'||Boolean(item?.pricing?.isCombo);};
  function planTable(summary){
-  // Simples (Geane 30/12): sem totais mL/unidades/sessões/aplicações.
-  // Sessões definidas só em pacote/clube; resto registra no atendimento.
-  return `<div class="planning-table-wrap"><table class="planning-table"><thead><tr><th>Procedimento e região</th><th>Situação</th><th>Controle</th></tr></thead><tbody>${summary.rows.map(row=>`<tr><td><strong>${esc(row.name)}</strong>${row.region?`<br><span class="rel-muted">${esc(row.region)}</span>`:''}</td><td>${status(row.status==='concluido'?'completed':row.status==='planejado'?'pending':row.status==='suspenso'?'cancelled':'in_progress',planItemStatusLabel(row))}</td><td>${row.isPackage?esc(row.performed)+' de '+esc(row.sessions||row.planned)+' sessões':'Registrar no atendimento'}</td></tr>`).join('')||`<tr><td colspan="3">${empty('Nenhum procedimento neste planejamento.')}</td></tr>`}</tbody></table></div>`;
+  // Geane 30/12 18:23: no planejamento ela vê o contratado parcial
+  // (ex.: planejou 10 mL, contratou 7, faltam 3). Quantidade é interna
+  // da Geane; para a paciente continua sem mL/sessões/unidades.
+  // O que falta é o orçamento em aberto, para vender depois.
+  const qty=(value,unit)=>value>0?qtyText(value,unit):'—';
+  const moneyOrDash=value=>value>0?money(value):'—';
+  const totalPlanned=summary.rows.reduce((sum,row)=>sum+row.plannedValue,0);
+  const totalContracted=summary.rows.reduce((sum,row)=>sum+row.contractedValue,0);
+  const totalRemaining=summary.rows.reduce((sum,row)=>sum+row.remainingValue,0);
+  return `<div class="planning-table-wrap"><table class="planning-table plan-partial-table"><thead><tr><th>Procedimento e região</th><th>Planejado</th><th>Já contratado</th><th>Falta contratar</th><th>Situação</th></tr></thead><tbody>${summary.rows.map(row=>`<tr><td><strong>${esc(row.name)}</strong>${row.region?`<br><span class="rel-muted">${esc(row.region)}</span>`:''}${row.isPackage?`<br><span class="rel-muted">${esc(row.performed)} de ${esc(row.sessions||row.planned)} sessões feitas</span>`:''}</td><td>${qty(row.planned,row.unit)}<br><span class="rel-muted">${moneyOrDash(row.plannedValue)}</span></td><td>${qty(row.contracted,row.unit)}<br><span class="rel-muted">${moneyOrDash(row.contractedValue)}</span></td><td>${row.toContract>0?`<strong>${qty(row.toContract,row.unit)}</strong><br><span class="rel-muted">${moneyOrDash(row.remainingValue)}</span>`:'Nada, fechou tudo'}</td><td>${status(row.status==='concluido'?'completed':row.status==='planejado'?'pending':row.status==='suspenso'?'cancelled':'in_progress',planItemStatusLabel(row))}</td></tr>`).join('')||`<tr><td colspan="5">${empty('Nenhum procedimento neste planejamento.')}</td></tr>`}</tbody>${summary.rows.length?`<tfoot><tr><td><strong>Total</strong></td><td><strong>${money(totalPlanned)}</strong></td><td><strong>${money(totalContracted)}</strong></td><td><strong>${money(totalRemaining)}</strong></td><td></td></tr></tfoot>`:''}</table></div>`;
  }
 
  // Resumo fixo planejado x contratado (Geane, 30/12/2026): aparece em
@@ -821,7 +828,7 @@ globalThis.GeanePatientChartUI={install(B){
   const summary=planSummary(plan),stage=planStage(plan,summary),d=plan.data;
   const objectives=(d.objectives||[]).filter(Boolean);
   return nav+section('Planejamento atual',`<div class="chart-row-actions planning-actions">${button('Novo planejamento','data-chart-planning-view="new"',true)}${button('Editar planejamento',`data-chart-planning-view="new" data-plan-id="${esc(plan.id)}"`)}${button('Negociar proposta',`data-chart-planning-view="negotiate" data-plan-id="${esc(plan.id)}"`,true)}${button('Consultar histórico','data-chart-planning-view="history"')}${button('Consultar propostas salvas','data-chart-planning-view="proposals"')}</div>`,
-   `<article class="planning-current"><header class="chart-record-header"><div><h4>${esc(d.title)}</h4><p>${d.draft?'Rascunho · ':''}${d.scheduledOn?'Previsto para '+fmt(d.scheduledOn):'Sem data prevista'}${d.classification?' · '+esc(d.classification):''}${d.sourcePlanId?' · Nova versão de um planejamento anterior':''}</p></div>${status(stage.id==='concluido'?'completed':stage.id==='rascunho'?'pending':'in_progress',stage.label)}</header>${stageStepper(stage)}${d.complaint?`<p><strong>O que incomoda:</strong> ${esc(d.complaint)}</p>`:''}${objectives.length?`<p><strong>O que queremos melhorar:</strong></p><ul>${objectives.map(objective=>`<li>${esc(objective)}</li>`).join('')}</ul>`:''}${d.notes?`<p class="rel-preserved-notes">${esc(d.notes)}</p>`:''}${planTable(summary)}<p class="rel-muted">O planejamento tem tudo que é indicado para a paciente, mesmo que ela não feche tudo agora. A proposta sozinha não gera venda nem cobrança.</p></article>`)
+   `<article class="planning-current"><header class="chart-record-header"><div><h4>${esc(d.title)}</h4><p>${d.draft?'Rascunho · ':''}Planejamento de ${plan.created_at?fmt(String(plan.created_at).slice(0,10)):'data a conferir'}${d.scheduledOn?' · Previsto para '+fmt(d.scheduledOn):''}${d.classification?' · '+esc(d.classification):''}${d.sourcePlanId?' · Nova versão de um planejamento anterior':''}</p></div>${status(stage.id==='concluido'?'completed':stage.id==='rascunho'?'pending':'in_progress',stage.label)}</header>${stageStepper(stage)}${d.complaint?`<p><strong>O que incomoda:</strong> ${esc(d.complaint)}</p>`:''}${objectives.length?`<p><strong>O que queremos melhorar:</strong></p><ul>${objectives.map(objective=>`<li>${esc(objective)}</li>`).join('')}</ul>`:''}${d.notes?`<p class="rel-preserved-notes">${esc(d.notes)}</p>`:''}${(()=>{const remaining=summary.rows.reduce((sum,row)=>sum+row.remainingValue,0),contracted=summary.rows.reduce((sum,row)=>sum+row.contractedValue,0),planned=summary.rows.reduce((sum,row)=>sum+row.plannedValue,0);return `<div class="chart-totals plan-partial-totals"><div><span>Planejado</span><strong>${money(planned)}</strong></div><div><span>Já contratado</span><strong>${money(contracted)}</strong></div><div><span>Falta contratar · orçamento em aberto</span><strong>${money(remaining)}</strong></div></div>${remaining>0?`<div class="chart-row-actions">${button('Vender o que falta',`data-chart-planning-view="negotiate" data-plan-id="${esc(plan.id)}" data-remaining="1"`,true)}</div>`:'<p class="rel-muted">Fechou tudo deste planejamento.</p>'}`;})()}${planTable(summary)}</article>`)
   +section('Já contratado',credits.length?button('Ver créditos','data-chart-planning-view="credits"'):button('Créditos da paciente','data-chart-planning-view="credits"'),contracts.length?contracts.map(row=>{const suspended=contractSuspended(row.targetId);return `<article class="chart-plan"><header class="chart-record-header"><div><h4>${esc(row.title)}</h4><p>Contratado em ${row.purchaseOn?fmt(row.purchaseOn):'data a conferir'}${suspended?' · Pausado em '+fmt(suspended.data.recordedOn):''}</p></div><div class="chart-record-actions">${button('Ver o que foi contratado',`data-chart-planning-view="manage" data-contract-id="${esc(row.targetId)}"`,true)}</div></header><div class="chart-totals"><div><span>Valor contratado</span><strong>${controlMoney(row.total)}</strong></div><div><span>Pago pela paciente</span><strong>${controlMoney(row.paid)}</strong></div><div><span>Saldo da paciente</span><strong>${controlMoney(row.balance)}</strong></div><div><span>Sessões realizadas</span><strong>${row.used}${row.count==null?'':' de '+row.count}</strong></div></div></article>`;}).join(''):empty('Nada contratado ainda. Só vira contratado depois que você confirma na proposta.'))
   +(credits.length?section('Créditos da paciente',button('Ver créditos','data-chart-planning-view="credits"'),`<p>Créditos disponíveis: <strong>${money(credits.reduce((sum,credit)=>sum+Number(credit.available||0),0))}</strong> em ${credits.length} ${credits.length===1?'crédito':'créditos'}. Usar crédito não é dinheiro novo entrando.</p>`):'')
   +(entries('planning').some(isSimplePlanning)?simplePlanningPanel():'');
@@ -858,7 +865,7 @@ globalThis.GeanePatientChartUI={install(B){
     const keepDraft=planningView.draft&&planningView.draft.targetId===contractId&&planningView.draft.movementType===dataset.movementType?planningView.draft:null;
     planningView={mode:'movement',contractId,movementType:dataset.movementType,planId:planningView.planId||null,proposalId:planningView.proposalId||null,draft:keepDraft};
   }
-  else{planningView={mode,planId:dataset.planId||planningView.planId||null,proposalId:dataset.proposalId||planningView.proposalId||null,contractId:dataset.contractId||planningView.contractId||null,movementType:dataset.movementType||null,creditId:dataset.creditId||planningView.creditId||null,draft:planningView.draft||null};}
+  else{planningView={mode,planId:dataset.planId||planningView.planId||null,proposalId:dataset.proposalId||planningView.proposalId||null,contractId:dataset.contractId||planningView.contractId||null,movementType:dataset.movementType||null,creditId:dataset.creditId||planningView.creditId||null,remainingOnly:dataset.remaining==='1',draft:planningView.draft||null};}
   B.setTab('planejamento');
  }
  function readNewPlanItems(form,controllers){
@@ -943,7 +950,8 @@ globalThis.GeanePatientChartUI={install(B){
   const O=globalThis.GeaneOfferEditorUI;
   const proposal=entry(planningView.proposalId),plan=proposal?entry(proposal.data.planId):(entry(planningView.planId)||currentPlan());
   const frozen=Boolean(proposal&&(proposal.data.items||[]).some(item=>item.contractId||item.status==='performed'));
-  const sourceItems=proposal?(proposal.data.items||[]):(plan?.data.items||[]);
+  let sourceItems=proposal?(proposal.data.items||[]):(plan?.data.items||[]);
+  if(!proposal&&plan&&planningView.remainingOnly){const summary=planSummary(plan);sourceItems=(plan.data.items||[]).map(item=>{const row=summary.rows.find(r=>r.id===item.id);return {...item,planItemId:item.id,quantity:row?row.toContract:0};}).filter(item=>item.quantity>0);}
   const readLines=()=>[...form.querySelectorAll('.planning-neg-line')].map(line=>{
     const check=line.querySelector('[name="selected"]');
     return {id:line.dataset.itemId,planItemId:line.dataset.planItemId,procedureKey:line.dataset.procedureKey,maxQuantity:Number(line.dataset.maxQuantity||0),quantity:Number(line.querySelector('[name="quantity"]').value||0),unitPrice:Number(line.querySelector('[name="unitPrice"]').value||0),selected:check.disabled||check.checked,locked:check.disabled,line};
@@ -1246,7 +1254,8 @@ globalThis.GeanePatientChartUI={install(B){
  function planningNegotiateView(){
   const proposal=entry(planningView.proposalId),plan=proposal?entry(proposal.data.planId):(entry(planningView.planId)||currentPlan());
   const frozen=Boolean(proposal&&(proposal.data.items||[]).some(item=>item.contractId||item.status==='performed'));
-  const sourceItems=proposal?(proposal.data.items||[]):(plan?.data.items||[]);
+  let sourceItems=proposal?(proposal.data.items||[]):(plan?.data.items||[]);
+  if(!proposal&&plan&&planningView.remainingOnly){const summary=planSummary(plan);sourceItems=(plan.data.items||[]).map(item=>{const row=summary.rows.find(r=>r.id===item.id);return {...item,planItemId:item.id,quantity:row?row.toContract:0};}).filter(item=>item.quantity>0);}
   if(!proposal&&!plan)return planningNav('proposals')+planningBack()+section('Negociar proposta','',empty('Escolha um planejamento ou uma proposta para negociar.'));
   const title=proposal?proposal.data.title:(plan?plan.data.title:'Proposta');
   const available=(proposal?.data.items||[]).filter(item=>!item.contractId&&!item.procedureId&&!['performed','completed','cancelled'].includes(item.status));
@@ -1259,7 +1268,7 @@ globalThis.GeanePatientChartUI={install(B){
   };
   const headActions=(proposal?button('Ajustar proposta',`data-chart-planning-view="customize" data-proposal-id="${esc(proposal.id)}"`):'')+button('Fechar','data-chart-planning-view="landing"');
   return `<div class="neg-overlay" role="dialog" aria-modal="true" aria-label="Negociar proposta"><div class="neg-sheet">
-  <header class="neg-head"><div><h3>Negociar proposta</h3><p>${esc(title)} · marque o que entra e ajuste os valores. Salvar não cobra nada.</p></div><div class="chart-row-actions">${headActions}</div></header>
+  <header class="neg-head"><div><h3>${planningView.remainingOnly&&!proposal?'Vender o que falta':'Negociar proposta'}</h3><p>${esc(title)} · ${planningView.remainingOnly&&!proposal?'só o que falta contratar deste planejamento, já preenchido. Ajuste se quiser.':'marque o que entra e ajuste os valores.'} Salvar não cobra nada.</p></div><div class="chart-row-actions">${headActions}</div></header>
   ${frozen?`<p class="rel-notice neg-notice">Esta proposta já tem item contratado, e esse valor não muda. O que ainda não foi contratado continua numa <strong>nova proposta</strong>.</p>`:''}
   <form id="chart-planning-negotiate-form" class="planning-form neg-form"><div class="neg-cols">
   <div class="neg-main">
